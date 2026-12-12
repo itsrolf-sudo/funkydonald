@@ -70,3 +70,17 @@ export function contact(action,before,phases) {
     return (time<=before ? time+duration : time)<=end;
   });
 }
+
+export function coinChime(){
+  if(audio?.state!=="running")return;
+  for(const [hz,delay] of [[987.77,0],[1480,.068]]){
+    const tone=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+delay;
+    tone.frequency.value=hz;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(.055,t+.005);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.34);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(t);
+    tone.stop(t+.35);
+  }
+}

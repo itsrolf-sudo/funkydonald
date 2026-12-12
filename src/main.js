@@ -1,3 +1,4 @@
+import {coinTrail} from "./coins.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import {thomas} from "./thomas.js";
 import {mobile, blocked, touchControls} from "./touch.js";
@@ -166,6 +167,7 @@ async function start() {
     hero,
     macro,
     enemyAsset,
+    coinFace,
   ] = await Promise.all([
     texLoad("sun-transmission.png"),
     loadCloudVolume(),
@@ -177,6 +179,7 @@ async function start() {
     fetch("assets/Character.bin").then(r=>new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()).then(b=>loader.parseAsync(b,"assets/")),
     texLoad("aerial_grass_rock_color.jpg", true, true),
     loader.loadAsync("assets/thomas.glb").finally(()=>basis.dispose()),
+    texLoad("trump-coin.webp",true),
   ]);
   shared.macro.value = macro;
   transmission.flipY = false;
@@ -221,6 +224,7 @@ async function start() {
   ]);
   const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, trees.routeTrees);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
+  const coins=coinTrail(scene,coinFace,colliders,trees.routeTrees,$("coins"));
   const enemyFeet = trackFeet(enemyAsset.scene,4,.26);
   // Upload texture mip chains before play. The visitor shares the same PBR shader.
   const mat=enemyAsset.scene.getObjectByProperty("isSkinnedMesh",true).material;
@@ -433,6 +437,7 @@ async function start() {
     terrain(p.x, p.z);
     meadowSystem.update(p.x, p.z);
     trees.update(p.x, p.z);
+    coins.update(p,t,dt);
     render();
     acc += elapsed;
     frame++;
@@ -459,6 +464,7 @@ async function start() {
   startButton.addEventListener("click", event => {
     if (blocked()) return;
     loading.remove();
+    $("coins").hidden=false;
     if (mobile) updateTouch=touchControls(avatar);
     canvas.focus();
     paused = false;
@@ -474,6 +480,7 @@ async function start() {
     get status() {
       return {
         ...avatar.state,
+        coins:coins.total,
         thomas: {state:enemy.state, stomps:enemy.stomps,position:enemy.root.position.toArray()},
         quality: current,
         paused: paused || blocked(),
