@@ -98,11 +98,15 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
   root.add(model);
   root.visible = false;
   scene.add(root);
+  root.updateMatrixWorld(true);
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
     mesh.castShadow = mesh.receiveShadow = true;
-    // Conservative bounds cover the lunge and the full range of the gait.
-    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.94, 0), 1.55);
+    // Meshopt stores vertices in quantized units. Convert the full animation
+    // envelope from model space into the mesh space used by frustum culling.
+    const modelToMesh = mesh.matrixWorld.clone().invert().multiply(model.matrixWorld);
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.94, 0), 1.65)
+      .applyMatrix4(modelToMesh);
     instrument(mesh.material, "visitor");
     materials.add(mesh.material);
   });
