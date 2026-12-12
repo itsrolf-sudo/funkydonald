@@ -1,0 +1,11 @@
+{
+  "name": "funkydonald",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=esm --outfile=dist/app.js",
+    "start": "esbuild --servedir=dist --serve=127.0.0.1:8000"
+  },
+  "dependencies": {"three": "0.180.0"},
+  "devDependencies": {"esbuild": "0.25.11"}
+}

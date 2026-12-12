@@ -1,0 +1,4 @@
+Grass footsteps 1–3 by Mito551, from Minetest Game (default_grass_footstep.1–3.ogg).
+https://github.com/luanti-org/minetest_game/tree/master/mods/default/sounds
+Converted to PCM WAV, trimmed and normalized. These sounds are licensed under CC BY-SA 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 180 1430 740" stroke="#050400" stroke-linejoin="round">
+  <defs>
+    <g id="letters" fill-rule="evenodd">
+      <path d="M1084 258L1370 201L1395 355L1294 381L1356 653L1171 736L1185 410L1103 436Z"/>
+      <path d="M838 313C1054 166 1255 373 1068 519L1193 592L1112 741L1005 624L1029 725L892 786ZM968 392L977 452C1033 404 996 375 968 392Z"/>
+      <path d="M554 642L687 299L792 258Q833 434 947 687L813 771L787 661L725 682L715 773L561 814ZM740 470L733 554L766 542Z"/>
+      <path d="M342 385L635 286L667 445L568 477L613 737L425 826L453 508L344 548Z"/>
+      <path d="M378 286L354 463C267 425 204 493 255 503C368 526 480 568 428 704C373 855 159 919 45 783L115 637C233 711 300 649 207 629C-112 560 130 248 378 286Z"/>
+    </g>
+  </defs>
+  <use href="#letters" fill="#050400" stroke-width="29" transform="translate(19 36)"/>
+  <use href="#letters" fill="#050400" stroke-width="30" transform="translate(9 17)"/>
+  <use href="#letters" fill="#fff000" stroke-width="15"/>
+</svg>

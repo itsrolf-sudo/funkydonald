@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Funky Donald Demo" />
+    <meta property="og:url" content="https://funkydonald.rolfjensen.chatgpt.site/" />
+    <meta property="og:image" content="https://funkydonald.rolfjensen.chatgpt.site/social-donald-share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1671" />
+    <meta property="og:image:height" content="941" />
+    <meta property="og:image:alt" content="Funky Donald logo over a sunlit meadow" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Funky Donald Demo" />
+    <meta name="twitter:image" content="https://funkydonald.rolfjensen.chatgpt.site/social-donald-share.jpg" />
+    <title>Funky Donald Demo</title>
+    <link rel="author" href="assets/grass-step-credits.txt" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main
+      id="world"
+      aria-label="Astra, an interactive three-dimensional meadow"
+    >
+      <canvas
+        id="view"
+        tabindex="0"
+        aria-label="Playable meadow. Use WASD to move, drag to look, Shift to run, and Space to jump."
+      ></canvas>
+    </main>
+    <div id="rotate-device" role="status">
+      <img src="funky-donald-logo3.png" alt="Funky Donald">
+      <svg viewBox="0 0 80 64" width="84" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="10" y="23" width="60" height="34" rx="6"/>
+        <path d="M61 37v6M21 15Q37 -4 57 13m-1-9 2 10-11 1"/>
+      </svg>
+      Rotate your device to play
+    </div>
+    <div id="controls" hidden>
+      <div id="move-stick" class="stick" role="group" aria-label="Move"><i></i></div>
+      <button type="button" id="jump-bar" aria-label="Jump"></button>
+      <div id="look-stick" class="stick" role="group" aria-label="Look around"><i></i></div>
+    </div>
+    <div id="loading">
+      <div class="load-body">
+        <img class="brand" src="funky-donald-logo3.png" alt="Funky Donald">
+        <button id="start-game" type="button" hidden><img src="start.svg" alt="START"></button>
+        <div class="load-track"><i id="progress"></i></div>
+        <span id="load-text">Preparing the meadow</span>
+      </div>
+    </div>
+    <audio id="soundtrack" loop preload="metadata" src="assets/cloud-city.mp3"></audio>
+    <script src="soundtrack.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
