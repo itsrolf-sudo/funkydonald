@@ -157,6 +157,39 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
         pickup: -1,
       });
   }
+  // Keep collected IDs independent of the wallet so lost coins stay spent.
+  let balance = 0;
+  const scattered = [];
+  function spill(p, direction) {
+    const loss = Math.min(5, balance);
+    if (!loss) return;
+    balance -= loss;
+    hud.querySelector("span").textContent = String(balance);
+    hud.animate?.(
+      [
+        { transform: "translateX(-5px)", color: "#ff7744" },
+        { transform: "translateX(4px)" },
+        { transform: "translateX(-2px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 320, easing: "ease-out" },
+    );
+    const heading = Math.atan2(direction.z, direction.x);
+    for (let i = 0; i < loss; i++) {
+      const a = heading + (i - (loss - 1) / 2) * 1.12;
+      const speed = 2.45 + 0.35 * (i % 3);
+      scattered.push({
+        x: p.x,
+        y: p.y + 0.85,
+        z: p.z,
+        age: 0,
+        vx: Math.cos(a) * speed,
+        vz: Math.sin(a) * speed,
+        vy: 4.25 + 0.64 * (i % 2),
+        a,
+      });
+    }
+  }
   function update(p, t, dt) {
     if ((p.x - gx) ** 2 + (p.z - gz) ** 2 > 9) {
       gx = p.x;
@@ -184,7 +217,7 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
       ) {
         c.pickup = 0;
         taken.add(id);
-        hud.querySelector("span").textContent = String(taken.size);
+        hud.querySelector("span").textContent = String(++balance);
         hud.animate?.(
           [
             { transform: "scale(1)" },
@@ -217,13 +250,45 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
       pose.updateMatrix();
       batch.setMatrixAt(count++, pose.matrix);
     }
+    // Reuse the same draw call for the short-lived, non-collectible spill.
+    for (let i = scattered.length - 1; i >= 0; i--) {
+      const c = scattered[i];
+      c.age += dt;
+      if (c.age >= 1.22) {
+        scattered.splice(i, 1);
+        continue;
+      }
+      c.x += c.vx * dt;
+      c.z += c.vz * dt;
+      c.y += (c.vy - 7 * dt) * dt;
+      c.vy -= 14 * dt;
+      const floor = height(c.x, c.z) + 0.21;
+      if (c.y < floor) {
+        c.y = floor;
+        c.vy = Math.abs(c.vy) * 0.42;
+        c.vx *= 0.55;
+        c.vz *= 0.55;
+      }
+      pose.position.set(c.x, c.y, c.z);
+      pose.rotation.set(
+        0.38 * Math.sin(c.age * 8 + c.a),
+        c.a + c.age * 11,
+        c.age * 3,
+        "YXZ",
+      );
+      pose.scale.setScalar(0.212 * (1 - smooth(0.89, 1.22, c.age)));
+      pose.updateMatrix();
+      if (count < batch.instanceMatrix.count)
+        batch.setMatrixAt(count++, pose.matrix);
+    }
     batch.count = count;
     if (count) batch.instanceMatrix.needsUpdate = true;
   }
   return {
     update,
+    spill,
     get total() {
-      return taken.size;
+      return balance;
     },
   };
 }

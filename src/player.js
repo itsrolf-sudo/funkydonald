@@ -5,7 +5,7 @@ import { height, normal } from "./land.js";
 const v3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const characterScale = 0.8;
 export const focusHeight = 0.94 * characterScale;
-export function character(scene, instrument, gltf, camera, obstacles) {
+export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   const root = new T.Group(),
     model = gltf.scene;
   model.scale.multiplyScalar(characterScale);
@@ -300,6 +300,7 @@ export function character(scene, instrument, gltf, camera, obstacles) {
       turn=root.rotation.y;
       rebounds=1;
       recoil.subVectors(pos,enemy.root.position).setY(0).normalize();
+      onPunch?.(pos,recoil);
       velocity.multiplyScalar(.2).addScaledVector(recoil,5.75);
       grounded=false;
       vy=3.35;

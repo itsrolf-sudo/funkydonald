@@ -218,13 +218,13 @@ async function start() {
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
+  const coins=coinTrail(scene,coinFace,colliders,trees.routeTrees,$("coins"));
   const avatar = character(scene, instrument, hero, camera, () => [
     ...colliders,
     ...trees.colliders(),
-  ]);
+  ], coins.spill);
   const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, trees.routeTrees);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
-  const coins=coinTrail(scene,coinFace,colliders,trees.routeTrees,$("coins"));
   const enemyFeet = trackFeet(enemyAsset.scene,4,.26);
   // Upload texture mip chains before play. The visitor shares the same PBR shader.
   const mat=enemyAsset.scene.getObjectByProperty("isSkinnedMesh",true).material;
