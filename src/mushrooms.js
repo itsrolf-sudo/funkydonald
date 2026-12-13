@@ -164,22 +164,10 @@ function geometry(lod) {
 
 const glades = [
   [-6.6, -10, 5.6],
-  [-4.4, -8.1, 2.1],
-  [-5.8, -6.7, 1.28],
-  [10.8, -15, 8.2],
-  [7.9, -13.2, 3.1],
-  [8.1, -11.5, 1.25],
-  [-10, -27, 3.9],
-  [1, -34, 2.5],
-  [2.65, -34, 1.25],
+  [-5.5, -9.05, 2.1],
   [23, -46, 11.4],
-  [-29, -43, 9],
-  [12, 10, 5],
   [-11, 17, 7.2],
-  [-8, 16, 2.6],
-  [22, 1, 2.5],
-  [-22, -3, 3.7],
-  [4, 24, 3.25],
+  [-9.5, 16.5, 2.6],
 ];
 const cell = 31;
 export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
@@ -223,6 +211,7 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
   function chunk(a, b) {
     const list = [];
     function plant(x, z, h) {
+      h *= 0.5;
       if (
         oaks.some(
           (t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 0.36 * h + 0.65) ** 2,
@@ -266,7 +255,7 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
     const r = rng(Math.imul(a + 473, 73856093) ^ Math.imul(b - 71, 19349663));
     const x = (a + 0.21 + 0.58 * r()) * cell,
       z = (b + 0.21 + 0.58 * r()) * cell;
-    if (x * x + z * z > 53 ** 2 && r() > 0.21) {
+    if (x * x + z * z > 53 ** 2 && r() > 0.81) {
       const h = 2.9 + 10 * r() ** 2.1;
       plant(x, z, h);
       const dir = r() * tau,
