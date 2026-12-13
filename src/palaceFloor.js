@@ -3,15 +3,15 @@ import {onSpan,profile,BX,bridgeWalls} from "./bridgeFloor.js";
 import { Vector3 } from "three";
 
 // Local dimensions shared by the mason, carpet and character controllers.
-export const scale = 0.5;
-export const X = -8,
-  Z = -29.5,
-  deck = -3.08,
+export const scale = 0.4;
+export const X = -16,
+  Z = -99,
   front = 2.6,
   tread = 0.52,
   rise = 0.23,
   steps = 6;
 export const foot = front + steps * tread;
+export const deck = terrain(X, Z + foot * scale) + (steps + 0.6) * rise * scale;
 export function paved(x, z) {
   if(onSpan(x,z))return true;
   const a = Math.abs(x - X) / scale,

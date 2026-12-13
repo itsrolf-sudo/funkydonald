@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rng, height, normal } from "./land.js";
 import { nearbyCoins } from "./coins.js";
 import { visitTrees } from "./trees.js";
-import { X, Z } from "./palaceFloor.js";
+import { X, Z, scale as palaceScale } from "./palaceFloor.js";
 
 function ballotMesh(close) {
   const parts = [];
@@ -135,7 +135,8 @@ export async function ballots(
     obj = new T.Object3D();
   function place(c) {
     if (!c) return;
-    const { x, z, yaw } = c;
+    const { x, z, yaw, size = 1 } = c;
+    obj.scale.setScalar(size);
     if(approach(x,z)||riparian(x,z,1.4))return;
     let blocked = colliders.some(
       (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 1.17) ** 2,
@@ -166,7 +167,7 @@ export async function ballots(
       z,
       matrix,
       shadow: obj.matrix.clone(),
-      obstacle: { x, z, y: height(x, z) - 0.05, r: 0.56, h: 1.04 },
+      obstacle: { x, z, y: height(x, z) - 0.05, r: 0.56 * size, h: 1.04 * size },
     };
   }
   let lastX = Infinity,
@@ -206,7 +207,10 @@ export async function ballots(
       batch.setMatrixAt(batch.count++, b.matrix);
       if (d < 26) shadow.setMatrixAt(shadow.count++, b.shadow);
     }
-    submit("throne", -1, -1, { x: X + 4.7, z: Z + 3.7, yaw: -0.36 });
+    submit("throne", Math.floor(X / cell), Math.floor(Z / cell), {
+      x: X + 9.4 * palaceScale, z: Z + 7.4 * palaceScale,
+      yaw: -0.36, size: palaceScale / 0.5,
+    });
     for (let i = cx - 2; i <= cx + 2; i++)
       for (let j = cz - 2; j <= cz + 2; j++)
         submit(i + "/" + j, i, j, candidate(i, j));
