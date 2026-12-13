@@ -1,3 +1,4 @@
+import {ballots} from "./ballots.js";
 import { palace } from "./palace.js";
 import { mushrooms } from "./mushrooms.js";
 import {coinTrail} from "./coins.js";
@@ -224,12 +225,13 @@ async function start() {
   ]);
   const fungi=mushrooms(scene,instrument,mushroomColor,mushroomRelief,colliders,camera);
   colliders.push(...royal.obstacles);
+  const boxes=await ballots(scene,instrument,texLoad,camera,colliders,fungi);
   let routeX=0,routeZ=0;
   const routes=[...trees.routeTrees,...fungi.nearby];
   const coins=coinTrail(scene,coinFace,colliders,routes,$("coins"));
   const avatar = character(scene, instrument, hero, camera, () => [
     ...colliders,
-    ...trees.colliders(), ...fungi.obstacles,
+    ...trees.colliders(), ...fungi.obstacles, ...boxes.obstacles,
   ], coins.spill);
   const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, routes);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
@@ -447,6 +449,7 @@ async function start() {
     meadowSystem.update(p.x, p.z);
     trees.update(p.x, p.z);
     fungi.update(p.x,p.z);
+    boxes.update(p.x,p.z);
     if((routeX-p.x)**2+(routeZ-p.z)**2>1){
       routes.length=0;
       routes.push(...trees.routeTrees,...fungi.nearby);

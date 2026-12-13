@@ -359,5 +359,12 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
     }
   }
   update(0, 0);
-  return { update, nearby, obstacles };
+  function overlaps(x, z) {
+    for (const { list } of chunks.values())
+      for (const m of list)
+        if ((x - m.x) ** 2 + (z - m.z) ** 2 < (1.2 + m.width * 0.56) ** 2)
+          return true;
+    return false;
+  }
+  return { update, nearby, obstacles, overlaps };
 }
