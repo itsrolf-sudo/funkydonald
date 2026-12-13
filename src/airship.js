@@ -88,10 +88,14 @@ function fittings(level, rotor = false) {
       arr = new Float32Array(g.attributes.position.count * 3);
     // Bake sky tint into the upper panes using existing window vertices.
     if (color === glass) {
-      const sky = new T.Color(0x799cbb), tint = new T.Color();
+      const sky = new T.Color(0x799cbb),
+        tint = new T.Color();
       for (let i = 0; i < arr.length; i += 3) {
         const h = g.attributes.position.getY(i / 3);
-        tint.copy(c).lerp(sky, T.MathUtils.smoothstep(h, -11.4, -10.2)).toArray(arr, i);
+        tint
+          .copy(c)
+          .lerp(sky, T.MathUtils.smoothstep(h, -11.4, -10.2))
+          .toArray(arr, i);
       }
     } else {
       for (let i = 0; i < arr.length; i += 3) c.toArray(arr, i);
@@ -172,7 +176,7 @@ function fittings(level, rotor = false) {
 
   for (let i = 0; i < 4; i++) {
     roll = (i * pi) / 2;
-    // Layered swept tailplanes, lacquered on both sides.
+    // Each fin has a single painted surface per side at every LOD.
     const edge = [
       [-20.3, 1],
       [-21.7, 8.15],
@@ -181,27 +185,55 @@ function fittings(level, rotor = false) {
       [-15.94, 8.21],
       [-9.35, 2.07],
     ];
-    for (const [k, z, c] of [
-      [1, 0.37, gold],
-      [0.967, 0.405, red],
-      [0.842, 0.425, ivory],
-      [0.785, 0.45, blue],
-    ]) {
-      if (far && c === ivory) continue;
-      panel(
-        edge.map(([x, y]) => [-17 + (x + 17) * k, 4.3 + (y - 4.3) * k]),
-        0,
-        z,
-        c,
-        k === 1 ? 0.01 : 0,
-      );
-    }
     const star = Array.from({ length: 10 }, (_, j) => {
       const a = (j * pi) / 5,
         r = j % 2 ? 0.354 : 0.856;
       return [-18.01 + r * Math.sin(a), 5.51 + r * Math.cos(a)];
     });
-    panel(star, 0, 0.5, ivory);
+    // Adjacent color regions share boundaries, never depth samples.
+    const inset = (k) =>
+      edge.map(([x, y]) => [-17 + (x + 17) * k, 4.3 + (y - 4.3) * k]);
+    const points = (loop) => loop.map(([x, y]) => new T.Vector2(x, y));
+    const loops = [edge, inset(0.967), inset(0.842), inset(0.785), star];
+    const half = 0.225;
+    for (const [j, paint] of [gold, red, ivory, blue, ivory].entries()) {
+      const shape = new T.Shape(points(loops[j]));
+      if (loops[j + 1]) shape.holes.push(new T.Path(points(loops[j + 1])));
+      const front = new T.ShapeGeometry(shape).translate(0, 0, half);
+      const back = front.clone().scale(1, 1, -1);
+      const indices = back.index.array;
+      for (let k = 0; k < indices.length; k += 3) {
+        const tmp = indices[k];
+        indices[k] = indices[k + 1];
+        indices[k + 1] = tmp;
+      }
+      add(front, paint);
+      add(back, paint);
+    }
+    // Close just the outside rim. Internal paint edges need no sidewalls.
+    const rim = [];
+    for (let j = 0; j < edge.length; j++) {
+      const a = edge[j],
+        b = edge[(j + 1) % edge.length];
+      rim.push(
+        ...a,
+        -half,
+        ...a,
+        half,
+        ...b,
+        half,
+        ...a,
+        -half,
+        ...b,
+        half,
+        ...b,
+        -half,
+      );
+    }
+    const wall = new T.BufferGeometry();
+    wall.setAttribute("position", new T.Float32BufferAttribute(rim, 3));
+    wall.computeVertexNormals();
+    add(wall, gold);
     if (fine) {
       for (const s of [-1, 1]) {
         brace([-20.43, 7.67, s * 0.237], [-19.35, 2.5, s * 0.237], 0.034, gold);
@@ -373,7 +405,7 @@ export async function airship(scene, instrument, texLoad, camera) {
   map.anisotropy = 4;
   const ship = new T.Group();
   ship.name = "Airship";
-  ship.scale.setScalar(0.9);
+  ship.scale.setScalar(0.765);
   const hull = instrument(
     new T.MeshStandardMaterial({
       map,
