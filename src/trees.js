@@ -1,3 +1,4 @@
+import {riparian,axis,radius,FX,impact,end} from "./riverbed.js";
 import {approach} from "./bridgeFloor.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -395,6 +396,47 @@ function sprayGeometry(data, distant) {
   return g;
 }
 
+// Short sprays growing in groups along the wet edge reuse the canopy material.
+function bankShrubs(scene, material) {
+  const random = rng(6718), leaves = [], clumps = [];
+  for (let j=0;j<34;j++) {
+    const a=j*2.4, r=.12+random()*.52;
+    leaves.push(Math.cos(a)*r, .73-r*.54+random()*.17, Math.sin(a)*r, a,
+      r-.69+random()*.41, .56+random()*.61, .82+random()*.59);
+  }
+  const model = sprayGeometry(new Float32Array(leaves),true);
+  for(let j=0;j<58;j++){
+    const z=impact+1+random()*(end-impact-5);
+    if(Math.abs(z+146)<6)continue;
+    const side=random()<.5?-1:1;
+    for(let k=0;k<3;k++){
+      const tz=z+k*.56, tx=axis(tz)+side*(radius(tz)+.72+random()*1.05);
+      clumps.push([tx,tz,.31+random()*.67]);
+    }
+  }
+  for(const side of [-1,1])for(let j=0;j<22;j++){
+    clumps.push([FX+side*(6+random()*15),impact+3.5+random()*7,.71+random()]);
+  }
+  const shrubs = new T.InstancedMesh(model,material,clumps.length);
+  shrubs.receiveShadow=true;
+  scene.add(shrubs);
+  const transforms = clumps.map(([x,z,s])=>{
+    dummy.position.set(x,height(x,z)-.32*s,z);
+    dummy.rotation.set(.04,random()*TAU,.12);
+    dummy.scale.set(s,1.23*s,s);
+    dummy.updateMatrix();
+    return dummy.matrix.clone();
+  });
+  return (x,z)=>{
+    shrubs.count=0;
+    clumps.forEach(([tx,tz],i)=>{
+      if((x-tx)**2+(z-tz)**2<67**2)shrubs.setMatrixAt(shrubs.count++,transforms[i]);
+    });
+    shrubs.visible=shrubs.count>0;
+    if(shrubs.visible){shrubs.instanceMatrix.needsUpdate=true;shrubs.computeBoundingSphere()}
+  };
+}
+
 export async function woodland(scene, instrument, loader, colliders, camera, bark) {
   const sources = await Promise.all(
     ["near", "mid", "far"].map((n) =>
@@ -426,6 +468,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
     }),
     "leaf",
   );
+  const updateShrubs=bankShrubs(scene,sprayMat);
   const leafDepth = treeShadowMaterial("leaf"), woodDepth = treeShadowMaterial("branch");
   const layers = sources.map(({ scene: g }, lod) => {
     g.updateMatrixWorld(true);
@@ -474,7 +517,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
     routeTrees.length = 0;
     treeColliders = [];
     function plant(tx, tz, s, angle) {
-    if(approach(tx,tz))return;
+    if(approach(tx,tz)||riparian(tx,tz,1.2))return;
       const d = Math.hypot(x - tx, z - tz);
       if (d < 50) routeTrees.push({x:tx,z:tz,r:.25*s});
       if (d > 395) return;
@@ -501,6 +544,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
       }
     }
     visitTrees(x,z,plant);
+    updateShrubs(x,z);
     const nearby = treeColliders.slice().sort((a,b) =>
       Math.hypot(a.x-x,a.z-z) - Math.hypot(b.x-x,b.z-z));
     nearbyGroves.forEach((v,i) => {
@@ -582,6 +626,10 @@ export async function rocks(scene, instrument, loader, colliders) {
 }
 
   const landmarks = [
+    [-113,-209,1.48,.51],[-119,-201,1.35,1.13],[-91,-207,1.35,3.41],
+    [-84,-198,1.14,2.3],[-115,-184,1.53,.71],[-108,-180,.98,2.3],
+    [-90,-186,1.27,1.62],[-97,-173,.85,.4],[-70,-156,1.12,.5],
+    [-59,-119,.96,3],[-31,-104,1.3,2.1],[-58,-79,1.05,1.43],
     [-15.8, -32, 1.34, 0.83],
     [18.4, -34, 1.91, 2.15],
     [-24, -57, 1.08, -0.96],

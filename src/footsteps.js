@@ -1,3 +1,4 @@
+import {surfaceAt} from "./riverbed.js";
 import {Vector3} from "three";
 
 let audio;
@@ -6,7 +7,7 @@ const effects = new Map();
 function unlock() {
   if (!audio) {
     audio = new AudioContext({latencyHint:"interactive"});
-    for (const name of ["stomp","spring","grass-step-1","grass-step-2","grass-step-3"]) {
+    for (const name of ["stomp","spring","wade","grass-step-1","grass-step-2","grass-step-3"]) {
       fetch(`assets/${name}.wav`)
         .then(response => response.arrayBuffer())
         .then(bytes => audio.decodeAudioData(bytes))
@@ -31,6 +32,10 @@ const offset = new Vector3();
 let previous = -1;
 export function step(position,listener,camera,strength,side) {
   if (!samples.length || audio.state !== "running" || document.hidden) return;
+  if(position.y<surfaceAt(position.x,position.z) && effects.has("wade")){
+    play(effects.get("wade"),position,listener,camera,strength*.39,.86+Math.random()*.27,side);
+    return;
+  }
   previous = (previous+1+Math.floor(Math.random()*Math.max(1,samples.length-1)))%samples.length;
   play(samples[previous],position,listener,camera,strength*(.38+Math.random()*.07),
     (position.equals(listener) ? 1.03 : .94) + Math.random()*.11 - .055,side);
@@ -84,3 +89,4 @@ export function coinChime(){
     tone.stop(t+.35);
   }
 }
+export const audioContext = () => audio;

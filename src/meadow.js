@@ -1,3 +1,4 @@
+import {riparian} from "./riverbed.js";
 import {paved} from "./palaceFloor.js";
 import * as T from "three";
 import { grassShadowMaterial } from "./light.js";
@@ -405,7 +406,7 @@ export function meadow(scene, instrument, quality) {
           scale = (0.83 + r() * 0.45) * (1 + lod * 0.44);
           hscale = 0.84 + r() * 0.45;
         }
-        if(paved(x,z))continue;
+        if(paved(x,z)||riparian(x,z,.11))continue;
         const foot = Math.min(1, Math.hypot(x, z) * 1.25 + 0.33);
         dummy.position.set(x, height(x, z) - 0.012, z);
         dummy.rotation.set((r() - 0.5) * 0.12, r() * TAU, (r() - 0.5) * 0.12);

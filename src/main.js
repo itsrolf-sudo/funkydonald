@@ -1,3 +1,4 @@
+import {river} from "./river.js";
 import {bridge} from "./bridge.js";
 import { airship } from "./airship.js";
 import {ballots} from "./ballots.js";
@@ -149,7 +150,13 @@ async function start() {
     $("progress").style.width = 15 + (68 * loaded) / total + "%";
   };
   const tex = new T.TextureLoader(manager);
-  const texLoad = async (path, srgb = false, repeat = false) => {
+  const textures = new Map();
+  function texLoad(path,srgb=false,repeat=false){
+    const key=[path,srgb,repeat].join("|");
+    if(!textures.has(key))textures.set(key,loadTexture(path,srgb,repeat));
+    return textures.get(key);
+  }
+  async function loadTexture(path,srgb,repeat) {
     const t = await tex.loadAsync("assets/" + path);
     if (srgb) t.colorSpace = T.SRGBColorSpace;
     if (repeat) {
@@ -218,12 +225,13 @@ async function start() {
     "branch",
   );
   const oakGrove = foregroundOak(scene, instrument, bark, leaf, colliders);
-  const [trees, visitor, royal, fly, updateBridge] = await Promise.all([
+  const [trees, visitor, royal, fly, updateBridge, water] = await Promise.all([
     woodland(scene, instrument, loader, colliders, camera, bark),
     loader.loadAsync("assets/visitor.glb"),
     palace(scene,loader,texLoad,instrument),
     airship(scene,instrument,texLoad,camera),
     bridge(scene,loader,texLoad,instrument),
+    river(scene,texLoad,instrument,csm),
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
@@ -235,7 +243,7 @@ async function start() {
   const coins=coinTrail(scene,coinFace,colliders,routes,$("coins"));
   const avatar = character(scene, instrument, hero, camera, () => [
     ...colliders,
-    ...trees.colliders(), ...fungi.obstacles, ...boxes.obstacles,
+    ...water.obstacles, ...trees.colliders(), ...fungi.obstacles, ...boxes.obstacles,
   ], coins.spill);
   const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, routes);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
@@ -406,6 +414,7 @@ async function start() {
     camera.updateMatrixWorld();
     fly(t);
     csm.update();
+    water.update(camera,avatar.root.position,current,canvas.height);
     const moving = enemy.moving || updateVisitor.squash.moving || avatar.state.speed > 0.05 || !avatar.state.grounded;
     const cameraMoved =
       shadowPosition.distanceToSquared(camera.position) > 0.0005 ||

@@ -77,7 +77,8 @@ function shape(x, z) {
   );
 }
 import {channel} from "./bridgeFloor.js";
-export const height = (x,z) => channel(x,z,shape(x,z));
+import {sculpt,riparian} from "./riverbed.js";
+export const height = (x,z) => sculpt(x,z,channel(x,z,shape(x,z)));
 export function normal(x, z) {
   const e = 0.07;
   return new T.Vector3(
@@ -138,7 +139,8 @@ export function groundMesh(scene, material) {
             noise(x * 0.27 + 5, z * 0.27) * 0.35,
           s = smooth(0.23, 0.75, n),
           high = smooth(21, 90, y);
-        col.set(
+        const wet=riparian(x,z,.4);
+        col.set(wet ? [1.05,.62,.56] :
           [
             (0.73 + 0.39 * s) * (1 + 0.15 * high),
             (0.89 + 0.22 * s) * (1 - 0.2 * high),

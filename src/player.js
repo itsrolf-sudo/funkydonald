@@ -1,3 +1,4 @@
+import {surfaceAt} from "./riverbed.js";
 import {body} from "./contact.js";
 import {step, contact} from "./footsteps.js";
 import * as T from "three";
@@ -209,6 +210,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
     desired.copy(root.position);
     const lift = Math.max(0,air);
     desired.y += focusHeight - lift*.48;
+    desired.y = Math.max(desired.y, surfaceAt(desired.x,desired.z)+.46);
     focus.lerp(desired, instant ? 1 : 1 - Math.exp(-dt * 10));
     // Leave room for both silhouettes on the rebound, then reveal the grass below.
     grade = instant ? 0 : T.MathUtils.damp(grade,bridgePitch(root.position,orbit),8,dt);
@@ -227,7 +229,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
         y = focus.y + dir.y * d,
         z = focus.z + dir.z * d;
       if (
-        solidAt(x,y,z) || y < height(x, z) + 0.15 ||
+        solidAt(x,y,z) || y < Math.max(height(x, z),surfaceAt(x,z)) + 0.15 ||
         all.some(
           (o) =>
             y >= o.y - 0.1 &&

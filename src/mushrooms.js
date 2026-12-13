@@ -1,3 +1,4 @@
+import {riparian} from "./riverbed.js";
 import {approach} from "./bridgeFloor.js";
 import * as T from "three";
 import { height, rng, smooth } from "./land.js";
@@ -212,7 +213,7 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
   function chunk(a, b) {
     const list = [];
     function plant(x, z, h) {
-    if(approach(x,z))return;
+    if(approach(x,z)||riparian(x,z,1.4))return;
       h *= 0.5;
       if (
         oaks.some(
