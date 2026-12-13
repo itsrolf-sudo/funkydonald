@@ -305,6 +305,7 @@ footer button {
   background: transparent;
   pointer-events: auto;
 }
+#loading.ready .brand,
 #loading.ready .load-track,
 #loading.ready #load-text {
   display: none;
@@ -312,7 +313,7 @@ footer button {
 
 #start-game {
   appearance: none;
-  margin: min(4vh, 28px) auto 0;
+  margin: 0 auto;
   width: min(55%, 40vh);
   padding: 0;
   border: 0;
