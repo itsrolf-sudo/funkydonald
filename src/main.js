@@ -1,3 +1,4 @@
+import { airship } from "./airship.js";
 import {ballots} from "./ballots.js";
 import { palace } from "./palace.js";
 import { mushrooms } from "./mushrooms.js";
@@ -216,10 +217,11 @@ async function start() {
     "branch",
   );
   const oakGrove = foregroundOak(scene, instrument, bark, leaf, colliders);
-  const [trees, visitor, royal] = await Promise.all([
+  const [trees, visitor, royal, fly] = await Promise.all([
     woodland(scene, instrument, loader, colliders, camera, bark),
     loader.loadAsync("assets/visitor.glb"),
     palace(scene,loader,texLoad,instrument),
+    airship(scene,instrument,texLoad,camera),
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
@@ -399,6 +401,7 @@ async function start() {
     renderer.info.reset();
     shared.time.value = t;
     camera.updateMatrixWorld();
+    fly(t);
     csm.update();
     const moving = enemy.moving || updateVisitor.squash.moving || avatar.state.speed > 0.05 || !avatar.state.grounded;
     const cameraMoved =
