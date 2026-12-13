@@ -1,3 +1,4 @@
+import { mushrooms } from "./mushrooms.js";
 import {coinTrail} from "./coins.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
 import {thomas} from "./thomas.js";
@@ -167,7 +168,7 @@ async function start() {
     hero,
     macro,
     enemyAsset,
-    coinFace,
+    coinFace, mushroomColor, mushroomRelief,
   ] = await Promise.all([
     texLoad("sun-transmission.png"),
     loadCloudVolume(),
@@ -180,6 +181,7 @@ async function start() {
     texLoad("aerial_grass_rock_color.jpg", true, true),
     loader.loadAsync("assets/thomas.glb").finally(()=>basis.dispose()),
     texLoad("trump-coin.webp",true),
+    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),
   ]);
   shared.macro.value = macro;
   transmission.flipY = false;
@@ -218,12 +220,15 @@ async function start() {
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
-  const coins=coinTrail(scene,coinFace,colliders,trees.routeTrees,$("coins"));
+  const fungi=mushrooms(scene,instrument,mushroomColor,mushroomRelief,colliders,camera);
+  let routeX=0,routeZ=0;
+  const routes=[...trees.routeTrees,...fungi.nearby];
+  const coins=coinTrail(scene,coinFace,colliders,routes,$("coins"));
   const avatar = character(scene, instrument, hero, camera, () => [
     ...colliders,
-    ...trees.colliders(),
+    ...trees.colliders(), ...fungi.obstacles,
   ], coins.spill);
-  const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, trees.routeTrees);
+  const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, routes);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
   const enemyFeet = trackFeet(enemyAsset.scene,4,.26);
   // Upload texture mip chains before play. The visitor shares the same PBR shader.
@@ -437,6 +442,12 @@ async function start() {
     terrain(p.x, p.z);
     meadowSystem.update(p.x, p.z);
     trees.update(p.x, p.z);
+    fungi.update(p.x,p.z);
+    if((routeX-p.x)**2+(routeZ-p.z)**2>1){
+      routes.length=0;
+      routes.push(...trees.routeTrees,...fungi.nearby);
+      routeX=p.x;routeZ=p.z;
+    }
     coins.update(p,t,dt);
     render();
     acc += elapsed;

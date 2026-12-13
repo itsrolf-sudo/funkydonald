@@ -450,17 +450,6 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
   let treeColliders = [];
   const nearbyGroves = [new T.Vector4(),new T.Vector4()];
   const matrix = new T.Matrix4();
-  const landmarks = [
-    [-15.8, -32, 1.34, 0.83],
-    [18.4, -34, 1.91, 2.15],
-    [-24, -57, 1.08, -0.96],
-    [9, -66, 0.99, 0.4],
-    [-11, -73, 0.78, 2.6],
-    [32, -59, 1.19, -0.22],
-    [-31, -18, 1.61, 1.68],
-    [15, 29, 1.51, 2.56],
-    [-22, 34, 1.77, 1.3],
-  ];
   function update(x, z, force = false) {
     const view = camera.getWorldDirection(new T.Vector3()),
       yaw = Math.atan2(view.x, view.z);
@@ -509,29 +498,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
         el.mesh.setMatrixAt(i, matrix);
       }
     }
-    for (const l of landmarks) plant(...l);
-    const step = 29,
-      ox = Math.floor(x / step),
-      oz = Math.floor(z / step);
-    for (let iz = oz - 15; iz <= oz + 15; iz++)
-      for (let ix = ox - 15; ix <= ox + 15; ix++) {
-        const r = rng(
-          Math.imul(ix + 1233, 73856093) ^ Math.imul(iz + 757, 19349669),
-        );
-        let tx = (ix + 0.12 + r() * 0.77) * step,
-          tz = (iz + 0.12 + r() * 0.77) * step;
-        let dist = Math.hypot(tx, tz);
-        if (dist < 67 || r() < 0.27) continue;
-        let n = noise(tx * 0.012 + 17, tz * 0.012 + 26),
-          num = n > 0.57 ? 2 : 1;
-        for (let k = 0; k < num; k++) {
-          if (k) {
-            tx += (r() - 0.5) * 23;
-            tz += (r() - 0.5) * 23;
-          }
-          plant(tx, tz, 0.72 + r() * 1.14, r() * TAU);
-        }
-      }
+    visitTrees(x,z,plant);
     const nearby = treeColliders.slice().sort((a,b) =>
       Math.hypot(a.x-x,a.z-z) - Math.hypot(b.x-x,b.z-z));
     nearbyGroves.forEach((v,i) => {
@@ -610,4 +577,41 @@ export async function rocks(scene, instrument, loader, colliders) {
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
   }
+}
+
+  const landmarks = [
+    [-15.8, -32, 1.34, 0.83],
+    [18.4, -34, 1.91, 2.15],
+    [-24, -57, 1.08, -0.96],
+    [9, -66, 0.99, 0.4],
+    [-11, -73, 0.78, 2.6],
+    [32, -59, 1.19, -0.22],
+    [-31, -18, 1.61, 1.68],
+    [15, 29, 1.51, 2.56],
+    [-22, 34, 1.77, 1.3],
+  ];
+export function visitTrees(x,z,plant,radius=15) {
+    for (const l of landmarks) plant(...l);
+    const step = 29,
+      ox = Math.floor(x / step),
+      oz = Math.floor(z / step);
+    for (let iz = oz - radius; iz <= oz + radius; iz++)
+      for (let ix = ox - radius; ix <= ox + radius; ix++) {
+        const r = rng(
+          Math.imul(ix + 1233, 73856093) ^ Math.imul(iz + 757, 19349669),
+        );
+        let tx = (ix + 0.12 + r() * 0.77) * step,
+          tz = (iz + 0.12 + r() * 0.77) * step;
+        let dist = Math.hypot(tx, tz);
+        if (dist < 67 || r() < 0.27) continue;
+        let n = noise(tx * 0.012 + 17, tz * 0.012 + 26),
+          num = n > 0.57 ? 2 : 1;
+        for (let k = 0; k < num; k++) {
+          if (k) {
+            tx += (r() - 0.5) * 23;
+            tz += (r() - 0.5) * 23;
+          }
+          plant(tx, tz, 0.72 + r() * 1.14, r() * TAU);
+        }
+      }
 }

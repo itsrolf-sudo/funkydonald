@@ -203,6 +203,13 @@ export function setupLights(scene, camera, preset, transmission) {
           `{ reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color * (.065 + .24*pow(max(0.,dot(normalize(cameraPosition-vSite),-normalize(vec3(.294,.261,-1.)))),3.)); RE_Direct( directLight, geometryPosition$1; }`,
         );
       }
+      if(kind==="amanita"){
+        lights=lights.replaceAll(/RE_Direct\( directLight, geometryPosition([^;]+);/g,
+          `{ float through = max(0.,-dot(geometryNormal,directLight.direction));
+             reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color *
+                vec3(.11,.063,.035) * through * through;
+             RE_Direct( directLight, geometryPosition$1; }`);
+      }
       if (kind === "character") {
         // Bind-pose height keeps the single-atlas material mask attached throughout animation.
         s.vertexShader = "varying float vRestHeight;\n" + s.vertexShader.replace(
@@ -235,7 +242,7 @@ export function setupLights(scene, camera, preset, transmission) {
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,
         );
-      if (kind === "branch") {
+      if (kind === "branch" || kind === "amanita") {
         // The scanned bark stores tangent-space X/Y and roughness in one sample.
         s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", `
           vec3 relief = texture2D(normalMap, vNormalMapUv).rgb;
