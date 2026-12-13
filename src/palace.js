@@ -1,6 +1,16 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { X, Z, deck, front, tread, rise, steps, foot } from "./palaceFloor.js";
+import {
+  scale,
+  X,
+  Z,
+  deck,
+  front,
+  tread,
+  rise,
+  steps,
+  foot,
+} from "./palaceFloor.js";
 
 // Follow both the vertical faces and horizontal treads, rolling the textile
 // over each nose. Separate strips let the metallic thread catch the light.
@@ -76,6 +86,7 @@ export async function palace(scene, loader, texLoad, instrument) {
   ]);
   map.anisotropy = normalMap.anisotropy = 4;
   const root = new T.Group();
+  root.scale.setScalar(scale);
   root.position.set(X, deck, Z);
   const materials = {};
   const palette = {
@@ -255,7 +266,14 @@ export async function palace(scene, loader, texLoad, instrument) {
   root.add(ao);
   const obstacles = [];
   function solid(x, z, r, h) {
-    obstacles.push({ x: x + X, y: deck, z: z + Z, r, h, tree: true });
+    obstacles.push({
+      x: x * scale + X,
+      y: deck,
+      z: z * scale + Z,
+      r: r * scale,
+      h: h * scale,
+      tree: true,
+    });
   }
   for (const [x, z] of posts) solid(x, z, 0.18, 2);
   for (const s of [-1, 1]) {
