@@ -1,13 +1,15 @@
 import {body} from "./contact.js";
 import {step, contact} from "./footsteps.js";
 import * as T from "three";
-import { height, normal } from "./palaceFloor.js";
+import {solidAt,bridgePitch} from "./bridgeFloor.js";
+import { height as floorAt, normal as slopeAt } from "./palaceFloor.js";
 const v3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const characterScale = 0.8;
 export const focusHeight = 0.94 * characterScale;
 export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   const root = new T.Group(),
     model = gltf.scene;
+  const height=(x,z)=>floorAt(x,z,root.position.y), normal=(x,z)=>slopeAt(x,z,root.position.y);
   model.scale.multiplyScalar(characterScale);
   root.add(model);
   scene.add(root);
@@ -170,7 +172,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   let axisX = 0,
     axisY = 0;
   const impactPoint = v3();
-  let stompView = 0, combatView = 0;
+  let stompView = 0, combatView = 0, grade = 0;
   const recoil=v3(), baseScale=model.scale.clone();
   let hitAge=2, rebounds=0;
   let collider;
@@ -209,7 +211,8 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
     desired.y += focusHeight - lift*.48;
     focus.lerp(desired, instant ? 1 : 1 - Math.exp(-dt * 10));
     // Leave room for both silhouettes on the rebound, then reveal the grass below.
-    const followPitch = Math.min(1.35,pitch + lift*.055 + combatView*.59 +
+    grade = instant ? 0 : T.MathUtils.damp(grade,bridgePitch(root.position,orbit),8,dt);
+    const followPitch = Math.min(1.35,pitch + grade + lift*.055 + combatView*.59 +
       stompView*.32*(1-T.MathUtils.smoothstep(lift,0,1.65)));
     dir.set(
       Math.sin(orbit) * Math.cos(followPitch),
@@ -224,7 +227,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
         y = focus.y + dir.y * d,
         z = focus.z + dir.z * d;
       if (
-        y < height(x, z) + 0.15 ||
+        solidAt(x,y,z) || y < height(x, z) + 0.15 ||
         all.some(
           (o) =>
             y >= o.y - 0.1 &&

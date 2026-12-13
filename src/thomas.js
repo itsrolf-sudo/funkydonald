@@ -340,7 +340,7 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
       }
     }
     resolveWorld(actor, velocity, objects);
-    pos.y = height(pos.x, pos.z);
+    pos.y = height(pos.x,pos.z,pos.y);
     // In a lunge his head travels ahead of his hips. Only sample the bone
     // when the descending soles cross the crown plane.
     const crossing =
@@ -366,7 +366,7 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
       return "stomp";
     }
     collide(player, momentum, actor, velocity, objects, dt, false);
-    pos.y = height(pos.x, pos.z);
+    pos.y = height(pos.x,pos.z,pos.y);
     const travel = Math.hypot(pos.x - previous.x, pos.z - previous.z);
     rig.update(
       dt,

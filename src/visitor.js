@@ -44,7 +44,7 @@ export function meadowWalker(scene, instrument, gltf, camera, listener, routeTre
   const velocity = new T.Vector3();
   const pos = walker.position;
   path.getPointAt(0,pos);
-  pos.y=height(pos.x,pos.z);
+  pos.y=height(pos.x,pos.z,pos.y);
   path.getTangentAt(0,tangent);
   walker.rotation.y=Math.atan2(tangent.x,tangent.z);
   velocity.copy(tangent).multiplyScalar(distancePerSecond);
@@ -105,7 +105,7 @@ export function meadowWalker(scene, instrument, gltf, camera, listener, routeTre
       const phase=.17+random()*.09;
       distance=length*phase;
       path.getPointAt(phase,pos).applyMatrix4(route);
-      pos.y=height(pos.x,pos.z);
+      pos.y=height(pos.x,pos.z,pos.y);
       path.getTangentAt(phase,tangent).transformDirection(route);
       walker.rotation.y=Math.atan2(tangent.x,tangent.z);
       velocity.copy(tangent).multiplyScalar(distancePerSecond);
@@ -152,7 +152,7 @@ export function meadowWalker(scene, instrument, gltf, camera, listener, routeTre
     velocity.lerp(tangent.multiplyScalar(distancePerSecond),1-Math.exp(-6*dt));
     pos.addScaledVector(velocity,dt);
     resolveWorld(visitor,velocity,objects);
-    pos.y=height(pos.x,pos.z);
+    pos.y=height(pos.x,pos.z,pos.y);
     if (landsOnHead(start,player.position,previous,pos,visitor.head)) {
       player.position.y=pos.y+visitor.head;
       velocity.set(0,0,0);
@@ -162,7 +162,7 @@ export function meadowWalker(scene, instrument, gltf, camera, listener, routeTre
       return true;
     }
     collide(player,playerVelocity,visitor,velocity,objects,dt);
-    pos.y=height(pos.x,pos.z);
+    pos.y=height(pos.x,pos.z,pos.y);
     walk.timeScale=T.MathUtils.clamp(velocity.length()/distancePerSecond,0,1.3);
     const before = walk.time;
     mixer.update(dt);

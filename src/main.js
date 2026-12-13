@@ -1,3 +1,4 @@
+import {bridge} from "./bridge.js";
 import { airship } from "./airship.js";
 import {ballots} from "./ballots.js";
 import { palace } from "./palace.js";
@@ -217,11 +218,12 @@ async function start() {
     "branch",
   );
   const oakGrove = foregroundOak(scene, instrument, bark, leaf, colliders);
-  const [trees, visitor, royal, fly] = await Promise.all([
+  const [trees, visitor, royal, fly, updateBridge] = await Promise.all([
     woodland(scene, instrument, loader, colliders, camera, bark),
     loader.loadAsync("assets/visitor.glb"),
     palace(scene,loader,texLoad,instrument),
     airship(scene,instrument,texLoad,camera),
+    bridge(scene,loader,texLoad,instrument),
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
@@ -398,6 +400,7 @@ async function start() {
     shadowRotation = new T.Quaternion();
   function render() {
     royal.update(camera);
+    updateBridge(camera);
     renderer.info.reset();
     shared.time.value = t;
     camera.updateMatrixWorld();

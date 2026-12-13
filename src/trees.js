@@ -1,3 +1,4 @@
+import {approach} from "./bridgeFloor.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { treeShadowMaterial } from "./light.js";
@@ -473,6 +474,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
     routeTrees.length = 0;
     treeColliders = [];
     function plant(tx, tz, s, angle) {
+    if(approach(tx,tz))return;
       const d = Math.hypot(x - tx, z - tz);
       if (d < 50) routeTrees.push({x:tx,z:tz,r:.25*s});
       if (d > 395) return;

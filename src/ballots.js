@@ -1,3 +1,4 @@
+import {approach} from "./bridgeFloor.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -134,6 +135,7 @@ export async function ballots(
   function place(c) {
     if (!c) return;
     const { x, z, yaw } = c;
+    if(approach(x,z))return;
     let blocked = colliders.some(
       (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 1.17) ** 2,
     );

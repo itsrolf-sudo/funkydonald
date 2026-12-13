@@ -76,7 +76,8 @@ function shape(x, z) {
     smooth(520, 1350, r) * (10 + 34 * mass)
   );
 }
-export const height = shape;
+import {channel} from "./bridgeFloor.js";
+export const height = (x,z) => channel(x,z,shape(x,z));
 export function normal(x, z) {
   const e = 0.07;
   return new T.Vector3(

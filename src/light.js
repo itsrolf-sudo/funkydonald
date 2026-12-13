@@ -242,7 +242,7 @@ export function setupLights(scene, camera, preset, transmission) {
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,
         );
-      if (kind === "ballot" || kind === "branch" || kind === "amanita" || kind.startsWith("royal_")) {
+      if (kind === "bridgeStone" || kind === "ballot" || kind === "branch" || kind === "amanita" || kind.startsWith("royal_")) {
         // The scanned bark stores tangent-space X/Y and roughness in one sample.
         s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", `
           vec3 relief = texture2D(normalMap, vNormalMapUv).rgb;

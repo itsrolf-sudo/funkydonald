@@ -1,3 +1,4 @@
+import {approach} from "./bridgeFloor.js";
 import * as T from "three";
 import { height, rng, smooth } from "./land.js";
 import { visitTrees } from "./trees.js";
@@ -211,6 +212,7 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
   function chunk(a, b) {
     const list = [];
     function plant(x, z, h) {
+    if(approach(x,z))return;
       h *= 0.5;
       if (
         oaks.some(
