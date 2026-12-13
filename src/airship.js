@@ -86,7 +86,16 @@ function fittings(level, rotor = false) {
     g.deleteAttribute("uv");
     const c = new T.Color(color),
       arr = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < arr.length; i += 3) c.toArray(arr, i);
+    // Bake sky tint into the upper panes using existing window vertices.
+    if (color === glass) {
+      const sky = new T.Color(0x799cbb), tint = new T.Color();
+      for (let i = 0; i < arr.length; i += 3) {
+        const h = g.attributes.position.getY(i / 3);
+        tint.copy(c).lerp(sky, T.MathUtils.smoothstep(h, -11.4, -10.2)).toArray(arr, i);
+      }
+    } else {
+      for (let i = 0; i < arr.length; i += 3) c.toArray(arr, i);
+    }
     g.setAttribute("color", new T.BufferAttribute(arr, 3));
     parts.push(g);
   }
@@ -291,8 +300,8 @@ function fittings(level, rotor = false) {
       );
       if (fine)
         brace(
-          [x + 0.1, -10.45, z + s * 0.087],
-          [x + 0.9, -10.45, z + s * 0.087],
+          [x + 0.1, -10.45, z + s * 0.098],
+          [x + 0.9, -10.45, z + s * 0.098],
           0.024,
           i === 2 ? gold : 0xa5c3ce,
         );
@@ -364,6 +373,7 @@ export async function airship(scene, instrument, texLoad, camera) {
   map.anisotropy = 4;
   const ship = new T.Group();
   ship.name = "Airship";
+  ship.scale.setScalar(0.9);
   const hull = instrument(
     new T.MeshStandardMaterial({
       map,
@@ -448,7 +458,7 @@ export async function airship(scene, instrument, texLoad, camera) {
       }
     }
     sphere.center.copy(ship.position);
-    sphere.radius = 24;
+    sphere.radius = 24 * ship.scale.x;
     frustum.setFromProjectionMatrix(
       matrix.multiplyMatrices(
         camera.projectionMatrix,

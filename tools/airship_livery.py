@@ -29,7 +29,17 @@ color[(u>.928)&(lat>upper+width)]=navy
 trim=(abs(band)<.011)|(abs(band-width)<.012)|(abs(u-.928)<.0018)|(abs(u-.067)<.002)
 trim|=(u>.928)&(abs(np.sin(lat*8))<.083)
 trim|= (u>.991)|(u<.021)|(abs(lat)>1.539)
+# Double gold pinstriping and a rolled brass collar at the nose.
+trim |= (abs(band+.032)<.0045) | (abs(u-.919)<.001)
+trim |= (lat>0)&(abs(band-width-.25-.62*sweep)<.009)&(u<.928)
 color[trim]=gold
+color[(u>.920)&(u<.926)]=[116,48,13]
+color[(u>.920)&(u<.926)&(abs(np.sin(lat*24))<.23)]=gold
+# Shade the lower surfaces and the attachment points of the suspension.
+color *= (1-.20*np.clip(-lat-.44,0,1))[:,:,None]
+for station in (.43,.63):
+ shade=np.exp(-((u-station)/.051)**2-((lat+1.28)/.17)**2)
+ color *= (1-.36*shade)[:,:,None]
 # Rolled panels, crimped joints and round-headed flush fasteners
 dx=(x+13)%116;dy=(y+10)%67
 seams=np.minimum(np.minimum(dx,116-dx),np.minimum(dy,67-dy))
@@ -40,8 +50,12 @@ light-=.29*np.exp(-seams**2)+.32*np.exp(-rivets**2*.6)
 light+=.14*np.exp(-(seams-2)**2)+grain*.013
 color*=light[:,:,None]
 color[rivets<.93]=[199,169,102]
-base=.72*trim-.83*np.exp(-seams*seams)+1.6*np.exp(-rivets**2*.68)+.071*grain
-rough=np.where(trim,.2,.29)+grain*.02
+base=.72*trim-.83*np.exp(-seams*seams)+1.6*np.exp(-rivets**2*.68)+.038*grain
+# Shallow panel curvature catches the sky as the ship banks.
+base += 1.8*np.sin(dx*np.pi/116)*np.sin(dy*np.pi/67)
+base += .95*gaussian_filter(trim.astype('f'),1.4)
+rough=np.where(trim,.17,.28)+grain*.009+.08*np.exp(-seams**2)
+rough+=.012*np.cos(dy*.0938)
 for i in range(4):
  k=880+i*246
  q=np.hypot(x-k,(lat-.775)*373)
@@ -70,12 +84,23 @@ sampleY=512-(np.sin(lat)+.078)*r*463
 def paint(back):
  c=color.copy();height=base.copy();finish=rough.copy()
  sampleX=2410-x if back else x
- for mask,fill,border in [(word,white,5),(year,gold,3)]:
+ for mask,fill,border in [(word,white,7),(year,gold,5)]:
   dist=map_coordinates(bevel(mask),[sampleY,sampleX],order=1,cval=-100)
   shadow=gaussian_filter(np.roll(dist>-border,10,axis=0).astype('f'),4)
   c*=1-.84*shadow[:,:,None]
   c[dist>-border]=[254,178,46]
-  c[dist>1]=fill
+  # Bevel glints from the signed distance field, with a dark lower lip.
+  inside=dist>1
+  dyEdge,dxEdge=np.gradient(dist)
+  lip=(dist>-border)&(dist<3)
+  sheen=np.clip(.94+.50*dyEdge+.19*dxEdge,.42,1.38)
+  c[lip]*=sheen[lip,None]
+  c[inside]=fill
+  if fill==gold:
+   v=np.clip((sampleY-494)/179,0,1)
+   gleam=.86+.22*np.exp(-((v-.29)/.22)**2)+.12*v
+   c[inside]*=gleam[inside,None]
+   c[:,:,2]+=inside*58*np.exp(-((v-.29)/.18)**2)
   c[(dist>-border)&(dist<-border+2)]=[255,226,136]
   height=np.where(dist>-border-1, np.clip((dist+border)*.78,0,5.3),height)
   finish[dist>-border]=.23
