@@ -56,6 +56,15 @@ void main(){
    slope+=(c.rg-.5)*(.14+.31*churn)*nearMix;
    turbulence+=nearMix*(c.b-.5)*.28;
  }
+ // A rough ring of entrained bubbles expands from the impact line.
+ float surge=0.;
+ if(impact>.001) {
+   vec2 plume=site.xz-vec2(-100.,-193.57);
+   float front=length(vec2(max(0.,abs(plume.x)-3.15),plume.y));
+   surge=sin(front*6.9-t*6.2+3.2*a.b+b.b)*impact;
+   slope+=(a.gr-.5)*impact*.63+vec2(.023,.071)*surge;
+   turbulence+=.12*surge;
+ }
  float ring=sin(39.*deep-t*4.+a.b*3.);
  slope.y+=.034*ring*shore;
  slope+=.077*wake*vec2(sin(wake*15.+t*5.),cos(wake*14.+t*5.));
@@ -92,19 +101,20 @@ void main(){
        vec2 hit=site.xy+R.xy*tCliff;
        float u=abs(hit.x+100.);
        float cliff=(1.-smoothstep(17.,23.,hit.y))*(1.-smoothstep(21.,29.,u));
-       horizon=mix(horizon,mix(vec3(.61,.71,.78),vec3(.077,.085,.052),smoothstep(3.5,5.,u)),cliff);
+       float reflectedFalls=(.35+.81*turbulence)*(1.-smoothstep(3.25,4.8,u+1.4*(a.b-.5)));
+       horizon=mix(horizon,mix(vec3(.053,.069,.047),vec3(.63,.75,.84),reflectedFalls),cliff);
        openView*=1.-cliff;
     }
  }
  horizon+=vec3(.53,.31,.14)*pow(align,48.)*sunlit*openView;
  float shine=pow(align,590.)*sunlit*openView;
- vec3 color=mix(vec3(.027,.195,.218),vec3(.005,.065,.104),smoothstep(.1,.66,deep));
+ vec3 color=mix(vec3(.023,.182,.168),vec3(.006,.058,.079),smoothstep(.1,.66,deep));
  if(quality>.5 && dist<104.){
    // Snell projection onto the bed. Alpha preserves actual underwater geometry.
    vec3 ray=refract(-V,N,.7502);
    vec2 floorUV=site.xz+ray.xz*(deep/max(.24,-ray.y));
    vec3 stones=texture2D(bed,floorUV*.64).rgb;
-   float lens=1.+.48*smoothstep(.54,.79,turbulence);
+   float lens=.9+.73*smoothstep(.54,.79,turbulence);
    color=mix(color,stones*vec3(.44,.55,.51)*lens,nearMix*.68*exp(-deep*4.8));
  }
  color*=.44+.83*sunlit;
@@ -112,7 +122,7 @@ void main(){
  color+=vec3(7.,4.87,2.36)*shine;
  float foam=smoothstep(.588,.88,turbulence+.28*churn)*churn;
  if(quality>.5)foam+=.114*shore*smoothstep(.63,.94,ring);
- foam=clamp(foam+impact*.49+ripple*.26,0.,1.);
+ foam=clamp(foam+impact*(.35+.68*a.b+.21*surge)+ripple*.26,0.,1.);
  color=mix(color,vec3(.86,.94,.96)*(.46+1.21*sunlit),foam);
  float alpha=clamp(.32+deep*.64+f*.51+foam+.12*shine,.22,.985);
  if(detail.x<-.12) discard;
@@ -121,61 +131,78 @@ void main(){
 export const cascadeVS = `
 attribute vec4 reach;
 void main(){
- site=position;st=uv;detail=reach;
- float u=st.x, fall=st.y;
- float wave=sin(3.4*u+fall*13.-clock*7.)+.5*sin(u*7.3-fall*21.+clock*10.);
- site.x+=.088*wave*fall;
- site.z+=.118*wave*(.18+fall)+.08*sin(u*6.+detail.z)*fall;
- gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
+  st=uv;detail=reach;
+  float a=st.x,v=st.y;
+  float time=v*1.889-clock;
+  vec4 eddy=texture2D(flow,vec2(a*.082+detail.z,time*.205));
+  float drift=(eddy.r-.5)*.57+sin(a*3.+time*3.41)*.072;
+  site=position;
+  site.x+=drift*v;
+  site.z+=(eddy.g-.5)*(.2+.44*v)*v;
+  site.y+=.074*(eddy.a-.5)*(1.-v);
+  gl_Position=projectionMatrix*viewMatrix*vec4(site,1.);
 }`;
 export const cascadeFS = `
 void main(){
- // Travel coordinate is elapsed free-fall time, so the streaks accelerate.
- float a=st.x, v=st.y, phase=detail.z;
- float t=v*1.94-clock;
- vec2 drift=vec2(.006*sin(t*3.+phase),t*.29);
- vec3 streak=texture2D(flow,vec2(a*.124+phase,0.)+drift).rgb;
- vec3 spray=texture2D(flow,vec2(a*.296+phase,t*.68)+.024*streak.rg).rgb;
- float filaments=.65*streak.b+.35*spray.b;
- float threads=texture2D(flow,vec2(a*.203,phase+.011*clock+.06*v)).b;
- if(quality>.5 && distance(cameraPosition,site)<88.){
-    vec3 fine=texture2D(flow,vec2(a*.76+phase,t*1.34)+.021*spray.rg).rgb;
-    filaments+=.25*(fine.b-.5);
- }
- float streams=texture2D(flow,vec2(a*.056+phase,.009*t)).b;
- float band=smoothstep(.22,.81,.67*streams+.33*threads);
- float aerated=clamp((filaments-.48)*1.44+.2*threads+.41*band+.54*v*v,0.,1.);
- float opacity=smoothstep(.0,.18,detail.x+.12*(spray.b-.5));
- vec3 water=mix(vec3(.018,.063,.085),vec3(.77,.89,.97),aerated);
- float lit=lightAt(site);
- water*=vec3(.36,.46,.55)+lit*vec3(1.,.86,.56)*(.21+threads);
- water*=.48+.74*band;
- water+=vec3(.93,.92,.86)*smoothstep(.72,.95,threads)*(.5+lit);
- float alpha=clamp(.24+.51*filaments+.29*band+.25*v-.17*phase,.08,.98);
- gl_FragColor=vec4(water,opacity*alpha*detail.y);
+  // The mesh is evenly sampled in flight time, not distance fallen.
+  float a=st.x,v=st.y,phase=detail.z;
+  float t=v*1.889-clock;
+  vec4 braid=texture2D(flow,vec2(a*.086+phase,t*.168));
+  vec4 spine=texture2D(flow,vec2(a*.12+.29*phase+.013*braid.g,v*.24-.041*clock));
+  vec4 split=texture2D(flow,vec2(a*.219+phase,t*.467)+.043*braid.rg);
+  float misting=smoothstep(.75,1.,v);
+  float core=1.-step(.01,phase);
+  float flux=spine.a*.39+braid.a*.33+split.a*.28+.19*(braid.b-.5);
+  // Deep channels behind the free jets turn to aerated water at the foot.
+  flux+=.10*misting-.088*core-.055*v;
+  float micro=0.;
+  if(quality>.5 && distance(cameraPosition,site)<68.){
+    vec4 fleck=texture2D(flow,vec2(a*.537+phase,t*1.75)+.063*split.rg);
+    micro=(fleck.a-.59)*.34+(fleck.b-.46)*.19;
+  }
+  float fray=(split.b-.5)*(.29+.59*v)+micro+.29*(braid.r-.5);
+  float edge=smoothstep(-.015,.27,detail.x+fray);
+  float froth=smoothstep(.32,.84,flux+micro+.06*misting);
+  float density=clamp(.12+.9*froth+.21*misting+.28*core,0.,1.);
+  float broken=smoothstep(.09,.56,flux+fray+.09*(1.-v)+.18*core);
+  float lit=lightAt(site);
+  vec3 toEye=normalize(cameraPosition-site);
+  float scattering=.35+.65*pow(max(0.,-dot(sun,toEye)),4.);
+  float sparkle=smoothstep(.65,.96,split.r+.19*micro)*froth;
+  float shadow=clamp(.48+spine.b*.67+.22*braid.b,.4,1.2);
+  vec3 color=mix(vec3(.017,.046,.064),vec3(.72,.85,.94),froth*froth);
+  color*=shadow*(vec3(.46,.56,.67)+vec3(1.28,1.11,.94)*(lit*scattering));
+  color+=vec3(.43,.42,.39)*sparkle*lit;
+  gl_FragColor=vec4(color,clamp(edge*detail.y*broken*density,0.,1.));
 }`;
 export const mistVS = `
 attribute vec4 seed;
 uniform float pixels;
 varying float strength;
+varying vec3 tint;
 void main(){
  float p=fract(seed.x+clock*seed.w);
  float drop=step(.5,seed.z);
  vec3 q=position;
- q.x+=seed.y*p*1.7+.59*p*p;
- q.z+=p*(1.6+seed.x);
- q.y+=mix(2.6*p,6.*p*(1.-p),drop);
+ float wind=sin(clock*.81+seed.x*7.);
+ q.x+=seed.y*p*(2.3+.62*drop)+(.86+.33*wind)*p*p;
+ q.z+=p*(1.66+seed.x*1.68);
+ q.y+=mix((1.6+seed.x*3.5)*p,(4.3+seed.x*5.7)*p*(1.-p),drop);
  site=q;st=vec2(seed.x,p);detail=seed;
  vec4 mv=viewMatrix*vec4(q,1.);
  gl_Position=projectionMatrix*mv;
- gl_PointSize=clamp(pixels*mix(.77+p*1.8,.046,drop)/max(.3,-mv.z),1.,132.);
- strength=smoothstep(0.,.18,p)*(1.-smoothstep(.33,1.,p))*mix(.13,.79,drop);
+ gl_PointSize=clamp(pixels*mix(1.79+p*3.46,.053+seed.x*.035,drop)/max(.3,-mv.z),1.,128.);
+ strength=smoothstep(0.,.13,p)*(1.-smoothstep(.24,1.,p))*mix(.205,.72,drop);
+ vec3 viewRay=normalize(q-cameraPosition);
+ float scatter=.39+.86*pow(max(0.,dot(viewRay,sun)),5.);
+ tint=vec3(.44,.54,.65)+vec3(1.,.88,.69)*scatter*lightAt(q);
 }`;
 export const mistFS = `
 varying float strength;
+varying vec3 tint;
 void main(){
  vec2 p=gl_PointCoord-.5;
- float cloud=1.-smoothstep(.02,.25,dot(p,p));
- if(detail.z<.5)cloud*=.27+1.1*texture2D(flow,.31*p+st*.42).b;
- gl_FragColor=vec4(vec3(1.,1.05,1.1)*(.64+.93*lightAt(site)),strength*cloud);
+ float cloud=1.-smoothstep(.0,.25,dot(p,p));
+ if(detail.z<.5) cloud*=.11+1.33*texture2D(flow,.39*p+st*.73).b;
+ gl_FragColor=vec4(tint,strength*cloud);
 }`;

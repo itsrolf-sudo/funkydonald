@@ -417,7 +417,8 @@ function bankShrubs(scene, material) {
   for(const side of [-1,1])for(let j=0;j<22;j++){
     clumps.push([FX+side*(6+random()*15),impact+3.5+random()*7,.71+random()]);
   }
-  const shrubs = new T.InstancedMesh(model,material,clumps.length);
+  const bankCount=clumps.length, limit=40;
+  const shrubs = new T.InstancedMesh(model,material,bankCount+limit);
   shrubs.receiveShadow=true;
   scene.add(shrubs);
   const transforms = clumps.map(([x,z,s])=>{
@@ -427,14 +428,25 @@ function bankShrubs(scene, material) {
     dummy.updateMatrix();
     return dummy.matrix.clone();
   });
-  return (x,z)=>{
+  const update = (x,z)=>{
     shrubs.count=0;
     clumps.forEach(([tx,tz],i)=>{
-      if((x-tx)**2+(z-tz)**2<67**2)shrubs.setMatrixAt(shrubs.count++,transforms[i]);
+      if((x-tx)**2+(z-tz)**2<(i<bankCount || i%2 ? 67**2 : 40**2))shrubs.setMatrixAt(shrubs.count++,transforms[i]);
     });
     shrubs.visible=shrubs.count>0;
     if(shrubs.visible){shrubs.instanceMatrix.needsUpdate=true;shrubs.computeBoundingSphere()}
   };
+  update.setLedges = (ledges)=>{
+    for(const [x,y,z,s] of ledges.slice(0,limit)){
+      clumps.push([x,z,s]);
+      dummy.position.set(x,y-.41*s,z);
+      dummy.rotation.set(.14,random()*TAU,.12);
+      dummy.scale.set(1.28*s,s,.9*s);
+      dummy.updateMatrix();
+      transforms.push(dummy.matrix.clone());
+    }
+  };
+  return update;
 }
 
 export async function woodland(scene, instrument, loader, colliders, camera, bark) {
@@ -561,7 +573,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
     );
   }
   update(0, 0, true);
-  return { update, nearbyGroves, routeTrees, colliders: () => treeColliders };
+  return { update, setLedges:updateShrubs.setLedges, nearbyGroves, routeTrees, colliders: () => treeColliders };
 }
 export async function rocks(scene, instrument, loader, colliders) {
   const { scene: g } = await loader.loadAsync(

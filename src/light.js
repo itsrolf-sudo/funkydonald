@@ -273,6 +273,14 @@ export function setupLights(scene, camera, preset, transmission) {
     diffuseColor.rgb=mix(diffuseColor.rgb,big*vec3(.79,1.23,.72),pasture*.66);
     float exposed=smoothstep(.15,.34,field)*smoothstep(9.,43.,vSite.y);
     diffuseColor.rgb=mix(diffuseColor.rgb,big*.70,exposed*.72);
+    vec2 gorgeXZ=(vSite.xz-vec2(-100.,-199.))*vec2(.023,.031);
+    if(dot(gorgeXZ,gorgeXZ)<1.){
+      float incline=1.-abs(dot(normalize(vNormal),viewMatrix[1].xyz));
+      float edgeFade=1.-smoothstep(.53,1.,dot(gorgeXZ,gorgeXZ));
+      float bare=smoothstep(.08,.58,incline+.21*(field-.36));
+      vec3 ledge=mix(crossGrain*vec3(.44,.48,.21),big*vec3(.57,.51,.44),bare);
+      diffuseColor.rgb=mix(diffuseColor.rgb,ledge,edgeFade*smoothstep(.02,.29,incline));
+    }
    `,
         );
     };

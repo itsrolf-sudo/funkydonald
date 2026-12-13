@@ -1,3 +1,4 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { shared } from "./light.js";
 import { SUN, height, rng, smooth } from "./land.js";
@@ -48,9 +49,9 @@ function grid(columns, rows, sheets, point) {
 }
 
 function surface(z0, z1, high, rocks, spring = false) {
-  const steps = Math.ceil((z1 - z0) * (high ? 3 : 1));
+  const steps = Math.ceil((z1 - z0) * (high ? 2.65 : 1));
   let center, width, slope, z, h, local, travel;
-  const strip = grid(high ? 38 : 16, steps, 1, (u, v) => {
+  const strip = grid(high ? 31 : 14, steps, 1, (u, v) => {
     if (u === 0) {
       z = z0 + (z1 - z0) * v;
       h = spring ? headwater(z) : waterY(z);
@@ -94,39 +95,66 @@ function surface(z0, z1, high, rocks, spring = false) {
 }
 
 function waterfall(high) {
-  return grid(high ? 54 : 20, high ? 29 : 15, high ? 4 : 2, (u, v, k) => {
-    const seed = k * 0.37,
-      x = (2 * u - 1) * (4.13 + 0.31 * k);
-    const t = v * 1.021;
-    const side = Math.sin(4 * x + seed) + 0.4 * Math.sin(10 * x + 3 * seed);
-    const z = lip - 0.19 + (5.25 + 0.43 * side - 0.76 * k) * t - 0.076 * k;
-    const y = crest + 0.017 - drop * t * t;
-    return [
-      FX + x * (1 + 0.102 * t * t) + 0.13 * t * Math.sin(x * 4 + seed),
-      y,
-      z,
-      x,
-      t,
-      Math.min(u, 1 - u) * 3,
-      k === 0 ? 1 : k === 1 ? 0.76 : 0.49,
-      seed,
-      0,
-    ];
-  });
+  // One continuous core and separate, diverging chutes. They meet the spring
+  // at the same elevation and leave the rim at different horizontal speeds.
+  const jets = [
+    [0, 4.18, 4.87],
+    [-3.58, 0.62, 5.28],
+    [-2.32, 0.76, 5.59],
+    [-1.33, 0.28, 5.17],
+    [-0.38, 0.66, 6.05],
+    [0.56, 0.36, 5.68],
+    [1.62, 0.83, 5.43],
+    [2.55, 0.43, 5.04],
+    [3.62, 0.73, 5.9],
+  ];
+  const create = (jet, cols, rows) => {
+    const [center, half, flight] = jets[jet];
+    const phase = jet * 0.6180339;
+    return grid(cols, rows, 1, (u, v) => {
+      const t = v * 1.023;
+      const spread = jet
+        ? 1 - 0.33 * Math.sin(t * 3.55) + 0.17 * t
+        : 1 + 0.093 * t;
+      const x = center + half * (2 * u - 1) * spread;
+      const cut =
+        0.31 * Math.sin(3.18 * x) +
+        0.15 * Math.cos(6.94 * x + 0.9) +
+        0.08 * Math.sin(11 * x);
+      const z = lip - 0.18 + (flight + cut) * t + cut * 0.39;
+      return [
+        FX + x + 0.21 * t * Math.sin(phase * 7 + t * 3),
+        crest + 0.009 - drop * t * t,
+        z,
+        x,
+        t,
+        Math.min(u, 1 - u) * (jet ? 1.57 : 3.85),
+        jet ? 0.83 : 0.97,
+        phase,
+        0,
+      ];
+    });
+  };
+  if (!high) return create(0, 32, 16);
+  const pieces = jets.map((_, i) => create(i, i ? 10 : 55, i ? 16 : 23));
+  const g = mergeGeometries(pieces);
+  g.computeBoundingSphere();
+  g.boundingSphere.radius += 0.45;
+  return g;
 }
 
 function spray(material) {
   const random = rng(1653),
-    count = 296,
+    count = 216,
     g = new T.BufferGeometry(),
     p = [],
     attributes = [];
   for (let i = 0; i < count; i++) {
-    const splash = random() > 0.47;
+    const splash = random() > 0.34;
     p.push(
       FX + (random() - 0.5) * 10.1,
       waterY(impact) + random() * 0.55,
-      impact - random() * 1.55,
+      impact + 0.84 - random() * 1.44,
     );
     attributes.push(
       random(),
@@ -143,12 +171,14 @@ function spray(material) {
 }
 
 export async function river(scene, texture, instrument, csm) {
-  const [flow, bed] = await Promise.all([
-    texture("rapids.webp", false, true),
+  const [flow, bed, stone] = await Promise.all([
+    texture("whitewater.ktx2", false, true),
     texture("limestone.webp", true, true),
+    texture("escarpment.ktx2", false, true),
   ]);
-  flow.anisotropy = 2;
-  const rocks = riverRocks(scene, instrument, bed),
+  flow.anisotropy = 1;
+  stone.anisotropy = 2;
+  const rocks = riverRocks(scene, instrument, stone),
     sound = riverAudio();
   const uniform = (value) => ({ value }),
     near = csm.lights[0].shadow,
@@ -207,6 +237,7 @@ export async function river(scene, texture, instrument, csm) {
   scene.add(mist);
   return {
     obstacles: rocks.obstacles,
+    ledges: rocks.ledges,
     update(camera, player, quality, pixels) {
       const q = quality === "performance" ? 0 : quality === "cinematic" ? 2 : 1;
       rocks.update(camera, player, q);
@@ -218,14 +249,14 @@ export async function river(scene, texture, instrument, csm) {
       for (const { mesh, a, b, cutoff } of sections) {
         const d = a.boundingSphere.distanceToPoint(camera.position);
         mesh.visible = d < cutoff;
-        mesh.geometry = d < 34 + q * 18 ? b : a;
+        mesh.geometry = d < 28 + q * 16 ? b : a;
       }
       const d = mist.geometry.boundingSphere.distanceToPoint(camera.position);
       mist.visible = d < 110 + 45 * q;
       mist.geometry.setDrawRange(
         0,
         Math.round(
-          (q === 0 ? 74 : q === 1 ? 166 : 296) *
+          (q === 0 ? 60 : q === 1 ? 128 : 216) *
             (1 - 0.77 * smooth(12, 105, d)),
         ),
       );

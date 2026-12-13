@@ -25,11 +25,19 @@ function boulder(lod) {
       z = p.getZ(i);
     const n =
       1 +
-      0.055 * Math.sin(x * 5 + y * 6 + z * 2.5) +
+      0.074 * Math.sin(x * 5 + y * 6 + z * 2.5) +
       0.036 * Math.sin(x * 8 - y * 4 - z * 7) +
       0.023 * Math.cos(14 * y + 8 * x + 5 * z);
-    const crag = (a) => Math.sign(a) * Math.abs(a) ** 0.72 * n;
-    p.setXYZ(i, crag(x) + y * 0.12, crag(y) + x * 0.075, crag(z));
+    const cut = Math.max(0, x * 0.64 + z * 0.71 - y * 0.34 - 0.71);
+    const joint = Math.max(0, 1 - 6 * Math.abs(y + 0.24 * x - 0.1 * z - 0.24));
+    const crag = (a) =>
+      Math.sign(a) * Math.abs(a) ** 0.66 * (n - 0.082 * joint);
+    p.setXYZ(
+      i,
+      crag(x) + y * 0.144 - 0.48 * cut,
+      crag(y) + x * 0.1,
+      crag(z) - 0.54 * cut,
+    );
   }
   stone.computeVertexNormals();
   return stone;
@@ -51,19 +59,43 @@ function granite(instrument, map) {
         "#include <normal_fragment_maps>",
         `
    vec3 wn=inverseTransformDirection(normal,viewMatrix);
-   vec3 weights=pow(abs(wn),vec3(4.));weights/=dot(weights,vec3(1.));
-   vec3 q=vSite*.34;
-   vec3 grain=texture2D(crag,q.zy).rgb*weights.x+texture2D(crag,q.xz).rgb*weights.y+texture2D(crag,q.xy).rgb*weights.z;
-   float veins=texture2D(crag,q.xy*.44+q.z*.23).g;
-   float moss=smoothstep(.49,.91,wn.y*.72+.9*veins-.52*grain.r+.12*sin(q.x*3.+q.z*2.));
-   vec3 stone=grain*mix(vec3(.48,.49,.51),vec3(.97,.87,.76),veins);
-   float fissure=1.-smoothstep(.0,.045,abs(veins+.22*grain.g-.61));
-   diffuseColor.rgb*=mix(stone,grain*vec3(.17,.29,.038),moss)*(.82-.21*fissure);
-   float relief=grain.g*.037+veins*.043;
-   vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);
-   vec3 r1=cross(py,normal),r2=cross(normal,px);
-   float det=dot(px,r1);
-   normal=normalize(max(abs(det),1e-8)*normal-sign(det)*(dFdx(relief)*r1+dFdy(relief)*r2));
+   vec3 q=vSite;
+   // A dipping bed and secondary joint set break up axis-aligned projection.
+   float rangeSq=dot(vViewPosition,vViewPosition);
+   vec2 dip=vec2(.26,-.14);
+   q.y+=dot(q.xz,dip);
+   q.xz+=q.y*vec2(-.12,.17);
+   vec3 w=wn*wn;w*=w;w*=w;w/=dot(w,vec3(1.));
+   vec3 uvw=q*.148;
+   vec4 macro=texture2D(crag,q.xy*.045+q.z*vec2(.022,.033));
+   uvw+=.064*(macro.a-.54);
+   vec4 slab;
+   vec3 relief=vec3(0.);
+   if(rangeSq<6400.){
+     vec4 yz=texture2D(crag,uvw.zy);
+     vec4 xz=texture2D(crag,uvw.xz);
+     vec4 xy=texture2D(crag,uvw.xy);
+     slab=yz*w.x+xz*w.y+xy*w.z;
+     vec2 nx=yz.rg-.5,ny=xz.rg-.5,nz=xy.rg-.5;
+     relief=vec3(ny.x*w.y+nz.x*w.z,nx.y*w.x+nz.y*w.z,nx.x*w.x+ny.y*w.y);
+     relief-=wn*dot(relief,wn);
+     normal=normalize(normal+mat3(viewMatrix)*relief*(1.25*(1.-smoothstep(2600.,6400.,rangeSq))));
+   }else slab=texture2D(crag,uvw.xy+vec2(.47,.21)*uvw.z);
+   float cavity=smoothstep(.04,.53,slab.b);
+   float minerals=clamp(.6*macro.b+.4*slab.a,0.,1.);
+   float ledge=wn.y+.65*(macro.a-.5)+.53*(slab.a-.54);
+   float moss=smoothstep(.28,.7,ledge+.23*(1.-cavity));
+   float lichen=smoothstep(.73,.86,slab.a+.34*(macro.r-.5))*cavity;
+   vec3 rock=mix(vec3(.26,.255,.259),vec3(.45,.347,.253),smoothstep(.44,.78,minerals));
+   rock*=slab.b*slab.b*(.66+.65*macro.b);
+   rock=mix(rock,vec3(.24,.245,.146),.44*lichen);
+   rock=mix(rock,vec3(.065,.094,.018)*(.33+slab.b*slab.b*1.84),moss);
+   vec2 face=(vSite.xz-vec2(-100.,-194.))*vec2(.111,.126);
+   float spray=1.-smoothstep(.23,1.67,dot(face,face)+.48*(macro.b-.5));
+   float wet=clamp(spray*(1.-smoothstep(16.,22.,vSite.y))+.36*(1.-cavity),0.,1.);
+   float occlusion=(.57+.43*cavity)*(.75+.25*wn.y);
+   diffuseColor.rgb*=rock*occlusion*(1.-.54*wet);
+   roughnessFactor=clamp(.33+.82*slab.a+.17*moss-.52*wet,.22,.98);
   `,
       );
   };
@@ -81,8 +113,8 @@ export function riverRocks(scene, instrument, texture) {
     dummy.scale.set(w, h, d);
     dummy.rotation.set(
       (random() - 0.5) * 0.23,
-      cliff ? (random() - 0.5) * 0.54 : random() * 6,
-      (random() - 0.5) * (cliff ? 0.32 : 0.24),
+      cliff ? (random() - 0.5) * 0.87 : random() * 6,
+      (random() - 0.5) * (cliff ? 0.42 : 0.24),
     );
     dummy.updateMatrix();
     const batch = cliff ? 0 : Math.min(4, 1 + Math.floor((z + 200) / 45));
@@ -179,7 +211,30 @@ export function riverRocks(scene, instrument, texture) {
     const size = 0.14 + random() ** 3 * 0.61;
     place(x, height(x, z), z, size, size * 0.7, size * 0.85);
   }
-  const shapes = [boulder(0), boulder(2), boulder(5)];
+  const shapes = [boulder(0), boulder(1), boulder(4)];
+  // Anchor foliage to actual upward-facing vertices on the crags once, without
+  // raycasts at runtime or advancing the seeded gameplay placement sequence.
+  const ledges = [];
+  const { position, normal } = shapes[2].attributes;
+  const p = new T.Vector3();
+  const grow = rng(835);
+  for (const m of batches[0]) {
+    if (m.elements[5] < 1.78 || Math.abs(m.elements[12] - FX) < 5) continue;
+    let best = -1,
+      vertex = -1;
+    for (let j = 0; j < position.count; j++) {
+      if (normal.getY(j) < 0.52 || position.getZ(j) < 0.35) continue;
+      const score = position.getZ(j) * 0.47 + grow();
+      if (score > best) {
+        best = score;
+        vertex = j;
+      }
+    }
+    if (vertex < 0) continue;
+    p.fromBufferAttribute(position, vertex).applyMatrix4(m);
+    if (p.y > height(p.x, p.z) + 0.3 && p.y > waterY(p.z) + 0.5)
+      ledges.push([p.x, p.y, p.z, 0.54 + grow() * 0.88]);
+  }
   const groups = batches.map((list, i) => {
     const m = new T.InstancedMesh(
       shapes[i === 0 ? 2 : 1],
@@ -203,7 +258,7 @@ export function riverRocks(scene, instrument, texture) {
       m.geometry =
         shapes[
           i === 0
-            ? quality > 0 && d < 42
+            ? d < (quality ? 38 : 15)
               ? 2
               : 1
             : quality > 0 && d < 29
@@ -219,5 +274,5 @@ export function riverRocks(scene, instrument, texture) {
       if ((rock.x - player.x) ** 2 + (rock.z - player.z) ** 2 < 18 ** 2)
         obstacles.push(rock);
   }
-  return { wakes, update, obstacles };
+  return { wakes, update, obstacles, ledges };
 }

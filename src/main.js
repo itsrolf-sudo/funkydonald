@@ -157,7 +157,14 @@ async function start() {
     return textures.get(key);
   }
   async function loadTexture(path,srgb,repeat) {
-    const t = await tex.loadAsync("assets/" + path);
+    let t;
+    if(path.endsWith(".ktx2")){
+      const caps=basis.workerConfig;
+      if(caps.astcSupported || caps.bptcSupported || caps.dxtSupported || caps.etc2Supported){
+        t=await basis.loadAsync("assets/"+path).catch(()=>null);
+      }
+      if(!t)t=await tex.loadAsync("assets/"+path.replace(".ktx2","-lite.webp"));
+    }else t=await tex.loadAsync("assets/" + path);
     if (srgb) t.colorSpace = T.SRGBColorSpace;
     if (repeat) {
       t.wrapS = t.wrapT = T.RepeatWrapping;
@@ -190,7 +197,7 @@ async function start() {
     texLoad("tree_small_02/textures/tree_small_02_leaves_diff_1k.jpg", true),
     fetch("assets/Character.bin").then(r=>new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()).then(b=>loader.parseAsync(b,"assets/")),
     texLoad("aerial_grass_rock_color.jpg", true, true),
-    loader.loadAsync("assets/thomas.glb").finally(()=>basis.dispose()),
+    loader.loadAsync("assets/thomas.glb"),
     texLoad("trump-coin.webp",true),
     texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),
   ]);
@@ -235,6 +242,8 @@ async function start() {
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
+  trees.setLedges(water.ledges);
+  basis.dispose();
   const fungi=mushrooms(scene,instrument,mushroomColor,mushroomRelief,colliders,camera);
   colliders.push(...royal.obstacles);
   const boxes=await ballots(scene,instrument,texLoad,camera,colliders,fungi);
