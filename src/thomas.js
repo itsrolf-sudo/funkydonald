@@ -1,5 +1,6 @@
+import {height} from "./palaceFloor.js";
 import * as T from "three";
-import { height, rng } from "./land.js";
+import { rng } from "./land.js";
 import { body, collide, recoverContact, resolveWorld } from "./contact.js";
 import { contact, step, visitorSound } from "./footsteps.js";
 import { arrivalMotion } from "./arrival.js";

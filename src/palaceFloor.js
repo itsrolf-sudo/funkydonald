@@ -1,0 +1,63 @@
+import { height as terrain, normal as slope } from "./land.js";
+import { Vector3 } from "three";
+
+// World-space dimensions shared by the mason, carpet and character controllers.
+export const X = -8,
+  Z = -29.5,
+  deck = -2.42,
+  front = 2.6,
+  tread = 0.52,
+  rise = 0.23,
+  steps = 6;
+export const foot = front + steps * tread;
+export function paved(x, z) {
+  const a = Math.abs(x - X),
+    b = z - Z;
+  return a <= 5 && b >= -front && b <= (a <= 2.84 ? foot : front);
+}
+export function height(x, z) {
+  if (!paved(x, z)) return terrain(x, z);
+  const depth = Math.max(0, z - Z - front);
+  const level = Math.min(steps, Math.ceil(depth / tread));
+  const textile = Math.abs(x - X) < 1.39 && z > Z - 0.12;
+  return deck - level * rise + (textile ? 0.037 : 0);
+}
+export function normal(x, z) {
+  return paved(x, z) ? new Vector3(0, 1, 0) : slope(x, z);
+}
+// Keep a capsule outside high retaining walls. The next riser is always
+// reachable from the tread below, including at the transition to the deck.
+export function walls(p, v, r) {
+  if (
+    Math.abs(p.x - X) > 6 ||
+    p.z < Z - 3.6 ||
+    p.z > Z + foot + 1 ||
+    p.y >= deck - 0.265
+  )
+    return;
+  const a = p.x - X,
+    b = p.z - Z;
+  if (b < -front - r || Math.abs(a) > 5 + r) return;
+  const edge =
+    front +
+    Math.min(steps, Math.max(0, Math.ceil((deck - p.y - 0.265) / rise) - 1)) *
+      tread;
+  if (b < -front + r) {
+    p.z = Z - front - r;
+    v.z = Math.min(0, v.z);
+  } else if (Math.abs(a) > 5 - r && b < front + r) {
+    p.x = X + Math.sign(a) * (5 + r);
+    if (v.x * a < 0) v.x = 0;
+  } else if (Math.abs(a) > 2.84 - r) {
+    if (b < front + r) {
+      p.z = Z + front + r;
+      v.z = Math.max(0, v.z);
+    } else if (b < edge + r && Math.abs(a) < 2.84 + r) {
+      p.x = X + Math.sign(a) * (2.84 + r);
+      if (v.x * a < 0) v.x = 0;
+    }
+  } else if (b < edge + 0.01) {
+    p.z = Z + edge + 0.01;
+    v.z = Math.max(0, v.z);
+  }
+}

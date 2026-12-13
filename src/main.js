@@ -1,3 +1,4 @@
+import { palace } from "./palace.js";
 import { mushrooms } from "./mushrooms.js";
 import {coinTrail} from "./coins.js";
 import {KTX2Loader} from "three/addons/loaders/KTX2Loader.js";
@@ -214,13 +215,15 @@ async function start() {
     "branch",
   );
   const oakGrove = foregroundOak(scene, instrument, bark, leaf, colliders);
-  const [trees, visitor] = await Promise.all([
+  const [trees, visitor, royal] = await Promise.all([
     woodland(scene, instrument, loader, colliders, camera, bark),
     loader.loadAsync("assets/visitor.glb"),
+    palace(scene,loader,texLoad,instrument),
     rocks(scene, instrument, loader, colliders),
     swampSign(scene, instrument, texLoad, colliders),
   ]);
   const fungi=mushrooms(scene,instrument,mushroomColor,mushroomRelief,colliders,camera);
+  colliders.push(...royal.obstacles);
   let routeX=0,routeZ=0;
   const routes=[...trees.routeTrees,...fungi.nearby];
   const coins=coinTrail(scene,coinFace,colliders,routes,$("coins"));
@@ -390,6 +393,7 @@ async function start() {
   const shadowPosition = new T.Vector3(Infinity, 0, 0),
     shadowRotation = new T.Quaternion();
   function render() {
+    royal.update(camera);
     renderer.info.reset();
     shared.time.value = t;
     camera.updateMatrixWorld();

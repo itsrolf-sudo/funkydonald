@@ -1,7 +1,7 @@
 import {body} from "./contact.js";
 import {step, contact} from "./footsteps.js";
 import * as T from "three";
-import { height, normal } from "./land.js";
+import { height, normal } from "./palaceFloor.js";
 const v3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const characterScale = 0.8;
 export const focusHeight = 0.94 * characterScale;
@@ -313,6 +313,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
       jump.time = .34;
     }
     const ground = height(pos.x, pos.z);
+    if(grounded && pos.y-ground>.32){ grounded=false; vy=0; animate(jump); }
     if (!grounded) {
       air = pos.y - ground;
       if (air <= 0 && vy < 0) {

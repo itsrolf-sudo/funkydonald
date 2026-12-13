@@ -242,13 +242,22 @@ export function setupLights(scene, camera, preset, transmission) {
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,
         );
-      if (kind === "branch" || kind === "amanita") {
+      if (kind === "branch" || kind === "amanita" || kind.startsWith("royal_")) {
         // The scanned bark stores tangent-space X/Y and roughness in one sample.
         s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", `
           vec3 relief = texture2D(normalMap, vNormalMapUv).rgb;
           vec2 slope = relief.rg * 2. - 1.;
           normal = normalize(tbn * vec3(slope * normalScale, sqrt(max(.001, 1. - dot(slope,slope)))));
           roughnessFactor = relief.b;`);
+      }
+      if (kind === "royal_gold") {
+        // A soft reflected horizon and sky rim on the curved gilt carvings.
+        s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `
+          vec3 horizonRay = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          float glint = exp(-95.0 * pow(abs(horizonRay.y - .15), 2.0));
+          outgoingLight += diffuseColor.rgb * (.09 + .54*glint) *
+            (.65 + .35*sunlightAt(vSite));
+          #include <opaque_fragment>`);
       }
       if (kind === "terrain")
         s.fragmentShader = s.fragmentShader.replace(

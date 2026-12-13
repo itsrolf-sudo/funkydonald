@@ -1,5 +1,6 @@
+import {height,normal} from "./palaceFloor.js";
 import * as T from "three";
-import {height, normal, rng} from "./land.js";
+import {rng} from "./land.js";
 
 const crush = .145;
 const rise = crush + 3;

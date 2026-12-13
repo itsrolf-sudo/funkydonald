@@ -1,5 +1,6 @@
+import {height} from "./palaceFloor.js";
 import * as T from "three";
-import { height, rng, smooth, SUN } from "./land.js";
+import { rng, smooth, SUN } from "./land.js";
 import { coinChime } from "./footsteps.js";
 
 // Two upright strikes, joined by polished bevels and a reeded edge.

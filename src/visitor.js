@@ -1,9 +1,10 @@
+import {height} from "./palaceFloor.js";
 import {arrivalMotion} from "./arrival.js";
 import {landsOnHead, squashMotion} from "./stomp.js";
 import {body, collide, recoverContact, resolveWorld} from "./contact.js";
 import {step, contact, visitorSound} from "./footsteps.js";
 import * as T from "three";
-import {height, rng} from "./land.js";
+import {rng} from "./land.js";
 
 export function meadowWalker(scene, instrument, gltf, camera, listener, routeTrees = []) {
   const walker = new T.Group();
