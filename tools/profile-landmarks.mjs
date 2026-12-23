@@ -57,9 +57,9 @@ function submissions(frustum, shadow = false) {
       instances = mesh.isInstancedMesh ? mesh.count : 1;
     if (!instances) return;
     const count = g.index?.count ?? g.attributes.position.count;
-    // Vehicles select a compact silhouette in onBeforeShadow.
-    const { start, count: length } = shadow && g.userData.shadowRange
-      ? g.userData.shadowRange : g.drawRange;
+    // Vehicles and the picket line select a compact silhouette in onBeforeShadow.
+    const { start, count: length } =
+      shadow && g.userData.shadowRange ? g.userData.shadowRange : g.drawRange;
     function draw(mat, groupStart = 0, groupSize = count) {
       if (!mat?.visible) return;
       const size =
@@ -171,10 +171,24 @@ function profile(build, shots) {
     rows,
   };
 }
-const results = {
-  DC: profile(washington, capital),
-  Resort: profile(estate, resort),
-};
+// --protest samples both sides of the lawn as well as the close approach.
+const rally = [
+  ["Arrival", [56, 3.68, -95.2], [66, 3.7, -87.8]],
+  ["Close", [63.2, 3.54, -90.17], [64.7, 3.65, -87.6]],
+  ["Press", [51, 3.51, -89.1], [65, 3.45, -87.5]],
+  ["Motorcade", [72, 3.65, -91.4], [65, 3.47, -87.2]],
+  ["Street", [67, 3.3, -81.2], [65, 3.56, -87.7]],
+  ["Across", [77, 4, -74], [64, 3.81, -88]],
+  ["Side", [69.92, 3.48, -87.76], [62, 3.6, -87.91]],
+  ["Distance", [58, 6, -48], [65, 3.74, -87.95]],
+  ["On foot", [64.38, 3.76, -92.3], [65, 3.48, -87.9]],
+];
+const results = process.argv.includes("--protest")
+  ? { DC: profile(washington, rally) }
+  : {
+      DC: profile(washington, capital),
+      Resort: profile(estate, resort),
+    };
 if (process.argv.includes("--json")) console.log(JSON.stringify(results));
 else
   for (const [name, { rows, ...stats }] of Object.entries(results)) {

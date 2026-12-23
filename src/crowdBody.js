@@ -1,3 +1,4 @@
+import { streetJacket } from "./protestBody.js";
 import * as T from "three";
 
 // Pattern pieces in metres. Y is up, the wearer faces +Z. Light neutral
@@ -69,7 +70,7 @@ function limb(b, mat, n, lower, upper, rows, caps = 0) {
 
 // A notched lapel lies on a curved jacket. Follow the rolled front edge
 // of the cloth instead of placing a flat chestplate over the shoulders.
-function jacket(b, role, lod) {
+function jacket(b, role, lod, street) {
   const fine = lod === 0,
     far = lod === 2,
     gown = role === "gown",
@@ -100,6 +101,16 @@ function jacket(b, role, lod) {
         [1.383, 0.196, 0.105, -0.006],
         [1.419, 0.089, 0.088, -0.005, 0.87],
       ];
+  if (street >= 0) {
+    // A soft hem gathered just under the waist, fuller through the ribcage.
+    const loose = street === 1 || street === 4;
+    shape[0] = [street === 4 ? 0.78 : 0.804, 0.193, 0.125, 0, 0.63];
+    shape[1] = [street === 4 ? 0.82 : 0.841, 0.194, 0.126, 0, 0.91];
+    shape[2] = [0.874, 0.208, 0.138, -0.003, 0.97];
+    shape[3] = [0.946, 0.2, 0.129, -0.005, 0.83];
+    shape[4] = [1.031, loose ? 0.202 : 0.187, loose ? 0.136 : 0.124, 0, 0.95];
+    shape[5] = [1.143, 0.203, 0.133, 0.002, 0.92];
+  }
   const chosen = far ? [0, 7, 9] : fine ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] : [0, 4, 7, 8, 9];
   const rows = chosen.map((i) => shape[i]),
     p = gown ? 0.985 : 0.802;
@@ -165,6 +176,10 @@ function jacket(b, role, lod) {
     const f = (u, v) => front(x + u * w * 0.5, y + v * h * 0.5, e);
     b.quad(white, kind, f(-1, -1), f(1, -1), f(1, 1), f(-1, 1), tile);
   };
+  if (street >= 0) {
+    streetJacket(b, street, lod, { front, patch, line, limb, shell });
+    return;
+  }
   if (gown) {
     // Boat neck with a satin border and individual pearls.
     const segmentCount = fine ? 16 : far ? 6 : 8;
@@ -372,7 +387,9 @@ function jacket(b, role, lod) {
   }
 }
 
-function footwear(b, s, lod) {
+function footwear(b, s, lod, street = -1) {
+  const trainers = street === 1 || street === 3;
+  const upper = street < 0 ? leather : trainers ? [0xd8d8d5, 13] : [street === 4 ? 0x50312a : 0x81502d, 7];
   const fine = lod === 0,
     far = lod === 2;
   // Rounded derby shoe and a separate welt, the heel resting on the floor.
@@ -383,7 +400,7 @@ function footwear(b, s, lod) {
   };
   shell(
     b,
-    leather,
+    upper,
     fine ? 10 : far ? 3 : 6,
     fine
       ? [
@@ -403,7 +420,7 @@ function footwear(b, s, lod) {
   if (!fine) return;
   shell(
     b,
-    sole,
+    trainers ? [0xf6eed9, 13] : sole,
     10,
     [
       [0, 0.072, 0.148, 0.048, 0.52],
@@ -412,11 +429,36 @@ function footwear(b, s, lod) {
     ring,
     1,
   );
+  if (trainers) {
+    for (const side of [-1, 1]) {
+      const p = (z, y) => [s * (0.115 + 0.098 * z) + side * (0.072 + 0.029 * z), y, z];
+      const a = p(-0.037, 0.053),
+        d = p(0.045, 0.054),
+        e = p(0.112, 0.076),
+        f = p(0.014, 0.066);
+      if (side > 0) b.quad(...trim, a, d, e, f);
+      else b.quad(...trim, f, e, d, a);
+    }
+  } else if (street >= 0) {
+    limb(
+      b,
+      [0x352222, 7],
+      8,
+      [s * 0.115, 0.071, 0.006],
+      [s * 0.115, 0.137, 0.002],
+      [
+        [0, 0.069, 0.084, 0.68],
+        [0.67, 0.082, 0.09],
+        [1, 0.081, 0.088, 0.77],
+      ],
+      2,
+    );
+  }
   for (let j = 0; j < 3; j++) {
     const y = 0.104 + 0.008 * j,
       z = 0.116 - 0.012 * j;
     b.quad(
-      0x514133,
+      street < 0 ? 0x514133 : trainers ? 0x49464a : 0xd9b784,
       7,
       [s * 0.123 - 0.033, y, z],
       [s * 0.123 + 0.033, y, z],
@@ -425,7 +467,7 @@ function footwear(b, s, lod) {
     );
   }
 }
-function legs(b, lod) {
+function legs(b, lod, street) {
   const fine = lod === 0,
     far = lod === 2;
   for (const s of [-1, 1]) {
@@ -485,7 +527,22 @@ function legs(b, lod) {
             ],
       fine ? 3 : 0,
     );
-    footwear(b, s, lod);
+    if (street >= 0 && fine) {
+      limb(
+        b,
+        [0xc9c7be, 4],
+        8,
+        ankle,
+        knee,
+        [
+          [0.087, 0.072, 0.082, 0.68],
+          [0.11, 0.077, 0.085, 1],
+          [0.169, 0.073, 0.081, 0.87],
+        ],
+        0,
+      );
+    }
+    footwear(b, s, lod, street);
   }
 }
 function skirt(b, lod) {
@@ -604,18 +661,20 @@ function hands(b, s, press, fine) {
       1,
     );
 }
-function sleeves(b, lod, press, gown) {
+function sleeves(b, lod, press, gown, street) {
   const fine = lod === 0,
     far = lod === 2;
   for (const s of [-1, 1]) {
-    const shoulder = [s * 0.204, 1.35, 0],
-      elbow = press ? [s * 0.27, 1.08, 0.142] : [s * 0.261, 1.08, -0.015];
-    const wrist = press ? [s * 0.142, 1.206, 0.299] : [s * 0.262, 0.823, 0.063];
+    const picket = street >= 0 && s === 1;
+    const upper = street === 3 ? shirt : suit;
+    const shoulder = picket ? [0.21, 1.35, 0] : [s * 0.204, 1.35, 0],
+      elbow = picket ? [0.303, 1.089, 0.108] : press ? [s * 0.27, 1.08, 0.142] : [s * 0.261, 1.08, -0.015];
+    const wrist = picket ? [0.346, 1.214, 0.302] : press ? [s * 0.142, 1.206, 0.299] : [s * 0.262, 0.823, 0.063];
     // Scye, elbow and cuff overlap at both bends to conceal the joints.
     b.part(s < 0 ? 5 : 6);
     limb(
       b,
-      suit,
+      upper,
       fine ? 9 : far ? 3 : 5,
       elbow,
       shoulder,
@@ -644,7 +703,7 @@ function sleeves(b, lod, press, gown) {
     b.part(s < 0 ? 11 : 12);
     limb(
       b,
-      gown ? skin : suit,
+      gown || street === 2 ? skin : upper,
       fine ? 8 : far ? 3 : 5,
       wrist,
       elbow,
@@ -664,6 +723,57 @@ function sleeves(b, lod, press, gown) {
           ],
       fine ? 3 : 0,
     );
+    if (street >= 0) {
+      if (fine) {
+        const cuff = street === 3 ? trim : [0xbdb9b7, 3];
+        if (street === 2) {
+          limb(
+            b,
+            cuff,
+            8,
+            wrist,
+            elbow,
+            [
+              [0.584, 0.061, 0.065, 0.74],
+              [0.63, 0.068, 0.073],
+              [0.76, 0.069, 0.075, 0.78],
+              [1.064, 0.07, 0.075],
+            ],
+            1,
+          );
+          limb(b, [0x2e2624, 7], 8, wrist, elbow, [
+            [0.073, 0.057, 0.06],
+            [0.151, 0.056, 0.061],
+          ]);
+        } else {
+          limb(
+            b,
+            cuff,
+            8,
+            wrist,
+            elbow,
+            [
+              [-0.045, 0.046, 0.048, 0.74],
+              [0.091, 0.053, 0.055],
+              [0.157, 0.054, 0.056, 0.92],
+            ],
+            1,
+          );
+          if (street === 3)
+            limb(b, shirt, 8, wrist, elbow, [
+              [0.031, 0.052, 0.054],
+              [0.066, 0.053, 0.056],
+            ]);
+        }
+      }
+      // The sign carrier's other hand is attached to the pole assembly.
+      if (!picket) {
+        if (far) b.rod(...skin, [-0.255, 0.714, 0.099], wrist, 0.042, 0.038, 3, false);
+        else if (!fine || street === 0 || street === 3) hands(b, s, false, fine);
+        else fist(b, wrist);
+      }
+      continue;
+    }
     if (fine) {
       limb(
         b,
@@ -698,6 +808,55 @@ function sleeves(b, lod, press, gown) {
     if (!far) hands(b, s, press, fine);
     else b.rod(...skin, press ? [s * 0.092, 1.26, 0.37] : [s * 0.255, 0.7, 0.096], wrist, 0.036, 0.039, 3, false);
   }
+}
+
+// Fold the four fingers into the palm with the thumb laid over the first two.
+function fist(b, wrist) {
+  limb(
+    b,
+    skin,
+    7,
+    [-0.26, 0.73, 0.096],
+    wrist,
+    [
+      [0, 0.032, 0.041, 0.7],
+      [0.3, 0.043, 0.056],
+      [0.78, 0.038, 0.052],
+      [1.16, 0.034, 0.039, 0.76],
+    ],
+    3,
+  );
+  for (let i = 0; i < 4; i++) {
+    const y = 0.73 + Math.abs(1 - i) * 0.003,
+      z = 0.128 - i * 0.023;
+    limb(
+      b,
+      skin,
+      5,
+      [-0.277, y + 0.031, z],
+      [-0.211, y + 0.044, z - 0.004],
+      [
+        [0, 0.02, 0.013, 0.86],
+        [0.36, 0.023, 0.014],
+        [0.72, 0.022, 0.014, 0.89],
+        [1, 0.015, 0.011, 0.74],
+      ],
+      3,
+    );
+  }
+  limb(
+    b,
+    skin,
+    6,
+    [-0.245, 0.794, 0.125],
+    [-0.21, 0.759, 0.092],
+    [
+      [0, 0.021, 0.021],
+      [0.57, 0.017, 0.018],
+      [1, 0.013, 0.014, 0.78],
+    ],
+    3,
+  );
 }
 
 function camera(b, lod) {
@@ -742,13 +901,14 @@ function camera(b, lod) {
   b.disc(white, 9, 1, ...lens, 0.068, 0, 0, 0, fine ? 14 : 8);
 }
 
-export function body(b, role, lod) {
+export function body(b, role, lod, variant = 0) {
+  const street = role === "protest" ? variant : -1;
   const press = role === "press",
     gown = role === "gown";
-  jacket(b, role, lod);
+  jacket(b, role, lod, street);
   if (gown) skirt(b, lod);
-  else legs(b, lod);
-  sleeves(b, lod, press, gown);
+  else legs(b, lod, street);
+  sleeves(b, lod, press, gown, street);
   if (press) camera(b, lod);
   b.part(0);
 }

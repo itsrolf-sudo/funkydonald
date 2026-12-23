@@ -1,3 +1,4 @@
+import { demonstration } from "./protest.js";
 import { reception } from "./receptions.js";
 import { fleet, westPad } from "./fleet.js";
 // Washington, the Mall and the Exchange share one small painted detail atlas.
@@ -174,11 +175,9 @@ function atlas() {
     "EAST ROOM",
     "WALL STREET",
     "THE CAPITOL",
-    "PRESS",
-    "SAVE OUR PARKS",
   ];
   names.forEach((s, i) => {
-    tile(i + 4, i === 11 ? "#b32630" : i === 8 ? "#155648" : flagBlue);
+    tile(i + 4, i === 8 ? "#155648" : flagBlue);
     c.lineWidth = 4;
     c.strokeStyle = gilt;
     c.strokeRect(6, 7, 244, 242);
@@ -1752,36 +1751,8 @@ export function washington(scene, instrument, camera) {
   for (const s of [-1, 1]) box(hx + s, 0.07, hz, 0.42, 0.036, 3.38, ivory);
   box(hx, 0.073, hz, 2, 0.036, 0.4, ivory);
   wall(hx, hz, 4.9, 2.42, 2.95);
-  function demonstrator(x, z) {
-    const skin = x % 2 > 0.87 ? 0x8e513a : 0xe7b17c;
-    const suit = red;
-    for (const side of [-1, 1]) {
-      box(x + side * 0.115, 0.366, z, 0.176, 0.72, 0.226, black);
-      box(x + side * 0.29, 1.096, z, 0.159, 0.58, 0.19, suit, 0, -side * 0.31);
-      orb(x + side * 0.365, 0.852, z - 0.083, 0.2, 0.23, 0.18, skin);
-    }
-    obj(conic, x, 0.997, z, 0.63, 0.73, 0.42, suit);
-    orb(x, 1.56, z, 0.449, 0.539, 0.444, skin);
-    orb(x, 1.719, z, 0.479, 0.26, 0.465, walnut);
-    box(x + 0.358, 1.56, z, 0.051, 1.59, 0.051, walnut);
-    box(x + 0.358, 2.32, z, 1.35, 0.74, 0.08, ivory);
-    for (const s of [-1, 1])
-      panel(
-        15,
-        x + 0.358,
-        2.32,
-        z + s * 0.055,
-        1.33,
-        0.736,
-        s > 0 ? 0 : Math.PI,
-      );
-  }
   finish();
-  begin(56, -96, 97);
-  for (let i = 0; i < 5; i++)
-    demonstrator(61.38 + i * 2, -87.79 + 0.53 * Math.cos(i * 5));
-  const march = finish();
-
+  const protest = demonstration(group, instrument, camera);
   const arrivals = reception(group, instrument, true, camera);
   const motorcade = fleet(group, instrument, true, camera);
   const gardenUpdate = gardens(group, instrument, true, camera,
@@ -1832,9 +1803,7 @@ export function washington(scene, instrument, camera) {
     const closed = s.bank >= 1e6;
     gardenUpdate(t, p, s);
     barriers.visible = barriers.visible && closed;
-    march.visible =
-      march.visible && (s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1);
-    march.position.x = 0.147 * Math.sin(1.28 * t);
+    protest(t, p, s, inBackOffice);
     motorcade(t, p, s);
     arrivals(t, p, s);
     for (const flag of flags) {

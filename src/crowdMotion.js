@@ -1,3 +1,4 @@
+import { grip as gripPoint } from "./placard.js";
 import * as T from "three";
 
 // One RGBA32F row holds fourteen affine transforms followed by the actor's
@@ -38,10 +39,21 @@ const arms = [-1, 1].map((s) => {
     c = new T.Vector3(0.142 * s, 1.206, 0.299);
   return { a, b, c, s, r1: a.distanceToSquared(b), r2: b.distanceToSquared(c) };
 });
+const upper = new T.Vector3(0.21, 1.35, 0),
+  fore = new T.Vector3(0.303, 1.089, 0.108),
+  grip = new T.Vector3(...gripPoint);
+const staffArm = {
+  a: upper,
+  b: fore,
+  c: grip,
+  s: 1,
+  r1: upper.distanceToSquared(fore),
+  r2: fore.distanceToSquared(grip),
+};
 // Two-link reach with an outward elbow pole. Palms, grip and shutter
 // ride the camera transform, so the viewfinder stays between the hands.
-function photographer(j, lift) {
-  const { a, b, c, s, r1, r2 } = arms[j];
+function reach(j, lift, arm = arms[j]) {
+  const { a, b, c, s, r1, r2 } = arm;
   wrist.copy(c).applyMatrix4(m[13]);
   axis.subVectors(wrist, a);
   const len = axis.length();
@@ -110,12 +122,112 @@ function write(data, k, matrix) {
   }
 }
 
+// A shared call with individual replies. Each phrase has preparation,
+// emphasis and release. The board trails the lifting hand at the peak.
+const waveAxis = new T.Vector3(-0.001, -0.257, 0.078).normalize();
+const twist = new T.Matrix4();
+const timing = [0.31, 1.85, 3.23, 1.63, 3.42],
+  intensity = [0.87, 1, 0.82, 0.96, 0.76];
+function call(actor, t, clock) {
+  const i = actor.variant;
+  const bar = (t + 12.6 - timing[i] + 0.079 * sin(clock * 0.9)) % 12.6;
+  const answer = (t + 10.6 - 0.127 * i + 0.145 * cos(clock * 0.52)) % 10.6;
+  const main = envelope(bar, 0.14, 0.46, 1.37, 2.01);
+  const second = envelope(answer, 6.07, 6.49, 7.24, 7.81);
+  actor.voice = Math.max(main, 0.85 * second);
+  actor.accent =
+    main * (0.5 + 0.5 * cos(10.9 * bar - 0.58)) +
+    second * (0.5 + 0.5 * sin(12 * answer + 1.52));
+  actor.raise =
+    intensity[i] *
+    Math.max(
+      envelope(bar, 0.02, 0.63, 1.63, 2.58),
+      0.81 * envelope(answer, 5.92, 6.76, 7.71, 8.32),
+      0.36 * envelope((clock + 24) % 7.4, 1, 1.8, 2.3, 3.3),
+    );
+  actor.settle =
+    main * sin((bar - 0.53) * 10.9) * Math.exp(-1.85 * Math.max(0, bar - 0.53));
+  actor.beat =
+    (0.84 + 0.16 * sin(clock * 1.47)) *
+    Math.max(envelope(bar, 0.26, 0.77, 1.22, 1.94), second * 0.92);
+  actor.weight =
+    0.026 * sin(clock * 1.14) +
+    0.015 * sin(0.73 * clock + 0.5) +
+    0.008 * actor.accent;
+}
+function liftPlacard(actor, clock) {
+  const { variant: i, raise, weight, beat, accent, settle } = actor;
+  const lift = 0.421 * raise + 0.026 * accent + 0.041 * settle;
+  const poleRoll = (i - 2) * 0.036 + 0.036 * sin(clock * 1.91) + 0.037 * settle;
+  const hold = pivot(
+    13,
+    null,
+    grip.x,
+    grip.y,
+    grip.z,
+    0.018 * sin(clock * 1.7) - 0.054 * settle,
+    0.098 * sin(clock * 0.9) - actor.gaze * 0.15,
+    poleRoll,
+  );
+  hold.elements[12] += 0.026 * sin(clock * 1.22) + 0.016 * raise;
+  hold.elements[13] += lift + 0.019 * sin(clock * 1.74);
+  hold.elements[14] += 0.021 * cos(clock * 1.24) - 0.066 * raise;
+  reach(1, raise, staffArm);
+  hold.premultiply(m[0]);
+  const open = i === 0 || i === 3;
+  const energy = open
+    ? i === 0
+      ? 0.97
+      : 1.09
+    : i === 4
+      ? 0.55
+      : i === 1
+        ? 1.24
+        : 1.13;
+  const wave = energy * beat * (1 + 0.19 * accent);
+  pivot(
+    5,
+    0,
+    -0.218,
+    1.36,
+    0,
+    -0.085 - 0.69 * wave + 0.052 * sin(clock * 2),
+    0.065 - 0.12 * beat,
+    -0.072 - 0.098 * wave - 0.094 * beat * sin(clock * 3.51),
+  );
+  pivot(
+    11,
+    5,
+    -0.261,
+    1.08,
+    -0.015,
+    -0.11 - 0.23 * (0.5 + 0.5 * cos(clock * 1.43)) - wave * 1.41,
+    0,
+    (open ? 0.1 : 0.18) * wave,
+  );
+  // Twist about the forearm itself. The elbow and wrist stay in place
+  // as the palm turns outward to wave.
+  if (open) {
+    twist.makeRotationAxis(waveAxis, -1.39 * beat);
+    v.set(0.261, -1.08, 0.015).applyMatrix4(twist);
+    twist.setPosition(v.x - 0.261, v.y + 1.08, v.z - 0.015);
+    m[11].multiply(twist);
+  }
+  // Rock between hips with the two soles planted on the paving.
+  for (let j = 0; j < 2; j++) {
+    const side = j ? 1 : -1;
+    pivot(1 + j, null, 0.11 * side, 0.45, 0.015, 0, 0, -weight * 2.48);
+    m[3 + j].identity();
+  }
+}
+const stagedJoint = new T.Matrix4();
 // Movement state is based on distance travelled. Idle motion is sampled in
 // absolute seconds, so a culled person can return without a pose reset.
 export function pose(data, id, actor, t, lod) {
   const { role, seed } = actor;
   const first = id * stride * 4;
   const live = actor.mobile,
+    march = role === "protest",
     press = role === "press",
     guard = role === "agent";
   const pace = actor.pace || 0,
@@ -126,11 +238,17 @@ export function pose(data, id, actor, t, lod) {
   const breath = sin(clock * 1.93) * 0.0041 + sin(clock * 2.75) * 0.0011;
   const nod = sin(clock * 3.1) * 0.018;
   const sway = 0.013 * sin(clock * 1.16) + 0.009 * cos(clock * 2.6);
+  if (march) call(actor, t, clock);
   const conversation = (t + actor.pair * 2.42 + (actor.reply ? 4.4 : 0)) % 8.8;
-  const talk =
-    guard || press || live ? 0 : envelope(conversation, 0.06, 0.54, 3.31, 3.94);
+  const talk = march
+    ? actor.voice
+    : guard || press || live
+      ? 0
+      : envelope(conversation, 0.06, 0.54, 3.31, 3.94);
   const listen =
-    guard || press || live ? 0 : envelope(conversation, 4.78, 5.07, 5.48, 5.97);
+    march || guard || press || live
+      ? 0
+      : envelope(conversation, 4.78, 5.07, 5.48, 5.97);
   const shot = (clock + 37) % 6.37;
   const lift = press
     ? live
@@ -155,10 +273,20 @@ export function pose(data, id, actor, t, lod) {
         2 * step(scan, 3.1, 4.47) +
         step(scan, 6.91, 8.13))
     : 0;
-  const look = ((live ? 0.19 : 0.62) * glance + turn + actor.gaze) * (1 - lift);
+  const exchange = march
+    ? (1 - actor.voice) *
+      0.39 *
+      sin(clock * 0.87) *
+      envelope((clock + 17) % 7.7, 1.2, 1.73, 3.03, 3.65)
+    : 0;
+  const look =
+    ((live ? 0.19 : 0.62) * glance + turn + actor.gaze + exchange) * (1 - lift);
   const gait = sin(phase) * pace,
     bob = pace * (0.034 * Math.abs(sin(phase)) - 0.037);
-  const roll = sway - 0.026 * gait;
+  const roll =
+    sway -
+    0.026 * gait +
+    (march ? actor.weight * 0.65 + 0.022 * actor.raise : 0);
   const torso = pivot(
     0,
     null,
@@ -170,6 +298,11 @@ export function pose(data, id, actor, t, lod) {
     roll,
   );
   torso.elements[13] += breath + bob;
+  if (march) {
+    torso.elements[12] += actor.weight;
+    torso.elements[13] += 0.013 * actor.raise - 0.012 * actor.accent;
+    liftPlacard(actor, clock);
+  }
   // A tilted head, small pitch leads and occasional double blinks.
   pivot(
     7,
@@ -180,6 +313,7 @@ export function pose(data, id, actor, t, lod) {
     nod +
       listen * (0.06 + 0.08 * sin(conversation * 12.1)) +
       check * 0.21 +
+      (march ? -0.14 * actor.voice + 0.064 * actor.accent : 0) +
       lift * 0.052 -
       0.064 * pace +
       0.023 * sin(clock * 0.8),
@@ -193,15 +327,16 @@ export function pose(data, id, actor, t, lod) {
       ? envelope(blinkTime, 0.42, 0.481, 0.497, 0.586)
       : 0,
   );
-  const opening =
-    talk * (0.48 + 0.32 * sin(18 * clock) + 0.19 * sin(26.6 * clock));
+  const opening = march
+    ? 0.26 * actor.voice + 0.74 * actor.accent
+    : talk * (0.48 + 0.32 * sin(18 * clock) + 0.19 * sin(26.6 * clock));
   const eyeY = 1.46 + 0.162 * data[first + 63 * 4 + 3];
   m[8]
     .makeScale(1, 1 - 0.982 * blink, 1)
     .setPosition(0, eyeY * 0.982 * blink, -0.001 * blink)
     .premultiply(m[7]);
   m[9]
-    .makeTranslation(0, -0.0059 * opening, -0.001 * opening)
+    .makeTranslation(0, (march ? -0.013 : -0.0059) * opening, -0.001 * opening)
     .premultiply(m[7]);
   m[10]
     .makeTranslation(0, 0.0039 * (talk + listen) - 0.0027 * blink, 0)
@@ -215,7 +350,7 @@ export function pose(data, id, actor, t, lod) {
   }
   const forward = actor.forward ?? 1,
     side = actor.sideways || 0;
-  for (let j = 0; j < 2; j++) {
+  for (let j = 0; !march && j < 2; j++) {
     const s = j ? 1 : -1;
     if (live) {
       const pulse = pace * Math.max(0, -s * cos(phase));
@@ -234,7 +369,7 @@ export function pose(data, id, actor, t, lod) {
       hip.elements[13] += bob;
       pivot(3 + j, 1 + j, s * 0.11, 0.45, 0.015, bend, 0, 0);
     }
-    if (press) photographer(j, lift);
+    if (press) reach(j, lift);
     else {
       const say =
         talk *
@@ -296,13 +431,16 @@ export function pose(data, id, actor, t, lod) {
     for (let k = 0; k < 14; k++) m[k].elements[13] -= floor;
   }
   for (let k = 0; k < 14; k++) {
-    if (k > 0 && k <= 4 && !live) continue;
-    if (k === 13 && !press) continue;
-    if (lod !== 0 && k >= 8 && k <= 10) {
-      write(data, first + k * 12, m[7]);
-      continue;
-    }
-    write(data, first + k * 12, m[k]);
+    if (k > 0 && k <= 4 && !live && !march) continue;
+    if (k === 13 && !press && !march) continue;
+    const joint = lod !== 0 && k >= 8 && k <= 10 ? m[7] : m[k];
+    // The picket line shares one indexed draw, so include each person's
+    // local placement in the palette instead of an instance matrix.
+    write(
+      data,
+      first + k * 12,
+      march ? stagedJoint.multiplyMatrices(actor.matrix, joint) : joint,
+    );
   }
   // Short changes of fixation precede the turn. The iris, pupil and
   // catchlight move together but the whites and eyelids remain in place.
@@ -342,7 +480,7 @@ export function appearance(data, id, actor) {
   const offset = id * stride * 4;
   for (let i = 0; i < 14; i++) write(data, offset + i * 12, identity);
   const n = (seed * 3 + 1) % skin.length,
-    coat = coats[role][seed % coats[role].length];
+    coat = actor.wardrobe?.[3] ?? coats[role][seed % coats[role].length];
   const hairColor =
     role === "official"
       ? [0xaaa6a3, 0xc9bcb0, 0x78716c][seed % 3]
@@ -373,7 +511,9 @@ export function appearance(data, id, actor) {
         : k === 15 || k === 17
           ? skin[n]
           : (palette[k] ?? 0xffffff);
-    colors.setHex(hex).toArray(data, offset + (42 + k) * 4);
+    colors
+      .setHex(actor.wardrobe?.[k] ?? hex)
+      .toArray(data, offset + (42 + k) * 4);
   }
   // Vary the jaw, swept part, chin and crown without duplicating a mesh.
   data[offset + 62 * 4] = 0.118 * sin(seed * 2.4);

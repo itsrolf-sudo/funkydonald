@@ -1,6 +1,7 @@
 // Original adult portraits. Points are in millimetres relative to the line of
 // the eyes. The head, lashes, lips and brows follow the same articulation at
 // every distance. Colours here are local occlusion and pigment multipliers.
+import { chant, protestStyle } from "./protestHead.js";
 import * as T from "three";
 
 const white = 0xffffff,
@@ -45,14 +46,15 @@ function cross(y, i) {
   return a[i];
 }
 
-export function head(b, role, lod) {
+export function head(b, role, lod, variant = 0) {
+  const protest = role === "protest";
   const near = lod === 0,
     far = lod === 2,
     agent = role === "agent",
     official = role === "official",
     gown = role === "gown",
     press = role === "press",
-    soft = gown || press;
+    soft = gown || press || (protest && (variant === 0 || variant === 3));
   // A small indexed patch. Wrap cylindrical surfaces across the seam before
   // computing normals. Tint varies smoothly along the hair, cheeks and lids.
   function surface(kind, hex, nu, nv, fn, wrap = false, reverse = false, pole = false) {
@@ -121,8 +123,17 @@ export function head(b, role, lod) {
       true,
     );
   }
-  const width = (y) => cross(y, 1) * (1 + bell(y + 102, 57) * (agent ? 0.065 : soft ? -0.094 : official ? 0.042 : 0));
-  const eyeX = soft ? 49 : 50;
+  const jaw = protest
+    ? [-0.105, -0.03, 0.095, -0.05, 0.037][variant]
+    : agent
+      ? 0.065
+      : soft
+        ? -0.094
+        : official
+          ? 0.042
+          : 0;
+  const width = (y) => cross(y, 1) * (1 + bell(y + 102, 57) * jaw);
+  const eyeX = protest ? [49, 47, 51, 52, 48][variant] : soft ? 49 : 50;
   function face(x, y) {
     const z = cross(y, 2),
       xx = abs(x),
@@ -142,10 +153,12 @@ export function head(b, role, lod) {
     ? profile.slice(0, 16).map((p) => p[0])
     : far
       ? [-159, -103, -5, 111]
-      : [-161, -135, -96, -48, 0, 34, 111];
-  const n = near ? 23 : far ? 7 : 12;
+      : protest
+        ? [-161, -116, -48, 0, 34, 111]
+        : [-161, -135, -96, -48, 0, 34, 111];
+  const n = protest ? (near ? 20 : far ? 6 : 10) : near ? 23 : far ? 7 : 12;
   const fringe = (t) =>
-    (official ? 104 : agent ? 88 : 83) -
+    (protest ? [84, 81, 99, 89, 116][variant] : official ? 104 : agent ? 88 : 83) -
     18 * sin(t) ** 2 -
     21 * (1 - cos(t)) -
     100 * smooth(1 - cos(t), 0.51, 1.42) +
@@ -216,7 +229,7 @@ export function head(b, role, lod) {
   surface(1, white, near ? 10 : far ? 2 : 4, nose.length - 1, (u, v, i, j) => {
     const [y, w, d, a] = nose[j],
       q = 2 * u - 1,
-      x = q * w * (soft ? 0.87 : 1),
+      x = q * w * (protest ? [0.82, 0.96, 1.03, 1.04, 1.01][variant] : soft ? 0.87 : 1),
       k = abs(q);
     const z = lerp(face(x, y) - 5, d - (soft ? 4 : 0), 1 - Math.pow(k, 1.5)) + a * bell(k - 0.72, 0.26);
     const light = 0.58 + 0.4 * smooth(y, -54, -38);
@@ -240,46 +253,62 @@ export function head(b, role, lod) {
         s * 0.32,
       );
 
-  // Curved lips with a cupid's bow, lower vermilion and shadowed corners.
-  const smile = agent ? 1 : official ? -2 : gown ? 8 : press ? 6 : 4;
-  const lipPoint = (u) => {
-    const k = u * 2 - 1,
-      x = k * (gown ? 40 : 42),
-      arc = smile * k * k;
-    const y = -88 + arc + 1.3 * bell(k, 0.19);
-    return [x, y, face(x, y) + 1.85 + 3.5 * (1 - k * k), Math.max(0.025, 1 - k * k), k];
-  };
-  const lipN = near ? 10 : far ? 2 : 4;
-  surface(15, 0x773e37, lipN, 1, (u, v) => {
-    const [x, y, z, f] = lipPoint(u);
-    return [x, y + f * (-5 + v * 7), z - 0.6];
-  });
-  if (!far) {
-    surface(15, gown ? 0xbb474d : press ? 0xd57874 : 0xdc9281, lipN, near ? 2 : 1, (u, v) => {
-      const [x, y, z, f, k] = lipPoint(u);
-      return [
-        x,
-        y + f * (0.65 + v * (5.6 + 2.2 * bell(abs(k) - 0.26, 0.17))),
-        z + 1.1 + f * (1.6 * sin(Math.PI * v) - v * 4),
-        0.84 + 0.15 * v,
-      ];
-    });
-    b.part(9);
-    surface(15, gown ? 0xe26169 : press ? 0xf78c83 : 0xf5ad99, lipN, near ? 2 : 1, (u, v) => {
+  if (protest) chant({ b, variant, near, far, surface, face });
+  else {
+    // Curved lips with a cupid's bow, lower vermilion and shadowed corners.
+    const smile = agent ? 1 : official ? -2 : gown ? 8 : press ? 6 : 4;
+    const lipPoint = (u) => {
+      const k = u * 2 - 1,
+        x = k * (gown ? 40 : 42),
+        arc = smile * k * k;
+      const y = -88 + arc + 1.3 * bell(k, 0.19);
+      return [x, y, face(x, y) + 1.85 + 3.5 * (1 - k * k), Math.max(0.025, 1 - k * k), k];
+    };
+    const lipN = near ? 10 : far ? 2 : 4;
+    surface(15, 0x773e37, lipN, 1, (u, v) => {
       const [x, y, z, f] = lipPoint(u);
-      return [
-        x,
-        y - f * (1.2 + (1 - v) * (soft ? 8 : 6.5)),
-        z + 0.36 + f * (2.15 * sin(Math.PI * v) - 4.2 * (1 - v)),
-        0.63 + 0.37 * v,
-      ];
+      return [x, y + f * (-5 + v * 7), z - 0.6];
     });
-    b.part(7);
+    if (!far) {
+      surface(15, gown ? 0xbb474d : press ? 0xd57874 : 0xdc9281, lipN, near ? 2 : 1, (u, v) => {
+        const [x, y, z, f, k] = lipPoint(u);
+        return [
+          x,
+          y + f * (0.65 + v * (5.6 + 2.2 * bell(abs(k) - 0.26, 0.17))),
+          z + 1.1 + f * (1.6 * sin(Math.PI * v) - v * 4),
+          0.84 + 0.15 * v,
+        ];
+      });
+      b.part(9);
+      surface(15, gown ? 0xe26169 : press ? 0xf78c83 : 0xf5ad99, lipN, near ? 2 : 1, (u, v) => {
+        const [x, y, z, f] = lipPoint(u);
+        return [
+          x,
+          y - f * (1.2 + (1 - v) * (soft ? 8 : 6.5)),
+          z + 0.36 + f * (2.15 * sin(Math.PI * v) - 4.2 * (1 - v)),
+          0.63 + 0.37 * v,
+        ];
+      });
+      b.part(7);
+    }
   }
-
   for (const s of [-1, 1]) {
     if (!far) {
-      round(1, 0xffddce, s * 128, -18, -2, 19, 36, 16, near ? 7 : 5, near ? 4 : 2, 0.13, 0.18 * s, -s * 0.28);
+      round(
+        1,
+        0xffddce,
+        s * 128,
+        -18,
+        -2,
+        19,
+        36,
+        16,
+        near ? 7 : protest ? 4 : 5,
+        near ? 4 : 2,
+        0.13,
+        0.18 * s,
+        -s * 0.28,
+      );
       if (near) {
         round(1, 0xd69282, s * 133, -15, 8, 11, 21, 8, 5, 3, 0.19, s * 0.58, -s * 0.26);
         round(1, 0xffe7d5, s * 130, -23, 13, 7, 9, 6, 5, 2);
@@ -302,7 +331,7 @@ export function head(b, role, lod) {
             lerp(soft ? 23 : 18, 19, u) +
             9.3 * sin(u * Math.PI) +
             v * (2 + (soft ? 6.5 : 9.5) * sin((u * 0.7 + 0.29) * Math.PI)) +
-            (agent ? 7 : 0);
+            (protest ? (u - 0.5) * [16, 15, 11, 13, 8][variant] + s * 1.5 : agent ? 7 : 0);
         return [x, y, face(x, y) + 4.3, 0.69 + 0.27 * v];
       },
       false,
@@ -375,7 +404,7 @@ export function head(b, role, lod) {
       surface(
         kind,
         tint,
-        near ? 10 : 6,
+        near ? 10 : protest ? 5 : 6,
         1,
         (u, v) => {
           const a = tau * u,
@@ -438,7 +467,7 @@ export function head(b, role, lod) {
 
   // Scalp fitted to the cranial rings. The front hairline falls toward the
   // sideburns. A swept part runs over the crown and down the occipital ridge.
-  const mass = agent ? 8 : official ? 11 : press ? 21 : 17;
+  const mass = protest ? [42, 22, 13, 21, 14][variant] : agent ? 8 : official ? 11 : press ? 21 : 17;
   const line = near ? [0, 0.055, 0.17, 0.36, 0.6, 0.79, 0.93, 1] : far ? [0, 0.34, 1] : [0, 0.17, 0.52, 0.79, 1];
   function cap(u, v) {
     const t = angle(u);
@@ -461,6 +490,10 @@ export function head(b, role, lod) {
       z + extent * (1 - top * 0.82) * cos(a) - 14 * top,
       c,
     ];
+  }
+  if (protest) {
+    protestStyle({ b, variant, near, far, surface, round, strand, face, line, cap, n });
+    return;
   }
   surface(2, white, n, line.length - 1, (u, v, i, j) => cap(u, line[j]), true, false, true);
   if (press && !far) {

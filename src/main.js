@@ -1,3 +1,4 @@
+import { loadPlacards } from "./protest.js";
 import { loadPeople } from "./crowd.js";
 import { loadFleet } from "./fleet.js";
 import { loadGardens } from "./gardenMaterials.js";
@@ -209,7 +210,7 @@ async function start() {
     texLoad("aerial_grass_rock_color.jpg", true, true),
     loader.loadAsync("assets/thomas.glb"),
     texLoad("trump-coin.webp",true),
-    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),loadArchitecture(texLoad),loadGardens(texLoad),loadFleet(texLoad),loadPeople(texLoad),
+    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),loadArchitecture(texLoad),loadGardens(texLoad),loadFleet(texLoad),loadPeople(texLoad),loadPlacards(texLoad),
   ]);
   shared.macro.value = macro;
   transmission.flipY = false;

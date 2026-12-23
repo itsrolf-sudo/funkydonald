@@ -95,6 +95,21 @@ const fabric = `
  vec2 d1=dFdx(xy)*.24,d2=dFdy(xy)*.24;
  float footprint=max(dot(d1,d1),dot(d2,d2));
  float fidelity=1.-smoothstep(.000006,.00012,footprint);
+ #ifdef HAS_PLACARDS
+ vec2 paperWidth=vec2(502.,246.)/1024.;
+ vec2 px=dFdx(vCloth.zw)*paperWidth;
+ vec2 py=dFdy(vCloth.zw)*paperWidth;
+ if(swatch>=16.){
+    vec2 cell=vec2(mod(swatch,2.),floor((swatch-16.)*.5));
+    vec2 pt=cell*vec2(.5,.25)+5./1024.+paperWidth*vec2(vCloth.z,1.-vCloth.w);
+    float limiter=inversesqrt(max(1.,max(dot(px,px),dot(py,py))*55000.));
+    vec2 slope=vec2(limiter,-limiter);
+    vec3 pigment=textureGrad(placards,pt,px*slope,py*slope).rgb;
+    tint*=pow(pigment,vec3(2.2));
+    // Warm transmission through the paper. The timber and hardware stay opaque.
+    totalEmissiveRadiance+=tint*vec3(.115,.099,.081);
+ }else
+ #endif
  if(swatch>=0. && (swatch<8. || fidelity>0.)){
     float width=inversesqrt(max(1.,footprint*64000.));
     vec2 local=swatch<8.?xy:fract(xy);
@@ -113,16 +128,21 @@ const fabric = `
  metalnessFactor=metal?.75:glass?.19:0.;
  if(kind==10.)totalEmissiveRadiance+=vec3(.09)+vTint.w*vec3(7.,8.,10.);
 `;
-function materials(instrument, table) {
+export function crowdMaterials(instrument, table, signs) {
   const mat = instrument(
     new T.MeshStandardMaterial({ vertexColors: true }),
     "entourage",
   );
+  if (signs) {
+    mat.defines.HAS_PLACARDS = 1;
+    mat.customProgramCacheKey = () => "entourage-placard-v1";
+  }
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     base(s, r);
     s.uniforms.castPose = { value: table };
     s.uniforms.finery = atlas;
+    if (signs) s.uniforms.placards = signs;
     s.vertexShader =
       joints +
       varying +
@@ -131,6 +151,7 @@ function materials(instrument, table) {
         .replace("#include <begin_vertex>", "vec3 transformed=dressed;");
     s.fragmentShader =
       varying +
+      (signs ? "uniform sampler2D placards;\n" : "") +
       "uniform sampler2D finery;\n" +
       s.fragmentShader
         .replace("#include <normal_fragment_maps>", fabric)
@@ -211,7 +232,7 @@ export function ensemble(root, instrument, actors, camera) {
     T.RGBAFormat,
     T.FloatType,
   );
-  const { mat, depth } = materials(instrument, table);
+  const { mat, depth } = crowdMaterials(instrument, table);
   const groups = [],
     levels = {};
   const shadow = group(root, model("suit", 2), actors.length, mat, depth);

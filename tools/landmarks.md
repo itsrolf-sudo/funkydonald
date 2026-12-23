@@ -130,3 +130,34 @@ and do not measure device frame times.
 |---|---|---:|---:|---:|---:|
 | Washington | Reception | 31 | 38,440 | 31 | 41,641 |
 | Palm Beach | Reception | 12 | 48,725 | 10 | 57,729 |
+
+## White House protesters
+
+Five individually dressed park advocates occupy the lawn outside the
+south drive. The original chapter, scrutiny and deposit conditions
+control their visibility. They use the reception pose texture layout,
+with a separate row per protester. Each person has a different mesh, so
+the index buffer selects the current detail levels for a single draw.
+Only changes in visibility or level rebuild that selection. Small shadow
+silhouettes share the animation and use the same index buffer.
+
+Rebuild the artwork with `python tools/placards.py` using Pillow, NumPy
+and basisu on PATH. Five painted fronts and three weathered backs share
+one 1024-square mipmapped atlas. The KTX2 download is 1.11 MB. Devices
+using the WebP fallback download 0.36 MB instead. The new crowd geometry
+increases total district buffer storage by about 0.97 MB.
+
+Run `node tools/check-protest.mjs` to exercise the campaign gates, right
+arm reach, jaw movement, fixed foot positions, level changes, draw ranges
+and animation throttling. Use `node tools/profile-landmarks.mjs --protest`
+to compare the nine White House camera angles. Totals include the entire
+district, with both shadow cascades refreshed at each angle.
+
+| Build | Main and shadow draws | Main and shadow triangles |
+|---|---:|---:|
+| Reception | 692 | 884,643 |
+| Protesters | 627 | 882,314 |
+
+Close views submit more triangles in the main pass. Culling, lower detail
+at distance and the simplified shadows offset that increase over the
+sampled angles. These counts do not establish GPU time or frame rate.
