@@ -25,9 +25,9 @@ character statue, terrain and unrelated systems.
 | District | Build | Main draws | Main triangles | Shadow draws | Shadow triangles |
 |---|---|---:|---:|---:|---:|
 | Washington | v69 | 42 | 90,141 | 43 | 96,855 |
-| Washington | Updated | 38 | 72,209 | 39 | 47,511 |
+| Washington | v70 | 38 | 72,209 | 39 | 47,511 |
 | Palm Beach | v69 | 10 | 114,545 | 8 | 114,029 |
-| Palm Beach | Updated | 9 | 84,403 | 8 | 79,403 |
+| Palm Beach | v70 | 9 | 84,403 | 8 | 79,403 |
 
 The geometry and instance buffers together shrink by about 2.69 MB.
 The two light grids share a single 3.44 MB RGBA8 3D texture and one
@@ -35,3 +35,30 @@ The two light grids share a single 3.44 MB RGBA8 3D texture and one
 the optional WebP download on supported devices. Rendering cost also depends
 on overdraw, fill rate and texture bandwidth. This CPU-side check cannot
 measure full GPU times or device frame rates.
+
+## Residence gardens
+
+`src/gardenPlan.js` drives the plantings, paths, fountain locations and
+lanterns. Each plot is relative to the middle of the residence. Run
+`python tools/garden_ground.py` after editing this plan. Run
+`python tools/botanical_atlas.py` after editing a species. The same offline
+Python dependencies and basisu CLI apply. The WebP fallback and compressed
+KTX2 variants use the same upper-left origin. Ground RGB encodes the paving,
+lawn, borders and contact shading. Linear alpha stores the light footprint.
+
+`node tools/check-gardens.mjs` checks assets, terrain heights, collision
+positions, the Washington shutdown, the gold conversion and a new term.
+
+| District | Build | Main draws | Main triangles | Shadow draws | Shadow triangles |
+|---|---|---:|---:|---:|---:|
+| Washington | v70 | 38 | 72,209 | 39 | 47,511 |
+| Washington | Gardens | 34 | 39,448 | 34 | 45,727 |
+| Palm Beach | v70 | 9 | 84,403 | 8 | 79,403 |
+| Palm Beach | Gardens | 12 | 48,159 | 9 | 58,921 |
+
+The two new KTX2 maps total 1.95 MB transferred, about 9.96 MB in
+GPU memory for block-compressed RGBA with mips. The alternative WebP
+pair downloads about 1.78 MB and requires more GPU memory after decoding.
+The Palm Beach view adds three main draw submissions on average while
+drawing fewer triangles. Actual frame times require a browser on the
+intended hardware.

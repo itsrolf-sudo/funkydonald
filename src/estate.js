@@ -1,4 +1,6 @@
 import * as T from "three";
+import { gardens as plantGardens } from "./gardens.js";
+import { landmarkVisibility } from "./landmarkVisibility.js";
 import {
   loggia,
   fanlight,
@@ -672,7 +674,7 @@ function treasury(root, walls) {
   return { update, vaultHeight };
 }
 
-export function estate(scene, instrument, hero) {
+export function estate(scene, instrument, hero, camera) {
   const root = group(scene, "Mar-a-Lago"),
     vaultRoot = new T.Group();
   root.position.set(cx, 1, cz);
@@ -696,8 +698,27 @@ export function estate(scene, instrument, hero) {
   const facade = hall(b, root, block);
   const { room, bath, gilt, salons } = interiors(b, root, block);
   const arrivals = guests(b, room);
+  const cullDetails = landmarkVisibility(
+    camera,
+    root.position,
+    [facade, room],
+    [
+      [1, -21, -12, 12, 5],
+      [1, 21, -12, 12, 5],
+      [0, -12, -21, -6, 5],
+      [0, -12, 6, 21, 5],
+      [0, -12, -2.85, 2.85, 5],
+      [0, 12, -21, -1.75, 5],
+      [0, 12, 1.75, 21, 5],
+      [0, -4, -21, -7, 5],
+      [0, -4, 7, 21, 5],
+      [0, 4, -21, -7, 5],
+      [0, 4, 7, 21, 5],
+    ],
+  );
   const vault = treasury(vaultRoot, walls);
   const grounds = landscape(root, b, block, hero, instrument);
+  const gardenUpdate = plantGardens(root, instrument, false, camera, block);
   function update(dt, t, p, s) {
     const d = Math.hypot(p.x - cx, p.z - cz),
       bank = s.bank || 0;
@@ -714,7 +735,9 @@ export function estate(scene, instrument, hero) {
     facade.visible = d < 88 && (localZ > 8 || localX > 17 || s.ending > 0);
     bath.visible = bank >= 1e6;
     gilt.visible = bank >= 1e8;
+    if (room.visible || facade.visible) cullDetails();
     grounds(t, d, bank, s);
+    gardenUpdate(t, p, s);
   }
   return {
     root,
@@ -750,7 +773,8 @@ function palmLeaf(nLeaves = 14) {
   const leaf = new T.BufferGeometry();
   leaf.setIndex(indices);
   leaf.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  // Make the fronds two sided, with independent surface normals.
+  // Align the two halves of every frond. Back-face normals are flipped by
+  // the double-sided material instead of duplicating all the leaf vertices.
   const f = leaf.index.array;
   for (let i = 0; i < f.length; i += 12)
     for (let j = 0; j < 6; j += 3) {
@@ -758,24 +782,6 @@ function palmLeaf(nLeaves = 14) {
       [f[k + 1], f[k + 2]] = [f[k + 2], f[k + 1]];
     }
   leaf.computeVertexNormals();
-  const other = leaf.clone(),
-    faces = Array.from(f);
-  for (let i = 0; i < f.length; i += 3)
-    faces.push(
-      f[i] + positions.length / 3,
-      f[i + 2] + positions.length / 3,
-      f[i + 1] + positions.length / 3,
-    );
-  leaf.setAttribute(
-    "position",
-    new T.Float32BufferAttribute([...positions, ...positions], 3),
-  );
-  const n = Array.from(other.attributes.normal.array);
-  leaf.setAttribute(
-    "normal",
-    new T.Float32BufferAttribute([...n, ...n.map((x) => -x)], 3),
-  );
-  leaf.setIndex(faces);
   return leaf;
 }
 
@@ -784,8 +790,7 @@ function landscape(root, b, block, hero, instrument) {
   const random = rng(4512),
     leaf = palmLeaf(12),
     silhouettes = [];
-  const nut = new T.IcosahedronGeometry(1),
-    bloom = new T.SphereGeometry(1, 6, 3);
+  const nut = new T.IcosahedronGeometry(1);
   function palm(x, z, h) {
     const angle = random() * tau,
       lean = Math.cos(angle) * 0.93;
@@ -841,6 +846,8 @@ function landscape(root, b, block, hero, instrument) {
   }
   for (const z of [-22, -14, 0, 11, 21, 28]) palm(31, z, 7.7 + random() * 1.47);
   const palms = flush(root, "Royal palms");
+  palms.material = finishes(instrument);
+  palms.material.side = T.DoubleSide;
   // At distance trade individual leaflets for six broad lobes per crown.
   const farLeaf = palmLeaf(3);
   for (const { x, z, h, angle, lean } of silhouettes) {
@@ -863,11 +870,9 @@ function landscape(root, b, block, hero, instrument) {
     }
   }
   const farPalms = flush(root, "Palms on the horizon", false);
+  farPalms.material = palms.material;
   const gardens = group(root, "Atlantic promenade");
   // Access on every side, with a broad portico drive on the south lawn.
-  box(0xedcfac, 11, 0, -0.049, 23.23, 12, 0.143, 21.37);
-  box(0xe9cca3, 11, 0, -0.071, 15.16, 46, 0.17, 5.66);
-  box(0xeed6b0, 11, 0, -0.055, -16, 14, 0.144, 8.1);
   for (const s of [-1, 1]) {
     box(clay, 1, s * 5.73, 0.024, 23.37, 0.36, 0.028, 20.82);
     for (const x of [3.58, 21.8]) {
@@ -885,25 +890,6 @@ function landscape(root, b, block, hero, instrument) {
       const x = (4.11 + i * 0.46) * s;
       box(ink, 0, x, 1.55, 31.4, 0.052, 1.9, 0.06);
       box(gold, 8, x, 2.44, 31.4, 0.117, 0.117, 0.117, 0, 0, 0.784);
-    }
-    for (const z of [19.94, 28.24]) {
-      box(green, 13, 15 * s, 0.47, z, 14.8, 1, 0.85);
-      box(stone, 4, 15 * s, 0.12, z, 14.97, 0.24, 1.02);
-      block(15 * s, z, 14.8, 0.86, 1);
-      for (let i = 0; i < 37; i++) {
-        const a = 7.95 + i * 0.39;
-        stamp(
-          bloom,
-          [red, 0xe14044, 0xffc786, pearl][i % 4],
-          0,
-          s * a,
-          1 + random() * 0.12,
-          z + random() * 0.52 - 0.26,
-          0.18,
-          0.15,
-          0.2,
-        );
-      }
     }
   }
   // Presidential limousines with brightwork and shaded glass.
@@ -960,43 +946,6 @@ function landscape(root, b, block, hero, instrument) {
   const horizon = new T.PlaneGeometry(77.34, 62.2, 10, 9).rotateX(-rad);
   stamp(horizon, 0x0c6e88, 10, 72.3, -0.093, 4);
   const seaFar = flush(root, "Distant Atlantic", false);
-  // Three-tiered fountain and jets on the west lawn.
-  function fountain(finish) {
-    const mat = finish === 8 ? gold : stone;
-    disk(mat, finish, -27, 0.17, -0.4, 3.16, 0.4, 3.16);
-    disk(aqua, 10, -27, 0.397, -0.4, 2.9, 0.09, 2.9);
-    for (let i = 0; i < 3; i++) {
-      const h = 0.5 + i * 0.76;
-      taper(mat, finish, -27, h + 0.33, -0.4, 0.35, 0.87, 0.35);
-      taper(
-        mat,
-        finish,
-        -27,
-        h + 0.72,
-        -0.4,
-        1.24 - 0.29 * i,
-        0.25,
-        1.24 - 0.29 * i,
-        Math.PI,
-      );
-    }
-  }
-  fountain(4);
-  const coral = flush(gardens, "Coral fountain");
-  block(-27, -0.4, 5.52, 5.52, 2.6);
-  fountain(8);
-  const gilded = flush(gardens, "Golden fountain");
-  for (let j = 0; j < 12; j++) {
-    const a = (j * tau) / 12;
-    const point = (t) => [
-      -27 + Math.cos(a) * t * 2.7,
-      2.9 + 1.52 * t - 4 * t * t,
-      -0.4 + Math.sin(a) * t * 2.7,
-    ];
-    for (let k = 0; k < 7; k++)
-      rod(0x91e9ff, 10, point(k / 7), point((k + 1) / 7), 0.034, true);
-  }
-  const jets = flush(gardens, "Fountain jets", false);
   box(stone, 2, 26.9, 0.097, 0, 7.26, 0.255, 13.68);
   box(0x47b0c7, 10, 26.9, 0.224, 0, 6.79, 0.11, 13.17);
   for (const s of [-1, 1]) {
@@ -1135,11 +1084,7 @@ function landscape(root, b, block, hero, instrument) {
     farPalms.visible = !palms.visible;
     beach.visible = d < 65;
     seaFar.visible = !beach.visible;
-    coral.visible = bank < 1e6;
     gardens.visible = d < 88;
-    jets.position.y = 0.03 * Math.sin(t * 4);
-    jets.updateMatrix();
-    gilded.visible = bank >= 1e6;
     pool.visible = bank >= 1e7;
     poolFloor.disabled = !pool.visible;
     pad.visible = bank >= 5e7;

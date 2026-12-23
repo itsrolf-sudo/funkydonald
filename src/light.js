@@ -1,3 +1,4 @@
+import { gardenLight } from "./gardenMaterials.js";
 import {roomLighting} from "./architecture.js";
 import * as T from "three";
 import { CSM } from "three/addons/csm/CSM.js";
@@ -197,7 +198,7 @@ export function setupLights(scene, camera, preset, transmission) {
         "getDirectionalLightInfo( directionalLight, directLight );",
         "getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= .065 + .935 * sunlightAt(vSite);",
       );
-      if (["grass", "leaf", "flower"].includes(kind)) {
+      if (["grass", "leaf", "flower", "gardenLeaf"].includes(kind)) {
         // Wrapped transmission contributes only when direct light survives both occluders.
         lights = lights.replaceAll(
           /RE_Direct\( directLight, geometryPosition([^;]+);/g,
@@ -239,7 +240,7 @@ export function setupLights(scene, camera, preset, transmission) {
         .replace("#include <lights_fragment_begin>", lights)
         .replace(
           "#include <lights_fragment_end>",
-          ["dcRoom","dcFacade","dcArt","dcMetal","estate"].includes(kind) ? "#include <lights_fragment_end>" :
+          ["dcRoom","dcFacade","dcArt","dcMetal","estate","gardenLeaf","gardenTrim","fountainWater"].includes(kind) ? "#include <lights_fragment_end>" :
           `#include <lights_fragment_end>
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,
@@ -286,6 +287,7 @@ export function setupLights(scene, camera, preset, transmission) {
     }
    `,
         );
+      if(["dcFacade","estate","terrain","character","gardenLeaf","gardenTrim"].includes(kind)) gardenLight(s,kind);
     };
     mat.customProgramCacheKey = () => kind + "-field-v2";
     return mat;

@@ -84,7 +84,10 @@ function submissions(frustum, shadow = false) {
 
 function profile(build, shots) {
   const existing = new Set(scene.children);
-  const place = build(scene, instrument);
+  const place =
+    build === estate
+      ? estate(scene, instrument, undefined, camera)
+      : washington(scene, instrument, camera);
   const roots = scene.children.filter((o) => !existing.has(o));
   const buffers = new Set();
   for (const root of roots)

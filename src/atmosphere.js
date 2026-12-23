@@ -207,7 +207,7 @@ vec4 medium(float z){
 }
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){
- float z=zdepth(vUv);vec4 a=medium(z);vec3 c=texture2D(beauty,vUv).rgb;
+ float z=zdepth(vUv);vec4 a=medium(z);vec4 surface=texture2D(beauty,vUv);vec3 c=surface.rgb;
  // A shallow focus falloff affects only nearby blades and very distant details.
  float coc=clamp((1./max(.2,z)-1./focusDistance)*6.2,0.,1.2)+.15*smoothstep(100.,420.,z);vec2 px=1./screenRes;
  if(coc>.1){vec3 diffuse=c;float weight=1.;for(int k=0;k<4;k++){float an=float(k)*1.570796+.38;vec2 uv=vUv+vec2(cos(an),sin(an))*px*coc*2.2;float w=1.-smoothstep(.01,.08,abs(zdepth(uv)-z)/z);diffuse+=texture2D(beauty,uv).rgb*w;weight+=w;}c=mix(c,diffuse/weight,coc*.41);}
@@ -217,7 +217,7 @@ void main(){
  c+=glow*.003*smoothstep(8.,35.,z);
  // Blue-hour fill and the short flash of a passing tropical storm.
  vec3 moon=vec3(.115,.23,.53)*c/(1.+.58*c)+vec3(.002,.004,.013);
- c=mix(c,moon,weather.x);
+ c=mix(c,moon,weather.x*(1.-.84*clamp(surface.a-1.,0.,1.)));
  c=mix(c,c*.58+vec3(.047,.062,.085)*smoothstep(0.,46.,z),weather.y);
  c+=weather.z*vec3(.34,.48,.68);
  c=aces(c*.95);c=pow(c,vec3(1./2.2));

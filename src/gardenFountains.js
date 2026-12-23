@@ -1,0 +1,480 @@
+// Local models have a radius of one. Reuse each pair of geometry buffers across
+// matching courts. Only the opaque stone casts a shadow, and only up close.
+import * as T from "three";
+import { architecturalMaterial, residenceNight } from "./architecture.js";
+import { rng } from "./land.js";
+import { gardenPlan } from "./gardenPlan.js";
+
+const tau = Math.PI * 2,
+  waterline = 0.196,
+  impact = 0.764;
+const cream = 0xe9d4ae,
+  travertine = 0xc6ad8a,
+  wet = 0x7a7763,
+  bright = 0xffedcf,
+  gold = 0xe6a238;
+const compact = (a) =>
+  new T.Int16BufferAttribute(
+    a.map((v) => Math.round(32767 * v)),
+    3,
+    true,
+  );
+
+function stone(tiers, level) {
+  const near = level === 0,
+    far = level === 2;
+  const p = [],
+    n = [],
+    color = [],
+    index = [],
+    finish = [];
+  const c = new T.Color();
+  // Radius, elevation, facing material and cavity shading. The separate
+  // sections keep the moulding highlights sharp along the lip and steps.
+  function lathe(points, count, reed = 0) {
+    for (let i = 1; i < points.length; i++) {
+      const [r0, h0, , t0 = 1] = points[i - 1],
+        [r1, h1, pigment = cream, t1 = 1] = points[i];
+      const mat = pigment === gold ? 8 : pigment === travertine ? 4 : 2;
+      const scale = 1 / Math.hypot(h1 - h0, r1 - r0);
+      const horizontal = (h1 - h0) * scale,
+        vertical = (r0 - r1) * scale;
+      const base = finish.length;
+      c.setHex(pigment);
+      for (let j = 0; j < count; j++) {
+        const a = (tau * j) / count,
+          x = Math.cos(a),
+          z = Math.sin(a);
+        const ridge = j % 2 === 0 ? 1 : 1 - reed;
+        for (let k = 0; k < 2; k++) {
+          const r = (k ? r1 : r0) * ridge,
+            ao = (k ? t1 : t0) * ridge;
+          p.push(x * r, k ? h1 : h0, z * r);
+          n.push(x * horizontal, vertical, z * horizontal);
+          finish.push(mat);
+          color.push(c.r * ao, c.g * ao, c.b * ao);
+        }
+        const u = base + 2 * j,
+          v = base + 2 * ((j + 1) % count);
+        index.push(u, u + 1, v, v, u + 1, v + 1);
+      }
+    }
+  }
+  const round = near ? 28 : far ? 12 : 18;
+  const cut = near ? 14 : far ? 8 : 10;
+  lathe(
+    near
+      ? [
+          [0.986, -0.016, 0, 0.38],
+          [1, 0.037, travertine, 0.76],
+          [0.982, 0.052, bright, 1],
+          [0.958, 0.057, cream, 0.64],
+          [0.948, 0.071, wet, 0.67],
+          [0.944, 0.158, travertine, 0.9],
+          [0.964, 0.17, gold, 0.88],
+          [0.99, 0.192, travertine, 0.82],
+          [0.99, 0.221, cream, 1],
+          [0.978, 0.234, bright],
+          [0.894, 0.234, cream],
+          [0.881, 0.22, bright],
+          [0.87, 0.059, wet, 0.61],
+        ]
+      : [
+          [1, -0.014, 0, 0.48],
+          [0.98, 0.052, travertine, 0.71],
+          [0.945, 0.16, cream, 0.87],
+          [0.99, 0.198, travertine],
+          [0.976, 0.234, bright],
+          [0.88, 0.234, cream],
+          [0.87, 0.062, wet],
+        ],
+    round,
+  );
+  // Visible bed when Washington shuts down its fountains.
+  if (tiers === 1 || far)
+    lathe(
+      [
+        [0.87, 0.062, 0, 0.51],
+        [0.095, 0.062, wet, 0.33],
+      ],
+      round,
+    );
+  const step = tiers === 1 ? 0.445 : tiers === 2 ? 0.283 : 0.222;
+  const bowls = [];
+  let h = 0.196;
+  for (let i = 0; i < tiers; i++) {
+    const r = tiers === 1 ? 0.355 : 0.395 - 0.092 * i;
+    const y = h + step;
+    bowls.push([r, y]);
+    if (near) {
+      lathe(
+        [
+          [i === 0 ? 0.215 : 0.117, i === 0 ? 0.04 : h - 0.026, 0, 0.48],
+          [0.157, h + 0.031, travertine, 0.79],
+          [0.113, h + 0.054, gold, 0.85],
+          [0.084, h + 0.076, cream, 0.69],
+          [0.068, h + step * 0.46, cream, 0.52],
+          [0.114, y - 0.083, travertine, 0.65],
+          [r * 0.76, y - 0.063, cream, 0.84],
+          [r, y - 0.019, gold],
+          [r, y, bright],
+          [r * 0.87, y + 0.001, cream],
+          [0.069, y - 0.018, wet, 0.71],
+        ],
+        cut,
+        0.047,
+      );
+    } else {
+      lathe(
+        [
+          [0.153, i === 0 ? 0.04 : h - 0.023, 0, 0.63],
+          [0.086, y - 0.078, cream, 0.75],
+          [r, y - 0.024, travertine],
+          [r, y, bright],
+          [0.069, y - 0.018, wet, 0.72],
+        ],
+        cut,
+      );
+    }
+    h = y;
+  }
+  lathe(
+    near
+      ? [
+          [0.082, h - 0.024, 0, 0.6],
+          [0.093, h + 0.016, gold],
+          [0.056, h + 0.034, cream, 0.64],
+          [0.081, h + 0.08, cream],
+          [0.055, h + 0.117, bright],
+          [0.052, h + 0.14, gold],
+          [0.032, h + 0.154, gold],
+          [0.005, h + 0.191, gold],
+        ]
+      : [
+          [0.082, h - 0.021],
+          [0.079, h + 0.099, cream],
+          [0.004, h + 0.184, gold],
+        ],
+    cut,
+    0.063,
+  );
+
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("normal", compact(n));
+  g.setAttribute(
+    "color",
+    new T.Uint16BufferAttribute(
+      color.map((v) => Math.round(v * 65535)),
+      3,
+      true,
+    ),
+  );
+  g.setAttribute("finish", new T.Uint8BufferAttribute(finish, 1));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  return { g, top: h + 0.134, bowls };
+}
+
+// All pools, jets, overflow and airborne beads in one draw. The two
+// parameters after type encode the stream coordinate and phase.
+function basin(top, level, bowls) {
+  const near = level === 0;
+  const p = [],
+    n = [],
+    flow = [],
+    index = [];
+  function put(x, y, z, nx, ny, nz, type, u, v) {
+    p.push(x, y, z);
+    n.push(nx, ny, nz);
+    flow.push(type, u, v);
+  }
+  function disk(r, y, count) {
+    const first = p.length / 3;
+    put(0, y, 0, 0, 1, 0, 0, 0, 0);
+    for (let i = 0; i < count; i++) {
+      const a = (tau * i) / count;
+      put(r * Math.cos(a), y, r * Math.sin(a), 0, 1, 0, 0, 0, 0);
+      index.push(first, first + 1 + ((i + 1) % count), first + i + 1);
+    }
+  }
+  disk(0.901, waterline, near ? 28 : 18);
+  if (near) for (const [r, y] of bowls) disk(0.87 * r, y - 0.002, 14);
+  // Accelerating parabolas. Parallel tangent frames give even highlights
+  // around each stream and keep the short overflows attached to the bowls.
+  function arch(a, start, r0, r1, lift, radius, steps, sides, end = waterline) {
+    const base = p.length / 3,
+      x = Math.cos(a),
+      z = Math.sin(a);
+    for (let k = 0; k <= steps; k++) {
+      const u = k / steps,
+        r = r0 + (r1 - r0) * u;
+      const y = start + (end - 0.012 - start) * u + lift * u * (1 - u);
+      const dy = end - 0.012 - start + lift * (1 - 2 * u),
+        dr = r1 - r0;
+      const speed = Math.hypot(dr, dy);
+      const width = radius / Math.sqrt(0.36 + speed);
+      for (let j = 0; j < sides; j++) {
+        const b = (j * tau) / sides;
+        const tilt = Math.cos(b) / speed;
+        const nx = tilt * x * dy - z * Math.sin(b),
+          ny = -tilt * dr,
+          nz = tilt * z * dy + x * Math.sin(b);
+        put(
+          x * r + nx * width,
+          y + ny * width,
+          z * r + nz * width,
+          nx,
+          ny,
+          nz,
+          1,
+          u,
+          a,
+        );
+        if (k === steps) continue;
+        const f = base + k * sides + j,
+          g = base + k * sides + ((j + 1) % sides);
+        index.push(f, f + sides, g, g, f + sides, g + sides);
+      }
+    }
+  }
+  const rand = rng(469);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * tau) / 8;
+    arch(
+      angle,
+      top,
+      0.032,
+      impact,
+      1.69 + (top - 0.769) * 1.4,
+      0.017,
+      near ? 10 : 5,
+      near ? 4 : 3,
+    );
+    if (!near) continue;
+    for (let j = 0; j < bowls.length; j++) {
+      if (j > 0 && (i + j) % 2 === 0) continue;
+      const [r, y] = bowls[j];
+      const lower = j === 0 ? waterline : bowls[j - 1][1];
+      arch(
+        angle + tau / 16,
+        y + 0.001,
+        r * 0.88,
+        r + 0.116,
+        y - lower + 0.128,
+        0.012,
+        4,
+        3,
+        lower,
+      );
+    }
+    const x = Math.cos(angle) * impact,
+      z = Math.sin(angle) * impact;
+    for (let j = 0; j < 6; j++) {
+      const phase = rand(),
+        radius = 0.004 + 0.006 * rand(),
+        direction = rand() * tau,
+        base = p.length / 3;
+      for (const [u, v, w] of [
+        [1, 1, 1],
+        [1, -1, -1],
+        [-1, 1, -1],
+        [-1, -1, 1],
+      ]) {
+        put(
+          x + radius * u,
+          waterline + radius * v * 1.45,
+          z + radius * w,
+          u * 0.577,
+          v * 0.577,
+          w * 0.577,
+          2,
+          phase,
+          direction,
+        );
+      }
+      for (const f of [0, 1, 2, 2, 1, 3, 0, 2, 3, 0, 3, 1])
+        index.push(base + f);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("normal", compact(n));
+  g.setAttribute("flow", new T.Float32BufferAttribute(flow, 3));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  g.boundingSphere.radius += 0.18;
+  return g;
+}
+
+const flowMotion = `
+  vFlow=flow;
+  localPool=position.xz;
+  if(flow.x>1.5){
+    float f=fract(worldTime*(1.63+flow.y*.74)+flow.y*12.+modelMatrix[3].x*.13);
+    transformed.y+=f*(1.-f)*(.22+.39*flow.y);
+    transformed.xz+=vec2(cos(flow.z),sin(flow.z))*(.012+.124*f);
+  }else if(flow.x>.5){
+    float pressure=sin(flow.y*32.-worldTime*14.+flow.z);
+    transformed+=normal*(pressure*.0027);
+    transformed.y+=.014*sin(worldTime*3.7+flow.z*7.)*flow.y*(1.-flow.y)*4.;
+  }
+`;
+
+const ripples = `
+  vec3 eyeDir=normalize(vViewPosition);
+  if(vFlow.x<.5){
+    float radius=length(localPool);
+    float a=atan(localPool.y,localPool.x+.00001);
+    float sector=(fract(a*1.2732395+.5)-.5)*.785398;
+    vec2 dp=vec2(radius-.764,sector*.764);
+    float dist=length(dp);
+    vec2 swell=texture2D(meadowMacro,localPool*.49+worldTime*vec2(.022,-.038)).xy;
+    vec2 chop=texture2D(meadowMacro,localPool*.89+worldTime*vec2(-.047,.013)).yx;
+    vec2 slope=(swell+chop-vec2(.54,.55))*.32;
+    float foam=(1.-smoothstep(.018,.129,dist+.115*slope.x));
+    float ring=cos(dist*113.-worldTime*10.);
+    float pattern=sin(53.*radius+worldTime*8.);
+    slope+=normalize(localPool+vec2(.0001))*pattern*.036+ring*.067*max(.0,1.-dist*2.);
+    normal=normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+    vec3 reflected=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+    float facing=clamp(dot(normal,eyeDir),0.,1.);
+    float fresnel=.05+.87*pow(1.-facing,4.);
+    vec3 horizon=mix(vec3(.13,.16,.09),vec3(.42,.65,.94),smoothstep(.01,.34,reflected.y));
+    float glint=pow(max(0.,dot(reflected,normalize(vec3(.294,.261,-1.)))),220.);
+    float caustic=1.-smoothstep(.025,.26,abs(swell.x-chop.y+.12*pattern));
+    float rim=1.-smoothstep(.812,.887,radius);
+    vec3 turquoise=mix(vec3(.021,.144,.154),vec3(.091,.39,.384),caustic);
+    diffuseColor.rgb=mix(turquoise,vec3(.74,.88,.82),foam)*(.36+.64*rim);
+    totalEmissiveRadiance+=fresnel*horizon*.48+vec3(2.2,1.64,.81)*glint*sunlightAt(vSite)
+      +vec3(.07,.43,.44)*(.11+.72*dusk)*(foam+.32*caustic+.48*radius);
+    roughnessFactor=.155+.31*foam;
+  }else{
+    float pulse=sin(vFlow.y*91.-worldTime*25.+vFlow.z*4.)*.5+.5;
+    float shine=1.-abs(dot(normal,eyeDir));
+    float bead=smoothstep(1.3,1.8,vFlow.x);
+    diffuseColor.rgb=mix(vec3(.108,.365,.47),vec3(.68,.86,.91),.51*pulse+.35*bead);
+    totalEmissiveRadiance+=vec3(.22,.48,.64)*(.18+shine*shine*.66+.18*pulse+dusk*.86)
+      +vec3(.81,.7,.48)*(.27*bead+pulse*pulse*.24);
+    roughnessFactor=.14;
+  }
+`;
+
+function waterMaterial(instrument) {
+  const m = instrument(
+    new T.MeshStandardMaterial({ roughness: 0.18 }),
+    "fountainWater",
+  );
+  const setup = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    setup(s, r);
+    s.uniforms.dusk = residenceNight;
+    const fields = "varying vec3 vFlow; varying vec2 localPool;\n";
+    s.vertexShader =
+      "attribute vec3 flow;\n" +
+      fields +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n" + flowMotion,
+      );
+    s.fragmentShader =
+      "uniform float dusk;\n" +
+      fields +
+      s.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        "#include <normal_fragment_maps>\n" + ripples,
+      );
+  };
+  return m;
+}
+
+export function gardenFountains(
+  parent,
+  instrument,
+  dc,
+  springs = gardenPlan(dc).springs,
+) {
+  const stoneFinish = architecturalMaterial(instrument, "dcFacade");
+  const water = waterMaterial(instrument);
+  const stock = new Map();
+  const items = springs.map(([x, z, r]) => {
+    const tiers = dc ? 1 : r > 2 ? 3 : 2;
+    if (!stock.has(tiers)) {
+      stock.set(
+        tiers,
+        [0, 1, 2].map((level) => {
+          const { g, top, bowls } = stone(tiers, level);
+          return {
+            stone: g,
+            water: level === 2 ? null : basin(top, level, bowls),
+          };
+        }),
+      );
+    }
+    const lod = stock.get(tiers);
+    const base = new T.Mesh(lod[0].stone, stoneFinish),
+      stream = new T.Mesh(lod[0].water, water);
+    base.name =
+      tiers === 1
+        ? "Rose garden fountain"
+        : tiers === 3
+          ? "Coral fountain"
+          : "Parterre fountain";
+    stream.name = "Pool, jets and spray";
+    for (const mesh of [base, stream]) {
+      mesh.receiveShadow = true;
+      mesh.position.set(x, 0, z);
+      mesh.scale.setScalar(r);
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
+      parent.add(mesh);
+    }
+    return {
+      base,
+      stream,
+      lod,
+      x: x + (dc ? 56 : 54),
+      z: z + (dc ? -108 : 64),
+      r,
+    };
+  });
+  // The campaign gold conversion changes only the west fountain's packed
+  // colours and finish IDs. Keep the original channels to allow a new term.
+  let gilded = false;
+  function gild(enable) {
+    for (const { stone } of stock.get(3)) {
+      const { color, finish } = stone.attributes;
+      const data = stone.userData;
+      if (!data.original)
+        data.original = [color.array.slice(), finish.array.slice()];
+      const [tints, kinds] = data.original;
+      if (enable) {
+        finish.array.fill(8);
+        for (let i = 0; i < tints.length; i += 3) {
+          color.array[i] = tints[i];
+          color.array[i + 1] = tints[i] * 0.495;
+          color.array[i + 2] = tints[i] * 0.064;
+        }
+      } else {
+        color.array.set(tints);
+        finish.array.set(kinds);
+      }
+      color.needsUpdate = finish.needsUpdate = true;
+    }
+    gilded = enable;
+  }
+  return (t, p, bank) => {
+    const upgraded = bank >= 1e6;
+    if (!dc && gilded !== upgraded && stock.has(3)) gild(upgraded);
+    for (const { base, stream, lod, x, z, r } of items) {
+      const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+      base.visible = d2 < 109 ** 2;
+      stream.visible = base.visible && d2 < (24 * r) ** 2 && !(dc && upgraded);
+      if (!base.visible) continue;
+      const level = d2 < (10 * r) ** 2 ? 0 : d2 < (24 * r) ** 2 ? 1 : 2;
+      base.geometry = lod[level].stone;
+      if (stream.visible) stream.geometry = lod[level].water;
+      base.castShadow = level === 0;
+    }
+  };
+}

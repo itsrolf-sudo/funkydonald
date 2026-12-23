@@ -55,6 +55,7 @@ for (const dc of [true, false]) {
   scene.traverse((mesh) => {
     if (
       !mesh.isMesh ||
+      mesh.parent?.userData.outdoorLighting ||
       mesh.name === "Dinner guests" ||
       mesh.material.isMeshBasicMaterial
     )

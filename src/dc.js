@@ -2,6 +2,8 @@
 // Heights below are measured from the plaza. Only physical walls and furnishings
 // go into the collision list. Cornices, panel mouldings and artwork stay visual.
 import * as T from "three";
+import { gardens } from "./gardens.js";
+import { landmarkVisibility } from "./landmarkVisibility.js";
 import { architecturalMaterial } from "./architecture.js";
 const TAU = Math.PI * 2;
 const ivory = 0xfff5dd,
@@ -186,7 +188,7 @@ function atlas() {
   return m;
 }
 
-export function washington(scene, instrument) {
+export function washington(scene, instrument, camera) {
   const walls = [],
     points = {
       start: [56, -109.1],
@@ -762,7 +764,7 @@ export function washington(scene, instrument) {
       );
   }
   box(56, 2.692, -98.84, 3.54, 0.123, 0.271, ivory);
-  finish(false);
+  const exteriorTrim = finish(false);
 
   // Cross hall and eight doors. Long uninterrupted sightline down both axes.
   begin(56, -108, 39, indoor);
@@ -1545,7 +1547,26 @@ export function washington(scene, instrument) {
   }
   box(66, 0.032, -101.5, 11, 0.018, 3.1, red);
   chandelier(56, -101.41);
-  finish(false);
+  const rooms = finish(false);
+
+  // Opaque sections of the perimeter and office partitions. Keep the entire
+  // cross hall, front entrance and side doorways open to sight lines.
+  const cullDetails = landmarkVisibility(
+    camera,
+    group.position,
+    [exteriorTrim, rooms],
+    [
+      [0, -117, 40, 72, 7.3],
+      [0, -99, 40, 54.25, 7.3],
+      [0, -99, 57.75, 72, 7.3],
+      [1, 40, -117, -107, 7.3],
+      [1, 40, -104, -99, 7.3],
+      [1, 72, -117, -107, 7.3],
+      [1, 72, -104, -99, 7.3],
+      ...[45, 50, 62, 67].map((x) => [1, x, -117, -107, 4.45]),
+      ...[46, 52, 60].map((x) => [1, x, -104, -99, 4.45]),
+    ],
+  );
 
   const houseCount = batches.length;
   // The Capitol's low wings and ribbed lantern stay visible across the river.
@@ -1777,10 +1798,8 @@ export function washington(scene, instrument) {
       );
     }
   }
-  box(56, -0.015, -92.8, 45, 0.061, 4.2, 0x655f59);
   for (const side of [-1, 1])
     box(56, 0.031, -92.8 + side * 2.08, 45, 0.069, 0.22, trim);
-  box(56, 0.027, -94.99, 5.23, 0.041, 8.03, stone);
   limo(43, -92.8);
   limo(67, -92.8);
   // Marine One, parked on the west lawn.
@@ -1865,92 +1884,9 @@ export function washington(scene, instrument) {
     person(61.38 + i * 2, -87.79 + 0.53 * Math.cos(i * 5), false);
   const march = finish();
 
-  begin(56, -98, 85);
-  for (const x of [46, 66]) {
-    box(x, 0, -96.7, 7, 0.083, 3.01, 0x536535);
-    for (const s of [-1, 1]) {
-      box(x + s * 3.36, 0.238, -96.7, 0.318, 0.49, 2.98, sage);
-      box(x, 0.247, -96.7 + 1.34 * s, 6.93, 0.53, 0.37, sage);
-      for (let i = 0; i < 13; i++) {
-        obj(
-          blossom,
-          x - 2.93 + i * 0.473,
-          0.47,
-          -96.7 + s * 0.585,
-          0.7,
-          0.68,
-          0.76,
-          i % 2 ? 0x345424 : sage,
-        );
-        for (let j = 0; j < 3; j++)
-          obj(
-            blossom,
-            x - 2.93 + i * 0.473 + 0.163 * Math.sin(i + j * 22),
-            0.798 + 0.085 * Math.sin(i * 39 + j),
-            -96.7 + s * 0.61 + 0.21 * Math.cos(j * 2),
-            0.164,
-            0.14,
-            0.19,
-            j === 0 ? ivory : 0xc81e45,
-          );
-      }
-    }
-  }
-  const fountains = [
-    [56, -87.02],
-    [74, -139],
-  ];
-  for (const [x, z] of fountains) {
-    cyl(x, 0.217, z, 4.9, 0.458, 4.9, trim);
-    cyl(x, 0.496, z, 4.74, 0.151, 4.74, stone);
-    cyl(x, 0.588, z, 4.39, 0.052, 4.39, 0x468799);
-    obj(conic, x, 0.97, z, 0.47, 1.06, 0.47, ivory);
-    cyl(x, 1.49, z, 1.55, 0.162, 1.55, ivory);
-    orb(x, 1.57, z, 0.491, 0.727, 0.491, stone);
-    wall(x, z, 3.73, 3.73, 1.48);
-  }
-  finish();
-  begin(56, -110, 84);
-  const jetPath = [];
-  for (let i = 0; i <= 12; i++) {
-    const u = i / 12;
-    jetPath.push(
-      new T.Vector3(0, 1.93 - 1.291 * u + 4.11 * u * (1 - u), 1.75 * u),
-    );
-  }
-  const jet = new T.TubeGeometry(
-    new T.CatmullRomCurve3(jetPath),
-    12,
-    0.043,
-    4,
-    false,
-  );
-  gradient(jet);
-  for (const [x, z] of fountains)
-    for (let j = 0; j < 8; j++) {
-      const t = (j * TAU) / 8;
-      obj(jet, x, 0, z, 1, 1, 1, 0x8dbdd9, t);
-      const u = 1.71 + 0.11 * Math.sin(j);
-      orb(
-        x + u * Math.sin(t),
-        0.646,
-        z + u * Math.cos(t),
-        0.31,
-        0.18,
-        0.28,
-        0xdbf3ff,
-      );
-      orb(
-        x + (u + 0.1) * Math.sin(t),
-        0.799,
-        z + (u + 0.1) * Math.cos(t),
-        0.092,
-        0.19,
-        0.097,
-        0xdbf3ff,
-      );
-    }
-  const spray = finish(false);
+  const gardenUpdate = gardens(group, instrument, true, camera,
+    (x, z, w, d, h) => wall(56 + x, -108 + z, w, d, h));
+  const fountains = [[56, -87.02], [74, -139]];
   // Blighted gardens and a barricaded fountain after the first few deposits.
   begin(56, -91, 113);
   for (const [x, z] of fountains) {
@@ -1992,9 +1928,9 @@ export function washington(scene, instrument) {
             mesh.castShadow = shadow && mesh.userData.caster;
       }
     }
+    if (rooms.visible || exteriorTrim.visible) cullDetails();
     const closed = s.bank >= 1e6;
-    spray.visible = spray.visible && !closed;
-    if (spray.visible) spray.position.y = 0.056 * Math.sin(8 * t);
+    gardenUpdate(t, p, s);
     barriers.visible = barriers.visible && closed;
     march.visible =
       march.visible && (s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1);

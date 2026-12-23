@@ -21,8 +21,8 @@ export function adventure(
   coins,
   controls,
 ) {
-  const home = estate(scene, instrument, hero),
-    city = washington(scene, instrument),
+  const home = estate(scene, instrument, hero, camera),
+    city = washington(scene, instrument, camera),
     world = districts(scene, instrument);
   const P = { ...home.points, ...city.points, ...world.points },
     p = avatar.root.position;
@@ -82,6 +82,12 @@ export function adventure(
     effects.double = s.bank >= 1e6;
     effects.slow = s.slow;
     effects.immune = s.shield > 0 || !!s.safe || s.grace > 0;
+    if (s.ending > 0) {
+      const u = T.MathUtils.smoothstep(s.ending, 0, 8);
+      camera.position.set(54 + 24 * u, 3 + 42 * u, 83 + 57 * u);
+      camera.lookAt(54 + 13 * u, 5 + u * 3, 62 - 52 * u);
+      camera.updateMatrixWorld();
+    }
     world.update(dt, t, p, s);
     city.update(dt, t, p, s);
     home.update(dt, t, p, s);
@@ -91,22 +97,16 @@ export function adventure(
     ui.update(dt);
     special(dt, t, p, ui.goal);
     atmosphere.update(t, p, s);
-    if (s.ending > 0) {
-      const u = T.MathUtils.smoothstep(s.ending, 0, 8);
-      camera.position.set(54 + 24 * u, 3 + 42 * u, 83 + 57 * u);
-      camera.lookAt(54 + 13 * u, 5 + u * 3, 62 - 52 * u);
-      camera.updateMatrixWorld();
-    }
   }
   function prepare() {
     warp(P.start);
+    camera.position.set(66, 6.2, -78);
+    camera.lookAt(56, 5.53, -104);
+    camera.updateMatrixWorld();
     city.update(0, 0, p, s);
     world.update(0, 0, p, s);
     home.update(0, 0, p, s);
     home.vaultRoot.visible = false;
-    camera.position.set(66, 6.2, -78);
-    camera.lookAt(56, 5.53, -104);
-    camera.updateMatrixWorld();
     running.update(0, 0, p, s);
   }
   return {
