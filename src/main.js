@@ -1,3 +1,5 @@
+import {resolveWorld} from "./contact.js";
+import {adventure} from "./adventure.js";
 import {river} from "./river.js";
 import {bridge} from "./bridge.js";
 import { airship } from "./airship.js";
@@ -131,8 +133,12 @@ async function start() {
       /swiftshader|llvmpipe|software/i.test(
         gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
       );
+  // Restricted storage must not block a session on mobile or in an embedded tab.
+  function preference(name) {
+    try { return localStorage.getItem(name); } catch { return null; }
+  }
   let current =
-    localStorage.getItem("astra-quality-v1") ||
+    preference("astra-quality-v1") ||
     (matchMedia("(pointer:coarse)").matches
       ? "performance"
       : software
@@ -249,11 +255,12 @@ async function start() {
   const boxes=await ballots(scene,instrument,texLoad,camera,colliders,fungi);
   let routeX=0,routeZ=0;
   const routes=[...trees.routeTrees,...fungi.nearby];
-  const coins=coinTrail(scene,coinFace,colliders,routes,$("coins"));
+  let story;
+  const coins=coinTrail(scene,coinFace,colliders,routes,()=>story.game.pickup("gold"));
   const avatar = character(scene, instrument, hero, camera, () => [
     ...colliders,
     ...water.obstacles, ...trees.colliders(), ...fungi.obstacles, ...boxes.obstacles,
-  ], coins.spill);
+  ], (p,recoil)=>{coins.spill(p,recoil,story.game.s.coins);story.game.damage("Thomas filed a complaint",true);});
   const updateVisitor = meadowWalker(scene, instrument, visitor, camera, avatar.root.position, routes);
   const enemy = thomas(scene,instrument,enemyAsset,camera,avatar.root.position,updateVisitor);
   const enemyFeet = trackFeet(enemyAsset.scene,4,.26);
@@ -292,7 +299,7 @@ async function start() {
     if (!presets[q]) return;
     current = q;
     preset = presets[q];
-    localStorage.setItem("astra-quality-v1", q);
+    try { localStorage.setItem("astra-quality-v1", q); } catch {}
     autoScale = 1;
     csm.shadowMapSize = preset.shadow;
     for (const l of csm.lights) {
@@ -327,8 +334,16 @@ async function start() {
     t = 0,
     last = performance.now(),
     drag = false,
-    sens = Number(localStorage.getItem("astra-sensitivity")) || 1;
+    sens = Number(preference("astra-sensitivity")) || 1;
   const joints = jointOverlay(avatar.root);
+  story=adventure(scene,instrument,csm,camera,hero,coinFace,avatar,coins,{
+    pause(){paused=true;drag=false;pressedAt=null;updateTouch?.clear?.()},
+    resume(){canvas.focus();paused=false;last=performance.now();if(!mobile)canvas.requestPointerLock?.()?.catch?.(()=>{})},
+    clear(){updateTouch?.clear?.()}
+  });
+  const {s}=story.game;
+  const ignore=(e)=>paused||blocked()||story.frozen();
+  const moveOnly=(dt,actor,v,obs)=>{resolveWorld(actor,v,obs);actor.settle(dt);return false};
   const keys = [
     "KeyW",
     "KeyA",
@@ -343,7 +358,7 @@ async function start() {
     "Space",
   ];
   addEventListener("keydown", (e) => {
-    if (paused || blocked()) return;
+    if (e.defaultPrevented || ignore()) return;
     if (e.code === "KeyJ" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!e.repeat) joints.toggle();
       return;
@@ -360,7 +375,7 @@ async function start() {
     drag = false;
   });
   canvas.addEventListener("pointerdown", (e) => {
-    if (paused || blocked()) return;
+    if (ignore()) return;
     canvas.focus();
     drag = true;
     pressedAt = [e.clientX, e.clientY];
@@ -369,7 +384,7 @@ async function start() {
 
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (paused || blocked()) return;
+    if (ignore()) return;
     if (drag || document.pointerLockElement === canvas) {
       avatar.look(e.movementX * 0.0042 * sens, e.movementY * 0.0033 * sens);
     }
@@ -403,7 +418,7 @@ async function start() {
   canvas.addEventListener(
     "wheel",
     (e) => {
-      if (paused || blocked()) return;
+      if (ignore()) return;
       e.preventDefault();
       avatar.zoom(e.deltaY * 0.0023);
     },
@@ -417,7 +432,7 @@ async function start() {
     shadowRotation = new T.Quaternion();
   function render() {
     royal.update(camera);
-    updateBridge(camera);
+    updateBridge(camera,s,t);
     renderer.info.reset();
     shared.time.value = t;
     camera.updateMatrixWorld();
@@ -447,7 +462,7 @@ async function start() {
       t,
       camera.position.distanceTo(
         avatar.root.position.clone().add(new T.Vector3(0, focusHeight, 0)),
-      ),
+      ), story.weather,
     );
     joints.render(renderer, camera);
   }
@@ -465,7 +480,13 @@ async function start() {
     t += dt;
     // Short physics substeps preserve contacts on slow frames.
     const steps = Math.max(1, Math.ceil(dt / 0.022));
-    for (let i = 0; i < steps; i++) avatar.update(dt / steps, updateVisitor, elapsed / steps, enemy);
+    const chase=story.canChase();
+    if(!story.frozen()){
+      for(let i=0;i<steps;i++) avatar.update(dt/steps,s.underground||s.safe?moveOnly:updateVisitor,Math.min(elapsed,.18)/steps,chase?enemy:null);
+    }
+    story.frame(dt,t);
+    if(!chase)enemy.root.visible=false;
+    visitor.scene.parent.visible=!s.underground&&!s.safe;
     const p = avatar.root.position;
     updateGrassContacts(dt);
     shared.hero.value.copy(p);
@@ -479,7 +500,7 @@ async function start() {
       routes.push(...trees.routeTrees,...fungi.nearby);
       routeX=p.x;routeZ=p.z;
     }
-    coins.update(p,t,dt);
+
     render();
     acc += elapsed;
     frame++;
@@ -498,6 +519,10 @@ async function start() {
   }
   $("load-text").textContent = "Lighting the landscape";
   $("progress").style.width = "98%";
+  story.prepare();
+  terrain(avatar.root.position.x,avatar.root.position.z);
+  trees.update(avatar.root.position.x,avatar.root.position.z);
+  meadowSystem.update(avatar.root.position.x,avatar.root.position.z);
   render();
   const loading = $("loading");
   loading.classList.add("ready");
@@ -506,7 +531,7 @@ async function start() {
   startButton.addEventListener("click", event => {
     if (blocked()) return;
     loading.remove();
-    $("coins").hidden=false;
+    story.start();
     if (mobile) updateTouch=touchControls(avatar);
     canvas.focus();
     paused = false;
@@ -522,7 +547,7 @@ async function start() {
     get status() {
       return {
         ...avatar.state,
-        coins:coins.total,
+        coins:s.coins, campaign:{chapter:s.chapter,phase:s.phase,progress:s.progress,bank:s.bank,carried:story.game.carried(),scrutiny:s.scrutiny,health:s.health,goal:story.game.mission(),underground:s.underground},
         thomas: {state:enemy.state, stomps:enemy.stomps,position:enemy.root.position.toArray()},
         quality: current,
         paused: paused || blocked(),

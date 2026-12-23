@@ -397,32 +397,3 @@ footer button {
   }
   #controls .held i, #controls #jump-bar.held { background: #ffffff80; }
 }
-
-#coins {
-  position: fixed;
-  z-index: 3;
-  top: calc(env(safe-area-inset-top, 0px) + clamp(12px, 2.6vh, 28px));
-  right: calc(env(safe-area-inset-right, 0px) + clamp(16px, 2vw, 34px));
-  pointer-events: none;
-  user-select: none;
-  font: 1000 clamp(18px, 2.55vh, 26px)/1 system-ui,sans-serif;
-  font-variant-numeric: tabular-nums;
-  color: #fff9da;
-  text-shadow: 0 2px 1px #170e05;
-  background: linear-gradient(#312316df,#181105ed);
-  border-radius: 2em;
-  border: 1.5px solid #ffe089;
-  box-shadow: 0 3px 7px #29130055, inset 0 1px 2px #ffedb23d;
-  align-items: center;
-  padding: 0 .7em 0 0;
-  height: 1.67em;
-  gap: .38em;
-  transform-origin: 85% center;
-}
-#coins:not([hidden]) { display: flex; }
-#coins img {
-  width: 1.93em;
-  margin-left: -.16em;
-  clip-path: circle(49%);
-}
-#coins span { min-width: 1ch; text-align:center; }

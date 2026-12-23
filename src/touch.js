@@ -56,7 +56,10 @@ export function touchControls(avatar) {
       el.addEventListener(name,e=>{if(owner===e.pointerId) reset()});
     }
   }
-  bind("move-stick",(x,y)=>avatar.stick(x,-y));
+  bind("move-stick",(x,y)=>{
+    avatar.stick(x,-y);
+    if(Math.hypot(x,y)>.91)avatar.input.add("ShiftLeft");else avatar.input.delete("ShiftLeft");
+  });
   bind("look-stick",(x,y)=>{horizontal=x*Math.abs(x);vertical=y*Math.abs(y)});
   bind("jump-bar",()=>avatar.jump());
   function clear() {
@@ -68,5 +71,7 @@ export function touchControls(avatar) {
   document.addEventListener("visibilitychange",clear);
   portrait.addEventListener("change",clear);
   panel.hidden=false;
-  return dt=>avatar.look(horizontal*2.55*dt,vertical*1.65*dt);
+  const update=dt=>avatar.look(horizontal*2.55*dt,vertical*1.65*dt);
+  update.clear=clear;
+  return update;
 }

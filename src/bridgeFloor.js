@@ -4,8 +4,17 @@ export const BX = -52,
   halfSpan = 20,
   width = 3.25;
 export const profile = (x) => 5 + 7.3 * Math.cos((Math.PI * x) / 40);
+// The center keyway drops out only during the last audit. Drawing, support,
+// camera clearance and the faces inside the breach share these cut planes.
+export const halfGap = 0.97;
+let breached = false;
+export function setBreach(active) {
+  breached = active;
+}
 export const onSpan = (x, z) =>
-  Math.abs(x - BX) <= halfSpan && Math.abs(z - BZ) <= width;
+  Math.abs(x - BX) <= halfSpan &&
+  Math.abs(z - BZ) <= width &&
+  (!breached || Math.abs(x - BX) >= halfGap);
 export const approach = (x, z) => Math.abs(x - BX) < 24 && Math.abs(z - BZ) < 5;
 export function channel(x, z, h) {
   const a = Math.abs(x - BX),
@@ -21,7 +30,7 @@ export function channel(x, z, h) {
 export function solidAt(x, y, z) {
   const a = Math.abs(x - BX),
     b = Math.abs(z - BZ);
-  if (a > 20.72 || b > 4.04) return false;
+  if (a > 20.72 || b > 4.04 || (breached && a < halfGap)) return false;
   const top = profile(a);
   if (y > top - 0.15)
     return b > 2.3 && y < top + (Math.abs(a - 13) < 1 || a > 19 ? 2.6 : 1.28);
@@ -53,11 +62,14 @@ export function bridgeWalls(p, v, r) {
       Math.sqrt(Math.max(0, 1 - (Math.max(0, p.y + 1.65 - 2.15) / 7.05) ** 2)) -
     r -
     0.16;
-  if (a < clear) return;
+  // The river remains open beneath the arch. A late jumper slides down
+  // the broken edge instead of being pushed through the deck or trapped.
+  const opening = breached ? Math.max(clear, halfGap - r - 0.025) : clear;
+  if (a < opening) return;
   const outside = (Math.abs(a - 13) < 1.28 || a > 18.36 ? 4.02 : 3.65) + r;
   if (b >= outside) return;
   if (a < 7.95 && b < outside - 0.26) {
-    p.x = BX + sx * Math.max(0, clear);
+    p.x = BX + sx * Math.max(0, opening);
     if (v.x * sx > 0) v.x = 0;
   } else if (a > 20.56 && b < 3.5) stop("x", sx, 20.7 + r);
   else stop("z", sz, outside);

@@ -1,3 +1,4 @@
+import {district} from "./regions.js";
 import {riparian} from "./riverbed.js";
 import {approach} from "./bridgeFloor.js";
 import * as T from "three";
@@ -213,7 +214,7 @@ export function mushrooms(scene, instrument, map, normalMap, rocks, camera) {
   function chunk(a, b) {
     const list = [];
     function plant(x, z, h) {
-    if(approach(x,z)||riparian(x,z,1.4))return;
+    if(district(x,z,2)>=0||approach(x,z)||riparian(x,z,1.4))return;
       h *= 0.5;
       if (
         oaks.some(

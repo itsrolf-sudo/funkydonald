@@ -1,3 +1,4 @@
+import {pushOut} from "./regions.js";
 import {walls} from "./palaceFloor.js";
 import {Vector3} from "three";
 
@@ -24,6 +25,7 @@ export function body(root, model, radius, head) {
 export function resolveWorld(actor,velocity,objects) {
   const p = actor.position;
   walls(p,velocity,actor.radius*.72);
+  pushOut(p,velocity,actor.radius*.82);
   for (const ob of objects) {
     if (p.y > ob.y + ob.h || p.y + actor.head < ob.y) continue;
     const dx=p.x-ob.x, dz=p.z-ob.z;

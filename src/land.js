@@ -78,7 +78,8 @@ function shape(x, z) {
 }
 import {channel} from "./bridgeFloor.js";
 import {sculpt,riparian} from "./riverbed.js";
-export const height = (x,z) => sculpt(x,z,channel(x,z,shape(x,z)));
+import {landscaped} from "./regions.js";
+export const height = (x,z) => landscaped(x,z,sculpt(x,z,channel(x,z,shape(x,z))));
 export function normal(x, z) {
   const e = 0.07;
   return new T.Vector3(

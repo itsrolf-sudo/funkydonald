@@ -1,3 +1,4 @@
+import {district} from "./regions.js";
 import {riparian} from "./riverbed.js";
 import {approach} from "./bridgeFloor.js";
 import * as T from "three";
@@ -137,7 +138,7 @@ export async function ballots(
     if (!c) return;
     const { x, z, yaw, size = 1 } = c;
     obj.scale.setScalar(size);
-    if(approach(x,z)||riparian(x,z,1.4))return;
+    if(district(x,z)>=0||approach(x,z)||riparian(x,z,1.4))return;
     let blocked = colliders.some(
       (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 1.17) ** 2,
     );

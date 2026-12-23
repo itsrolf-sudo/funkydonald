@@ -1,3 +1,4 @@
+import {district} from "./regions.js";
 import {riparian,axis,radius,FX,impact,end} from "./riverbed.js";
 import {approach} from "./bridgeFloor.js";
 import * as T from "three";
@@ -529,7 +530,7 @@ export async function woodland(scene, instrument, loader, colliders, camera, bar
     routeTrees.length = 0;
     treeColliders = [];
     function plant(tx, tz, s, angle) {
-    if(approach(tx,tz)||riparian(tx,tz,1.2))return;
+    if(district(tx,tz,2)>=0||approach(tx,tz)||riparian(tx,tz,1.2))return;
       const d = Math.hypot(x - tx, z - tz);
       if (d < 50) routeTrees.push({x:tx,z:tz,r:.25*s});
       if (d > 395) return;
@@ -612,6 +613,7 @@ export async function rocks(scene, instrument, loader, colliders) {
   }
   const groups = new Map();
   sites.forEach((s) => {
+    if(district(s[0],s[1],1)>=0)return;
     let id = [s[3], Math.floor(s[0] / 14), Math.floor(s[1] / 14)].join("/");
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(s);

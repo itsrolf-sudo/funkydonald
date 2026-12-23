@@ -2,7 +2,7 @@ const music = document.getElementById("soundtrack");
 music.volume = 0.45;
 
 function playMusic() {
-  if (document.getElementById("loading") || document.hidden || !music.paused) return;
+  if (music.dataset.hold || document.getElementById("loading") || document.hidden || !music.paused) return;
   music.play().catch(error => {
     // A blocked start is retried directly in the next trusted gesture.
     if (!["NotAllowedError", "AbortError"].includes(error.name)) {

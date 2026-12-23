@@ -1,3 +1,4 @@
+import {walkable,obstruction} from "./regions.js";
 import {surfaceAt} from "./riverbed.js";
 import {body} from "./contact.js";
 import {step, contact} from "./footsteps.js";
@@ -10,7 +11,9 @@ export const focusHeight = 0.94 * characterScale;
 export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   const root = new T.Group(),
     model = gltf.scene;
-  const height=(x,z)=>floorAt(x,z,root.position.y), normal=(x,z)=>slopeAt(x,z,root.position.y);
+  const effects={vault:false,dash:0,dance:0,double:false,immune:false,slow:0};
+  const height=(x,z)=>walkable(x,z,root.position.y,floorAt(x,z,root.position.y)), normal=(x,z)=>root.position.y< -5 ? v3(0,1,0):slopeAt(x,z,root.position.y);
+  let extra=false;
   model.scale.multiplyScalar(characterScale);
   root.add(model);
   scene.add(root);
@@ -208,7 +211,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   }
   function updateCamera(dt, instant = false) {
     desired.copy(root.position);
-    const lift = Math.max(0,air);
+    const lift = Math.min(2.5,Math.max(0,air));
     desired.y += focusHeight - lift*.48;
     desired.y = Math.max(desired.y, surfaceAt(desired.x,desired.z)+.46);
     focus.lerp(desired, instant ? 1 : 1 - Math.exp(-dt * 10));
@@ -221,7 +224,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
       Math.sin(followPitch),
       Math.cos(orbit) * Math.cos(followPitch),
     );
-    const framing = distance + lift*.91 + stompView*.46 + combatView*.85;
+    const framing = (root.position.y< -5?3.4:distance) + lift*.91 + stompView*.46 + combatView*.85;
     let allowed = framing;
     const all = obstacles();
     for (let d = 0.18; d <= framing; d += 0.14) {
@@ -229,7 +232,7 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
         y = focus.y + dir.y * d,
         z = focus.z + dir.z * d;
       if (
-        solidAt(x,y,z) || y < Math.max(height(x, z),surfaceAt(x,z)) + 0.15 ||
+        (effects.vault && y > -4.22) || obstruction(x,y,z) || solidAt(x,y,z) || y < Math.max(height(x, z),surfaceAt(x,z)) + 0.15 ||
         all.some(
           (o) =>
             y >= o.y - 0.1 &&
@@ -250,6 +253,17 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
             instant ? 1 : 1 - Math.exp(-dt * 6),
           );
     camera.position.copy(focus).addScaledVector(dir, camRadius);
+    // Above a compressed camera boom, look over the head instead of through it.
+    if(camRadius<2.55){
+      const top=1-T.MathUtils.smoothstep(camRadius,.55,2.55);
+      camera.position.y+=top*1.26;
+      if(effects.vault)camera.position.y=Math.min(-4.23,camera.position.y);
+      desired.copy(focus).addScaledVector(dir,-top*2.46);
+      desired.y=focus.y+.13*top;
+      camera.lookAt(desired);
+      camera.updateMatrixWorld();
+      return;
+    }
     camera.lookAt(focus);
     camera.updateMatrixWorld();
   }
@@ -271,12 +285,13 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
       axisY;
     const sprint = input.has("ShiftLeft") || input.has("ShiftRight");
     sprintBlend = T.MathUtils.damp(sprintBlend, sprint ? 1 : 0, 12, dt);
-    const speed = T.MathUtils.lerp(2.7, 3.8 * (f > 0 ? 1.15 : 1), sprintBlend);
+    const speed = effects.dash>0 ? 10 : (effects.slow>0?.6:1)*T.MathUtils.lerp(2.7, 3.8 * (f > 0 ? 1.15 : 1), sprintBlend);
     const move = v3(
       x * Math.cos(orbit) - f * Math.sin(orbit),
       0,
       -x * Math.sin(orbit) - f * Math.cos(orbit),
     );
+    if(effects.dash>0&&move.lengthSq()<.01)move.set(-Math.sin(orbit),0,-Math.cos(orbit));
     if (move.lengthSq() > 1) move.normalize();
     velocity.lerp(
       move.multiplyScalar(speed),
@@ -285,7 +300,9 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
     const pos = root.position;
     previousFeet.copy(pos);
     pos.addScaledVector(velocity, dt);
-    if (queuedJump && grounded) {
+    if(grounded)extra=effects.double;
+    if (queuedJump && (grounded||extra)) {
+      if(!grounded){extra=false;jump.reset();}
       vy = 6.45;
       grounded = false;
       animate(jump);
@@ -295,12 +312,14 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
     if (!grounded) {
       vy -= 10.6 * dt;
       pos.y += vy * dt;
+      // Keep an executive jump from the top of the coin pile under the vault roof.
+      if(effects.vault && pos.y > -5.45){pos.y=-5.45;vy=Math.min(0,vy)}
     }
     const objects=obstacles();
     const visitorStomp = updateVisitor(dt,collider,velocity,objects,previousFeet,animationDt);
     const result=enemy?.update(dt,animationDt,collider,velocity,objects,previousFeet,!grounded && vy<0 && !visitorStomp);
     const stomped=visitorStomp || result==="stomp";
-    if(result==="hit" && !stomped && hitAge>1){
+    if(result==="hit" && !effects.immune && !stomped && hitAge>1){
       hitAge=0;
       turn=root.rotation.y;
       rebounds=1;
@@ -377,6 +396,11 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
       const stretch=-.24*Math.sin(hitAge*28)*Math.exp(-6*hitAge);
       model.scale.set(1-stretch*.5,1+stretch,1-stretch*.5).multiply(baseScale);
     }
+    if(effects.dance>0){
+      model.rotation.z+=.29*Math.sin(effects.dance*12);
+      model.rotation.y=Math.sin(effects.dance*6)*1.2;
+      model.position.y+=.13*Math.abs(Math.sin(effects.dance*12));
+    }else model.rotation.y=0;
     // Raise the follow camera as Thomas closes so Donald doesn't hide the windup.
     const fighting=enemy?.root.visible && enemy.state!=="defeated";
     const close=fighting ? 1-T.MathUtils.smoothstep(Math.hypot(pos.x-enemy.root.position.x,pos.z-enemy.root.position.z),2.6,7.5) : 0;
@@ -389,7 +413,15 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
   }
   reset();
   return {
-    root,
+    root, effects,
+    warp(x,y,z,yaw=0,tilt=.13){
+      root.position.set(x,y,z);
+      velocity.set(0,0,0); vy=air=axisX=axisY=0;
+      hitAge=2; rebounds=0; grounded=true;queuedJump=false;input.clear();
+      orbit=yaw; pitch=tilt; turn=yaw+Math.PI;
+      root.rotation.y=turn;
+      updateCamera(0,true);
+    },
     input,
     reset,
     update,

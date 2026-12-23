@@ -1,3 +1,4 @@
+import {obstruction,refuge} from "./regions.js";
 import {height} from "./palaceFloor.js";
 import * as T from "three";
 import { rng } from "./land.js";
@@ -134,7 +135,7 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
     cooldown = 0,
     seek = 0,
     roam = 0;
-  let connected = false,
+  let away = 0, connected = false,
     alert = false,
     near = false;
   function spawn(objects) {
@@ -152,6 +153,9 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
       arrival = stomps = cooldown = seek = roam = 0;
       alert = connected = near = false;
     }
+    away = arrival = seek = roam = 0;
+    connected = alert = false;
+    velocity.set(0, 0, 0);
     camera.getWorldDirection(dir);
     const yaw = Math.atan2(dir.x, dir.z);
     let best = -Infinity;
@@ -162,6 +166,7 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
         z = listener.z + Math.cos(angle) * d;
       const y = height(x, z);
       let score = -0.15 * i - Math.abs(y - listener.y) * 0.4;
+      if(obstruction(x,y+.6,z,.51)||refuge(x,z))score-=100;
       if (
         Math.hypot(x - visitor.body.position.x, z - visitor.body.position.z) <
         2.5
@@ -283,8 +288,12 @@ export function thomas(scene, instrument, gltf, camera, listener, visitor) {
     near = dist < 12;
     if (dist > 55) {
       root.visible = false;
+      // Rejoin a long campaign route without loading a second rig.
+      away += dt;
+      if(away>12)spawn(objects);
       return;
     }
+    away=0;
     root.visible = true;
     const airborne = listener.y > pos.y + 0.65;
     cooldown -= dt;

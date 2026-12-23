@@ -140,7 +140,7 @@ void main(){
 const compositeFS = `
 varying vec2 vUv;
 uniform sampler2D beauty,atmo,geometryDepth;
-uniform vec2 fluidRes,screenRes;uniform mat4 invP;uniform float focusDistance;
+uniform vec2 fluidRes,screenRes;uniform mat4 invP;uniform float focusDistance;uniform vec3 weather;
 uniform float cNear,cFar;
 float zdepth(vec2 uv){float d=texture2D(geometryDepth,uv).r;return cNear*cFar/(cFar-(cFar-cNear)*d);}
 vec3 viewPos(vec2 uv,float z){vec4 r=invP*vec4(uv*2.-1.,1.,1.);return r.xyz*(z/-r.z);}
@@ -193,6 +193,11 @@ void main(){
  // Small-angle optical bloom is restricted to HDR highlights.
  vec3 glow=vec3(0.);if(z>8.)for(int k=0;k<8;k++){float an=float(k)*.785398;vec2 uv=vUv+vec2(cos(an),sin(an))*px*8.;glow+=max(texture2D(atmo,uv).rgb-vec3(2.),vec3(0.));}
  c+=glow*.003*smoothstep(8.,35.,z);
+ // Blue-hour fill and the short flash of a passing tropical storm.
+ vec3 moon=vec3(.115,.23,.53)*c/(1.+.58*c)+vec3(.002,.004,.013);
+ c=mix(c,moon,weather.x);
+ c=mix(c,c*.58+vec3(.047,.062,.085)*smoothstep(0.,46.,z),weather.y);
+ c+=weather.z*vec3(.34,.48,.68);
  c=aces(c*.95);c=pow(c,vec3(1./2.2));
  float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
  gl_FragColor=vec4(c+dither/255.,1.);
@@ -252,6 +257,7 @@ export function atmosphere(
   });
   const screen = new T.Scene(),
     ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const fxWeather=new T.Vector3();
   const uniform = (v) => ({ value: v });
   const u = {
     groves: uniform(groves),
@@ -275,7 +281,7 @@ export function atmosphere(
     cFar: uniform(camera.far),
   };
   const v = {
-    focusDistance: uniform(3.86),
+    weather: uniform(fxWeather),focusDistance: uniform(3.86),
     invP: u.invP,
     beauty: uniform(target.texture),
     geometryDepth: uniform(target.depthTexture),
@@ -311,7 +317,8 @@ export function atmosphere(
     u.airSteps.value = p.air;
     u.cloudSteps.value = p.cloud;
   }
-  function render(scene, t, focusDistance) {
+  function render(scene, t, focusDistance, weather) {
+    if(weather) fxWeather.copy(weather);
     v.focusDistance.value = focusDistance;
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);

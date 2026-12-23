@@ -6,9 +6,10 @@
       name="viewport"
       content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
     />
+    <meta name="description" content="Explore a satirical America in eight chapters. Collect coins, dodge the press and get the money to the Mar-a-Lago vault." />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Funky Donald Demo" />
+    <meta property="og:title" content="Funky Donald — The Art of the Steal" />
     <meta property="og:url" content="https://funkydonald.rolfjensen.chatgpt.site/" />
     <meta property="og:image" content="https://funkydonald.rolfjensen.chatgpt.site/social-donald-share.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -16,22 +17,23 @@
     <meta property="og:image:height" content="941" />
     <meta property="og:image:alt" content="Funky Donald logo over a sunlit meadow" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Funky Donald Demo" />
+    <meta name="twitter:title" content="Funky Donald — The Art of the Steal" />
     <meta name="twitter:image" content="https://funkydonald.rolfjensen.chatgpt.site/social-donald-share.jpg" />
-    <title>Funky Donald Demo</title>
+    <title>Funky Donald — The Art of the Steal</title>
     <link rel="author" href="assets/grass-step-credits.txt" />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="campaign.css" />
   </head>
   <body>
     <main
       id="world"
-      aria-label="Astra, an interactive three-dimensional meadow"
+      aria-label="Funky Donald, a fictional political satire adventure"
     >
       <canvas
         id="view"
         tabindex="0"
-        aria-label="Playable meadow. Use WASD to move, drag to look, Shift to run, and Space to jump."
+        aria-label="Playable adventure. Use WASD to move, drag to look, Shift to run, and Space to jump."
       ></canvas>
     </main>
     <div id="rotate-device" role="status">
@@ -42,7 +44,6 @@
       </svg>
       Rotate your device to play
     </div>
-    <output id="coins" hidden aria-label="Coins collected"><img src="assets/trump-coin.webp" alt=""><span>0</span></output>
     <div id="controls" hidden>
       <div id="move-stick" class="stick" role="group" aria-label="Move"><i></i></div>
       <button type="button" id="jump-bar" aria-label="Jump"></button>

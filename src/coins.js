@@ -1,3 +1,4 @@
+import {district} from "./regions.js";
 import {height} from "./palaceFloor.js";
 import * as T from "three";
 import { rng, smooth, SUN } from "./land.js";
@@ -5,7 +6,7 @@ import { coinChime } from "./footsteps.js";
 
 // Two upright strikes, joined by polished bevels and a reeded edge.
 // A single geometry and material keep the entire trail in one draw.
-function mint(face) {
+export function mint(face) {
   const xyz = [],
     uv = [],
     indices = [],
@@ -96,6 +97,7 @@ function mint(face) {
 // continue in every direction. Only collected IDs survive beyond the local grid.
 export function nearbyCoins(px, pz, obstacles, trees, add) {
   function place(id, x, z, phase) {
+    if(district(x,z)>=0)return;
     if ((px - x) ** 2 + (pz - z) ** 2 > 24 ** 2) return;
     const blocked = (b) => (b.x - x) ** 2 + (b.z - z) ** 2 < (b.r + 0.83) ** 2;
     if (obstacles.some(blocked) || trees.some(blocked)) return;
@@ -139,7 +141,7 @@ export function nearbyCoins(px, pz, obstacles, trees, add) {
     }
 }
 
-export function coinTrail(scene, face, obstacles, trees, hud) {
+export function coinTrail(scene, face, obstacles, trees, reward=()=>{}) {
   const batch = mint(face),
     pose = new T.Object3D();
   scene.add(batch);
@@ -159,22 +161,10 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
       });
   }
   // Keep collected IDs independent of the wallet so lost coins stay spent.
-  let balance = 0;
   const scattered = [];
-  function spill(p, direction) {
-    const loss = Math.min(5, balance);
+  function spill(p, direction, count) {
+    const loss = Math.min(5, count);
     if (!loss) return;
-    balance -= loss;
-    hud.querySelector("span").textContent = String(balance);
-    hud.animate?.(
-      [
-        { transform: "translateX(-5px)", color: "#ff7744" },
-        { transform: "translateX(4px)" },
-        { transform: "translateX(-2px)" },
-        { transform: "translateX(0)" },
-      ],
-      { duration: 320, easing: "ease-out" },
-    );
     const heading = Math.atan2(direction.z, direction.x);
     for (let i = 0; i < loss; i++) {
       const a = heading + (i - (loss - 1) / 2) * 1.12;
@@ -218,15 +208,7 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
       ) {
         c.pickup = 0;
         taken.add(id);
-        hud.querySelector("span").textContent = String(++balance);
-        hud.animate?.(
-          [
-            { transform: "scale(1)" },
-            { transform: "scale(1.17)", offset: 0.28 },
-            { transform: "scale(1)" },
-          ],
-          { duration: 300, easing: "ease-out" },
-        );
+        reward(id,c);
         coinChime();
       }
       const u = Math.min(1, c.age / 0.5);
@@ -288,8 +270,6 @@ export function coinTrail(scene, face, obstacles, trees, hud) {
   return {
     update,
     spill,
-    get total() {
-      return balance;
-    },
+    bank(){scattered.length=0;},
   };
 }
