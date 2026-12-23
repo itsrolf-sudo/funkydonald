@@ -1,3 +1,4 @@
+import { reception } from "./receptions.js";
 import { fleet } from "./fleet.js";
 import * as T from "three";
 import { gardens as plantGardens } from "./gardens.js";
@@ -698,7 +699,7 @@ export function estate(scene, instrument, hero, camera) {
   const b = builder(finishes(instrument));
   const facade = hall(b, root, block);
   const { room, bath, gilt, salons } = interiors(b, root, block);
-  const arrivals = guests(b, room);
+  const arrivals = reception(root, instrument, false, camera);
   const cullDetails = landmarkVisibility(
     camera,
     root.position,
@@ -726,8 +727,8 @@ export function estate(scene, instrument, hero, camera) {
       bank = s.bank || 0;
     vault.update(bank, s.underground ? dt : 0);
     root.visible = d < 310;
-    arrivals(s.guests || 0, t);
     if (!root.visible) return;
+    arrivals(t, p, s);
     // The solid perimeter screens both salon wings. Through the north and south
     // portals only the central arcade is visible from the two lawns.
     const localX = Math.abs(p.x - cx),
@@ -1048,134 +1049,4 @@ function landscape(root, b, block, hero, instrument) {
   };
   update.platforms = [poolFloor, ...steps];
   return update;
-}
-
-// Six families of fictional dinner guests share one instanced mesh each.
-function guests(b, room) {
-  const { box, stamp, taper, flush } = b;
-  const oval = new T.SphereGeometry(1, 7, 4),
-    smallPin = new T.CylinderGeometry(1, 1, 1, 7);
-  const orb = (...a) => stamp(oval, ...a),
-    pin = (...a) => stamp(smallPin, ...a);
-  const families = [];
-  const body = new T.Object3D();
-  const skins = [0xf4be87, 0xa8673d, 0x743b2b, 0xedb88d, 0xba7551, 0xf4cca1];
-  const coats = [ink, 0x992038, glass, stone, 0x62228b, 0x39354a];
-  const hair = [0xefdfd4, 0x271b13, gold, 0x553127, ink, 0x887875];
-  for (let i = 0; i < 6; i++) {
-    const skin = skins[i],
-      suit = coats[i],
-      wig = hair[i];
-    const g = new T.Group();
-    for (const sign of [-1, 1]) {
-      pin(ink, 0, sign * 0.1, 0.32, 0, 0.084, 0.54, 0.083);
-      orb(dark, 0, sign * 0.1, 0.095, 0.044, 0.103, 0.081, 0.154);
-      pin(
-        suit,
-        0,
-        sign * 0.218,
-        0.768,
-        0,
-        0.076,
-        0.395,
-        0.08,
-        0,
-        0,
-        0.21 * sign,
-      );
-      orb(skin, 0, sign * 0.254, 0.565, 0.018, 0.078, 0.09, 0.085);
-      orb(skin, 0, sign * 0.25, 1.36, 0, 0.073, 0.084, 0.07);
-      orb(ink, 3, sign * 0.116, 1.38, 0.266, 0.093, 0.062, 0.024);
-      box(
-        wig,
-        0,
-        sign * 0.114,
-        1.46,
-        0.248,
-        0.146,
-        0.032,
-        0.032,
-        0,
-        0,
-        0.19 * sign,
-      );
-      box(pearl, 0, sign * 0.144, 1.4, 0.291, 0.012, 0.015, 0.007);
-      box(
-        i % 2 ? gold : ink,
-        8,
-        sign * 0.1,
-        0.9,
-        0.16,
-        0.044,
-        0.25,
-        0.04,
-        0,
-        0,
-        -sign * 0.52,
-      );
-      pin(
-        pearl,
-        0,
-        sign * 0.25,
-        0.61,
-        0.009,
-        0.086,
-        0.044,
-        0.087,
-        0,
-        0,
-        sign * 0.19,
-      );
-      if (i % 2) orb(gold, 8, sign * 0.284, 1.298, 0.042, 0.036, 0.059, 0.035);
-    }
-    taper(suit, 0, 0, 0.747, 0, 0.259, 0.532, 0.21);
-    for (const y of [0.581, 0.685, 0.783])
-      box(gold, 8, 0, y, 0.209, 0.029, 0.03, 0.037);
-    box(ink, 0, 0, 1.395, 0.268, 0.11, 0.022, 0.029);
-    if (i === 2 || i === 5)
-      for (const s of [-1, 1])
-        orb(wig, 0, s * 0.059, 1.251, 0.268, 0.073, 0.027, 0.019);
-    box(pearl, 0, 0, 0.883, 0.154, 0.125, 0.256, 0.042);
-    box(red, 0, 0, 0.96, 0.193, 0.14, 0.046, 0.042);
-    b.orb(skin, 0, 0, 1.355, 0, 0.285, 0.315, 0.278);
-    orb(wig, 0, 0, 1.57, -0.04, 0.309, 0.152, 0.29);
-    orb(skin, 0, 0, 1.311, 0.273, 0.05, 0.05, 0.057);
-    box(dark, 0, 0, 1.209, 0.239, 0.068, 0.013, 0.019);
-    if (i % 3 === 1) orb(wig, 0, 0, 1.7, -0.15, 0.174, 0.17, 0.17);
-    if (i % 3 === 2) {
-      pin(ink, 0, 0, 1.641, 0, 0.393, 0.029, 0.393);
-      pin(ink, 0, 0, 1.747, 0, 0.212, 0.185, 0.212);
-      pin(gold, 8, 0, 1.69, 0, 0.218, 0.072, 0.218);
-    }
-    const model = flush(g, "Dinner guests", false);
-    const count = i < 4 ? 5 : 3;
-    const mesh = new T.InstancedMesh(model.geometry, model.material, count);
-    for (let j = 0; j < count; j++) {
-      if (i < 4)
-        body.position.set(
-          (i % 2 ? 1 : -1) * (i < 2 ? 3.1 : 4.79),
-          0.04,
-          (j - 2) * 3.48 + (i < 2 ? 0 : 0.63),
-        );
-      else body.position.set(8.24 + j * 1.46, 0.04, i === 4 ? -8.91 : -7.04);
-      body.rotation.y =
-        i < 4
-          ? (i % 2 ? 1 : -1) * (i < 2 ? rad : -rad) - 0.27
-          : i === 4
-            ? 0
-            : Math.PI;
-      body.scale.setScalar(0.88 + 0.049 * ((i + j) % 4));
-      body.updateMatrix();
-      mesh.setMatrixAt(j, body.matrix);
-    }
-    mesh.visible = false;
-    mesh.receiveShadow = true;
-    room.add(mesh);
-    families.push(mesh);
-  }
-  return (count, t) =>
-    families.forEach((mesh, i) => {
-      mesh.visible = count >= (i < 4 ? 268 : 297);
-      mesh.rotation.y = 0.003 * Math.sin(t * 2.6 + i);
-    });
 }

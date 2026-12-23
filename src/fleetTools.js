@@ -7,7 +7,7 @@ const cube = new T.BoxGeometry(),
   plane = new T.PlaneGeometry();
 const discs = new Map(),
   shafts = new Map();
-export function fleetBuilder() {
+export function fleetBuilder(attribute = "fleetFlags") {
   const pos = [],
     nor = [],
     col = [],
@@ -25,7 +25,7 @@ export function fleetBuilder() {
     nm = new T.Matrix3(),
     c = new T.Color();
   let motion = 0;
-  function vertex(kind, tile, u, w) {
+  function vertex(kind, tile, u, w, tint, i) {
     pos.push(p.x, p.y, p.z);
     nor.push(
       Math.round(32767 * n.x),
@@ -33,9 +33,9 @@ export function fleetBuilder() {
       Math.round(32767 * n.z),
     );
     col.push(
-      Math.round(c.r * 65535),
-      Math.round(c.g * 65535),
-      Math.round(c.b * 65535),
+      Math.round(T.MathUtils.clamp(c.r * (tint ? tint.getX(i) : 1), 0, 1) * 65535),
+      Math.round(T.MathUtils.clamp(c.g * (tint ? tint.getY(i) : 1), 0, 1) * 65535),
+      Math.round(T.MathUtils.clamp(c.b * (tint ? tint.getZ(i) : 1), 0, 1) * 65535),
     );
     tag.push(kind, motion, tile + 1);
     uv.push(
@@ -66,10 +66,11 @@ export function fleetBuilder() {
     if (!g.attributes.normal) g.computeVertexNormals();
     const { position, normal, uv: coord } = g.attributes;
     c.set(hex);
+    const tint = attribute === "crowdFlags" && g.attributes.color;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(m);
       n.fromBufferAttribute(normal, i).applyNormalMatrix(nm);
-      vertex(kind, tile, coord?.getX(i) ?? 0, coord?.getY(i) ?? 0);
+      vertex(kind, tile, coord?.getX(i) ?? 0, coord?.getY(i) ?? 0, tint, i);
     }
     const count = g.index?.count ?? position.count;
     for (let i = 0; i < count; i += 3) {
@@ -142,7 +143,7 @@ export function fleetBuilder() {
       g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
       g.setAttribute("normal", new T.Int16BufferAttribute(nor, 3, true));
       g.setAttribute("color", new T.Uint16BufferAttribute(col, 3, true));
-      g.setAttribute("fleetFlags", new T.Uint8BufferAttribute(tag, 3));
+      g.setAttribute(attribute, new T.Uint8BufferAttribute(tag, 3));
       g.setAttribute("uv", new T.Uint16BufferAttribute(uv, 2, true));
       g.setIndex(index);
       g.computeBoundingSphere();

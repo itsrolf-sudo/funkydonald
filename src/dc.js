@@ -1,3 +1,4 @@
+import { reception } from "./receptions.js";
 import { fleet, westPad } from "./fleet.js";
 // Washington, the Mall and the Exchange share one small painted detail atlas.
 // Heights below are measured from the plaza. Only physical walls and furnishings
@@ -1751,9 +1752,9 @@ export function washington(scene, instrument, camera) {
   for (const s of [-1, 1]) box(hx + s, 0.07, hz, 0.42, 0.036, 3.38, ivory);
   box(hx, 0.073, hz, 2, 0.036, 0.4, ivory);
   wall(hx, hz, 4.9, 2.42, 2.95);
-  function person(x, z, press) {
+  function demonstrator(x, z) {
     const skin = x % 2 > 0.87 ? 0x8e513a : 0xe7b17c;
-    const suit = press ? navy : red;
+    const suit = red;
     for (const side of [-1, 1]) {
       box(x + side * 0.115, 0.366, z, 0.176, 0.72, 0.226, black);
       box(x + side * 0.29, 1.096, z, 0.159, 0.58, 0.19, suit, 0, -side * 0.31);
@@ -1762,45 +1763,26 @@ export function washington(scene, instrument, camera) {
     obj(conic, x, 0.997, z, 0.63, 0.73, 0.42, suit);
     orb(x, 1.56, z, 0.449, 0.539, 0.444, skin);
     orb(x, 1.719, z, 0.479, 0.26, 0.465, walnut);
-    if (press) {
-      panel(14, x, 1.094, z + 0.26, 0.423, 0.22);
-      box(x, 1.36, z - 0.48, 0.69, 0.34, 0.36, black);
-      cyl(x, 1.36, z - 0.76, 0.336, 0.346, 0.336, glass, 0, 0, 1.57);
-      for (const s of [-1, 1])
-        box(
-          x + s * 0.17,
-          0.63,
-          z - 0.51,
-          0.036,
-          1.33,
-          0.036,
-          black,
-          0,
-          s * 0.26,
-        );
-    } else {
-      box(x + 0.358, 1.56, z, 0.051, 1.59, 0.051, walnut);
-      box(x + 0.358, 2.32, z, 1.35, 0.74, 0.08, ivory);
-      for (const s of [-1, 1])
-        panel(
-          15,
-          x + 0.358,
-          2.32,
-          z + s * 0.055,
-          1.33,
-          0.736,
-          s > 0 ? 0 : Math.PI,
-        );
-    }
+    box(x + 0.358, 1.56, z, 0.051, 1.59, 0.051, walnut);
+    box(x + 0.358, 2.32, z, 1.35, 0.74, 0.08, ivory);
+    for (const s of [-1, 1])
+      panel(
+        15,
+        x + 0.358,
+        2.32,
+        z + s * 0.055,
+        1.33,
+        0.736,
+        s > 0 ? 0 : Math.PI,
+      );
   }
-  for (let i = 0; i < 4; i++)
-    person(46 + i * 1.54, -89 + 0.67 * Math.sin(i * 6), true);
   finish();
   begin(56, -96, 97);
   for (let i = 0; i < 5; i++)
-    person(61.38 + i * 2, -87.79 + 0.53 * Math.cos(i * 5), false);
+    demonstrator(61.38 + i * 2, -87.79 + 0.53 * Math.cos(i * 5));
   const march = finish();
 
+  const arrivals = reception(group, instrument, true, camera);
   const motorcade = fleet(group, instrument, true, camera);
   const gardenUpdate = gardens(group, instrument, true, camera,
     (x, z, w, d, h) => wall(56 + x, -108 + z, w, d, h));
@@ -1854,6 +1836,7 @@ export function washington(scene, instrument, camera) {
       march.visible && (s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1);
     march.position.x = 0.147 * Math.sin(1.28 * t);
     motorcade(t, p, s);
+    arrivals(t, p, s);
     for (const flag of flags) {
       flag.visible = flag.position.distanceToSquared(p) < 154 ** 2;
       if (

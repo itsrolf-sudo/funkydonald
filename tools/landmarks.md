@@ -97,3 +97,36 @@ or 6,768 per helicopter. Individual views can cost more than before.
 | Washington | Fleet | 32 | 38,637 | 34 | 44,148 |
 | Palm Beach | Gardens | 12 | 48,159 | 9 | 58,921 |
 | Palm Beach | Fleet | 12 | 48,188 | 9 | 57,355 |
+
+## Staff, photographers and reception guests
+
+The two residences and the pursuit pool share five original character
+meshes in three detail levels. Each visible costume and level uses one
+instanced batch. A small RGBA32F texture supplies fourteen joint
+transforms, face shape, clothing colours and expression controls per
+person. The shadow pass reuses the pose with a 218-triangle silhouette.
+Interior guests use the rooms' light field and screen-space occlusion.
+Only outdoor characters within 17 m have dynamic shadow casters.
+
+The colour and fabric atlas is stored as linear KTX2 with eleven mips.
+Rebuild it with `python -B tools/crowd_atlas.py` from the repo root using
+the same tools as the vehicle atlas. The 0.92 MB compressed atlas and
+0.28 MB WebP fallback are alternatives. Run `node tools/check-crowds.mjs`
+to verify staff visibility, guest unlocks, mute and refuge behavior,
+mesh budgets, camera grip, blink and conversation timing, contact with
+the radio earpiece and gait grounding.
+
+The full seven-person pursuit pool uses at most 28,133 main-pass
+triangles at close range, down from 43,854. Figures approaching the
+residences switch from 188–238 triangles to 655–777 around 11 m and
+3,797–4,511 around 5 m. The reverse transitions have wider thresholds.
+The following are means from the same fourteen landmark views as above.
+Across those views the combined main and refreshed shadow passes use
+590 draws and 1,305,751 triangles, previously 609 and 1,318,300. Some
+individual views have increased workload. These are submission counts
+and do not measure device frame times.
+
+| District | Build | Main draws | Main triangles | Shadow draws | Shadow triangles |
+|---|---|---:|---:|---:|---:|
+| Washington | Reception | 31 | 38,440 | 31 | 41,641 |
+| Palm Beach | Reception | 12 | 48,725 | 10 | 57,729 |

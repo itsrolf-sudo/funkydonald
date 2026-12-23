@@ -57,7 +57,7 @@ export function adventure(
     storage,
   );
   const { s } = game;
-  const running = pursuit(scene, instrument, game),
+  const running = pursuit(scene, instrument, game, camera),
     special = trail(scene, face, game, P);
   ui = gameUI(game, P, avatar, camera, controls);
   const effects = avatar.effects;

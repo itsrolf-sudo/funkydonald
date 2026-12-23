@@ -1,5 +1,4 @@
-// The press corps uses one batch per profession. Each vertex carries a rigid
-// part number so the shoes, arms, head and equipment can share a walk cycle.
+import { ensemble } from "./crowd.js";
 import * as T from "three";
 import { height } from "./palaceFloor.js";
 import { obstruction, pushOut, refuge } from "./regions.js";
@@ -81,302 +80,6 @@ function sculpt() {
     orb: (...values) => add(globe, ...values),
     dot: (...values) => add(stud, ...values),
   };
-}
-
-function correspondent(role) {
-  const { add, pack, set, box, orb, dot } = sculpt();
-  const press = role === 0,
-    agent = role === 1;
-  const hair = press ? 0x793822 : agent ? 0x271918 : 0xe2d9cc;
-  const skin = press ? 0xe3a377 : agent ? 0xac6544 : 0xf0aa81;
-  const cheek = press ? 0xd78b64 : agent ? 0x914e34 : 0xe99972;
-  const jacket = press ? 0x31567f : agent ? 0x2d363b : navy;
-  const shirt = agent ? 0x99b9c3 : white;
-  const pants = press ? 0x82644b : agent ? 0x22242b : 0x232840;
-  const tie = agent ? black : red;
-  add(cone, 0, 0.692, 0, 0.512, 0.512, 0.361, jacket);
-  orb(0, 0.791, 0.005, 0.557, 0.33, 0.368, jacket);
-  orb(0, 0.584, 0.007, 0.513, 0.29, 0.371, jacket);
-  box(0, 0.785, 0.178, 0.168, 0.27, 0.036, shirt);
-  dot(0, 0.838, 0.211, 0.074, 0.067, 0.044, tie);
-  box(0, 0.724, 0.204, 0.05, 0.176, 0.041, tie);
-  for (let i = 0; i < 2; i++)
-    dot(0, 0.586 - 0.075 * i, 0.187, 0.028, 0.028, 0.021, gold);
-  orb(0, 0.961, 0.01, 0.237, 0.22, 0.24, skin);
-  for (const side of [-1, 1]) {
-    box(0.095 * side, 0.764, 0.18, 0.082, 0.348, 0.049, jacket, -side * 0.387);
-    box(0.068 * side, 0.869, 0.199, 0.083, 0.089, 0.037, shirt, -side * 0.42);
-    // Thigh and shin pivot separately, the heel folds on the backswing.
-    set(side < 0 ? 1 : 2);
-    orb(0.126 * side, 0.387, 0, 0.211, 0.314, 0.206, pants);
-    set(side < 0 ? 3 : 4);
-    orb(0.126 * side, 0.203, 0, 0.187, 0.284, 0.174, pants);
-    orb(0.126 * side, 0.088, 0.043, 0.217, 0.163, 0.356, black);
-    orb(
-      0.126 * side,
-      0.048,
-      0.043,
-      0.221,
-      0.069,
-      0.359,
-      press ? 0x4e301d : 0x171418,
-    );
-    box(
-      0.126 * side,
-      0.149,
-      0.102,
-      0.124,
-      0.024,
-      0.056,
-      press ? white : 0x413d3f,
-    );
-    set(side < 0 ? 5 : 6);
-    const forward = press || side > 0;
-    orb(
-      0.273 * side,
-      0.745,
-      0.038,
-      0.188,
-      0.31,
-      0.196,
-      jacket,
-      side * 0.233,
-      forward ? -0.48 : 0,
-    );
-    if (forward) {
-      orb(0.287 * side, 0.727, 0.205, 0.171, 0.344, 0.183, jacket, 0, 0.91);
-      orb(0.283 * side, 0.814, 0.317, 0.159, 0.081, 0.149, shirt, 0, 0.81);
-      orb(0.282 * side, 0.853, 0.361, 0.165, 0.159, 0.164, skin);
-      dot(0.218 * side, 0.896, 0.353, 0.086, 0.088, 0.102, skin);
-    } else {
-      orb(-0.29, 0.533, 0.018, 0.168, 0.279, 0.161, jacket, 0, -0.18);
-      orb(-0.28, 0.452, 0.048, 0.152, 0.087, 0.148, shirt);
-      orb(-0.282, 0.392, 0.069, 0.165, 0.184, 0.189, skin);
-      box(
-        -0.355,
-        0.246,
-        0.067,
-        0.125,
-        0.314,
-        0.438,
-        agent ? 0x58322a : 0x36373e,
-      );
-      box(-0.355, 0.376, 0.067, 0.136, 0.043, 0.444, oak);
-      for (const j of [-1, 1])
-        box(-0.432, 0.341, 0.071 + j * 0.146, 0.027, 0.061, 0.046, gold);
-    }
-    set(0);
-  }
-  set(7);
-  const w = press ? 0.737 : agent ? 0.711 : 0.789;
-  add(dome, 0, 1.256, 0, w, 0.74, 0.678, skin);
-  orb(0, 1.106, 0.074, w * 0.889, 0.432, 0.533, skin);
-  dot(0, 1.189, 0.337, 0.143, 0.121, 0.151, cheek);
-  orb(0, 1.069, 0.328, 0.181, 0.063, 0.034, 0x59261d, agent ? -0.1 : 0.085);
-  if (press) orb(0, 1.079, 0.336, 0.159, 0.035, 0.033, white, 0.085);
-  orb(0, 1.424, -0.076, w * 1.039, 0.486, 0.614, hair);
-  orb(0, 1.531, 0.087, w, 0.292, 0.471, hair);
-  orb(0.143, 1.565, 0.156, 0.467, 0.244, 0.336, hair, -0.279);
-  for (const side of [-1, 1]) {
-    dot(side * w * 0.488, 1.191, 0, 0.147, 0.193, 0.128, cheek);
-    dot(side * w * 0.5, 1.209, 0.041, 0.107, 0.158, 0.089, skin);
-    orb(
-      side * w * 0.426,
-      1.345,
-      -0.036,
-      0.155,
-      0.31,
-      0.323,
-      hair,
-      side * 0.237,
-    );
-    dot(side * 0.197, 1.165, 0.237, 0.16, 0.121, 0.087, cheek);
-    if (agent) {
-      orb(
-        side * 0.148,
-        1.304,
-        0.289,
-        0.304,
-        0.167,
-        0.117,
-        black,
-        -side * 0.111,
-        0,
-        side * 0.251,
-      );
-      box(
-        side * 0.166,
-        1.339,
-        0.336,
-        0.089,
-        0.014,
-        0.011,
-        0x577d99,
-        -0.24,
-        0,
-        side * 0.32,
-      );
-      box(0, 1.326, 0.327, 0.13, 0.021, 0.027, black);
-    } else {
-      orb(
-        side * 0.132,
-        1.272,
-        0.274,
-        0.173,
-        0.193,
-        0.131,
-        white,
-        -side * 0.127,
-      );
-      orb(side * 0.114, 1.258, 0.326, 0.099, 0.128, 0.047, 0x3b281d);
-      dot(side * 0.113, 1.251, 0.341, 0.071, 0.097, 0.029, black);
-      dot(side * 0.113 + 0.014, 1.277, 0.358, 0.026, 0.032, 0.016, white);
-      orb(side * 0.136, 1.378, 0.283, 0.23, 0.056, 0.065, hair, side * 0.224);
-      if (!press)
-        add(ring, 0.14 * side, 1.273, 0.345, 0.216, 0.209, 0.213, gold);
-    }
-    if (!press && !agent)
-      for (let k = 0; k < 3; k++)
-        orb(side * 0.293, 1.502 - 0.07 * k, -0.124, 0.272, 0.179, 0.319, hair);
-  }
-  if (press) {
-    // A broad-brimmed press hat with a tucked credential.
-    orb(0, 1.531, 0.021, 1.014, 0.089, 0.926, 0x68452a);
-    add(cone, 0, 1.643, -0.033, 0.706, 0.259, 0.617, 0xb3814e);
-    orb(0, 1.765, -0.033, 0.612, 0.101, 0.554, 0xb3814e);
-    add(post, 0, 1.599, -0.033, 0.713, 0.101, 0.616, 0x39251d);
-    box(0.114, 1.662, 0.296, 0.242, 0.142, 0.03, white, 0.112);
-    for (let j = -2; j <= 2; j++)
-      box(
-        0.112 + j * 0.034,
-        1.669 + 0.004 * j,
-        0.319,
-        0.018,
-        0.058,
-        0.014,
-        red,
-        0.11,
-      );
-    set(8);
-    box(0, 0.898, 0.385, 0.516, 0.312, 0.229, black);
-    box(0, 0.963, 0.461, 0.478, 0.117, 0.104, 0x4c5969);
-    for (const [z, r, d, c] of [
-      [0.528, 0.301, 0.142, black],
-      [0.597, 0.304, 0.031, red],
-      [0.623, 0.299, 0.057, black],
-      [0.657, 0.244, 0.025, silver],
-      [0.675, 0.226, 0.03, 0x142336],
-    ])
-      add(post, 0, 0.922, z, r, d, r, c, 0, TAU / 4);
-    dot(0.018, 0.943, 0.694, 0.148, 0.137, 0.046, 0x306f90);
-    dot(-0.034, 0.972, 0.712, 0.061, 0.054, 0.031, white);
-    box(0, 1.114, 0.421, 0.261, 0.119, 0.137, black);
-    box(0, 1.114, 0.496, 0.232, 0.088, 0.031, white);
-  } else {
-    if (agent) {
-      box(-0.16, 0.764, 0.154, 0.088, 0.115, 0.044, gold, -0.114);
-      dot(-0.16, 0.769, 0.185, 0.059, 0.061, 0.027, navy);
-      box(0.184, 0.862, 0.162, 0.12, 0.061, 0.037, black);
-    } else {
-      box(0.168, 0.838, 0.159, 0.077, 0.049, 0.018, red);
-      box(0.147, 0.85, 0.177, 0.034, 0.024, 0.012, sky);
-      box(-0.167, 0.737, 0.164, 0.099, 0.037, 0.032, white);
-      box(0, 1.295, 0.345, 0.065, 0.018, 0.015, gold);
-    }
-    set(8);
-    box(0.241, 0.867, 0.42, 0.335, 0.412, 0.04, agent ? oak : navy, -0.16);
-    box(0.241, 0.867, 0.451, 0.293, 0.368, 0.018, white, -0.16);
-    box(0.267, 1.037, 0.466, 0.124, 0.049, 0.026, silver, -0.16);
-    for (let i = 0; i < 6; i++)
-      box(
-        0.249 - i * 0.007,
-        0.967 - i * 0.043,
-        0.465,
-        i === 0 ? 0.124 : 0.226,
-        i === 0 ? 0.043 : 0.016,
-        0.008,
-        i === 0 ? red : agent ? black : navy,
-        -0.16,
-      );
-    dot(0.348, 0.832, 0.45, 0.069, 0.12, 0.071, skin);
-  }
-  return pack();
-}
-
-const walkShader = `
-attribute float piece;
-attribute vec4 gait;
-mat2 spin(float t){return mat2(cos(t),sin(t),-sin(t),cos(t));}
-void animateChase(inout vec3 v,inout vec3 n){
-  float angle=gait.x,amp=gait.y,alarm=gait.z,dizzy=gait.w;
-  float beat=sin(angle),side=mod(piece,2.)<.5?1.:-1.;
-  float leg=-side*beat*.69*amp;
-  float bounce=amp*.044*abs(cos(angle));
-  v.y+=bounce;
-  if(piece>.5&&piece<4.5){
-    if(piece>2.5){
-      mat2 knee=spin(-max(0.,side*cos(angle))*.68*amp);
-      v.yz=knee*(v.yz-vec2(.274,0.))+vec2(.274,0.);
-      n.yz=knee*n.yz;
-    }
-    mat2 hip=spin(leg);
-    v.yz=hip*(v.yz-vec2(.489,0.))+vec2(.489,0.);
-    n.yz=hip*n.yz;
-  }
-  if(piece>4.5&&piece<6.5){
-    mat2 arm=spin(-leg*.32-alarm*.34);
-    v.yz=arm*(v.yz-vec2(.833,0.))+vec2(.833,0.);
-    n.yz=arm*n.yz;
-  }
-  if(piece>6.5 && piece<7.5){
-    mat2 tilt=spin(beat*amp*.053+dizzy*.34);
-    v.xy=tilt*(v.xy-vec2(0.,1.01))+vec2(0.,1.01);
-    n.xy=tilt*n.xy;
-    v.y-=.6*bounce;
-  }
-  if(piece>7.5)v.y+=alarm*.113+.018*beat;
-}`;
-function team(scene, instrument, role, max) {
-  const geom = correspondent(role);
-  const gait = new T.InstancedBufferAttribute(new Float32Array(4 * max), 4);
-  gait.setUsage(T.DynamicDrawUsage);
-  geom.setAttribute("gait", gait);
-  const m = instrument(
-    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 }),
-    "pursuers",
-  );
-  const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => {
-    prev(s, r);
-    s.vertexShader =
-      walkShader +
-      "\n" +
-      s.vertexShader
-        .replace(
-          "#include <beginnormal_vertex>",
-          "#include <beginnormal_vertex>\nvec3 stridePosition=position; animateChase(stridePosition,objectNormal);",
-        )
-        .replace("#include <begin_vertex>", "vec3 transformed=stridePosition;");
-  };
-  const crowd = new T.InstancedMesh(geom, m, max);
-  crowd.frustumCulled = false;
-  crowd.receiveShadow = crowd.castShadow = true;
-  crowd.customDepthMaterial = new T.MeshDepthMaterial({
-    depthPacking: T.RGBADepthPacking,
-  });
-  crowd.customDepthMaterial.onBeforeCompile = (s) => {
-    s.vertexShader =
-      walkShader +
-      "\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nvec3 unusedNormal=normal;animateChase(transformed,unusedNormal);",
-      );
-  };
-  crowd.customDepthMaterial.customProgramCacheKey = () => "pursuitDepth";
-  crowd.count = 0;
-  scene.add(crowd);
-  return crowd;
 }
 
 // A compact news helicopter keeps its rotors as the only separate meshes.
@@ -697,7 +400,7 @@ const force = [
 ];
 const angleDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-export function pursuit(scene, instrument, game) {
+export function pursuit(scene, instrument, game, camera) {
   const root = new T.Group();
   root.name = "Public scrutiny";
   scene.add(root);
@@ -708,6 +411,7 @@ export function pursuit(scene, instrument, game) {
     delay,
     active: false,
     phase: i * 1.73,
+    slot: i,
     wait: delay,
     pos: new T.Vector3(),
     velocity: new T.Vector3(),
@@ -718,7 +422,12 @@ export function pursuit(scene, instrument, game) {
     warning: 0,
     flash: 0,
   }));
-  const teams = [2, 3, 2].map((count, i) => team(root, instrument, i, count));
+  const costumes = actors.map((a, i) => ({
+    pos: a.pos, role: ["press","agent","official"][a.role],
+    mobile: true, seed: 14 + i, active: false, lift: 0, phase: a.phase,
+    pace: 0, warning: 0, forward: 1, sideways: 0
+  }));
+  const draw = ensemble(root, instrument, costumes, camera);
   const heli = helicopter(root, instrument),
     gate = roadblock(root, instrument),
     lights = highlights(root);
@@ -763,6 +472,8 @@ export function pursuit(scene, instrument, game) {
       a.shot = 0.83;
       a.warning = 0;
       a.active = true;
+      const who = costumes[a.slot];
+      who.lift = who.warning = who.pace = 0;
       return;
     }
     a.wait = 0.77;
@@ -785,7 +496,7 @@ export function pursuit(scene, instrument, game) {
     mercy = Math.max(0, mercy - dt);
     gate(dt, p, s, hidden || paused, velocity, lights.add);
     heli(dt, t, p, s, hidden || paused);
-    for (const team of teams) team.count = 0;
+    for (const person of costumes) person.active = false;
     for (const a of actors) {
       const press = a.role === 0;
       if (hidden || s.scrutiny < a.level || (press && s.mute > 0)) {
@@ -926,20 +637,29 @@ export function pursuit(scene, instrument, game) {
       marker.scale.setScalar(scale * (a.role === 2 ? 1.066 : 0.974));
       marker.rotation.set(0, a.yaw, 0);
       marker.updateMatrix();
-      const who = teams[a.role];
-      who.setMatrixAt(who.count, marker.matrix);
-      who.geometry.attributes.gait.setXYZW(
-        who.count++,
-        a.phase,
-        pace,
-        action,
-        paused ? Math.sin(t * 5.3 + a.lane) : 0,
-      );
+      const who = costumes[a.slot];
+      who.active = true;
+      who.matrix.copy(marker.matrix);
+      // Keep the original steering phase independent of the visual stride.
+      who.phase += travel * (3.65 - .42 * pace);
+      who.pace = T.MathUtils.damp(who.pace, pace, 14, dt);
+      who.warning = T.MathUtils.damp(who.warning, press ? 0 : action, 15, dt);
+      who.stun = paused ? Math.sin(t * 5.3 + a.lane) : 0;
+      who.flash = press && !paused ? action : 0;
+      // Bring the viewfinder to the eye before the existing shutter event.
+      const focus = press && !paused && !decoy && range < 5.39 && (a.shot < .56 || a.flash > 0);
+      who.lift = T.MathUtils.damp(who.lift, focus ? 1 : 0, 9, dt);
+      const sine=Math.sin(a.yaw), cosine=Math.cos(a.yaw);
+      const length=Math.max(.01,v.length());
+      if (length > .055) {
+        who.forward = T.MathUtils.damp(who.forward, (v.x*sine+v.z*cosine)/length, 16, dt);
+        who.sideways = T.MathUtils.damp(who.sideways, (v.x*cosine-v.z*sine)/length, 16, dt);
+      }
       if (press && a.flash > 0 && !paused)
         lights.add(
-          q.x + Math.sin(a.yaw) * 0.66,
-          q.y + 1.227,
-          q.z + Math.cos(a.yaw) * 0.66,
+          q.x + sine * .44 + cosine * .04,
+          q.y + (1.375 + .314 * who.lift) * marker.scale.y,
+          q.z + cosine * .44 - sine * .04,
           action,
         );
       else if (paused)
@@ -951,13 +671,7 @@ export function pursuit(scene, instrument, game) {
           1,
         );
     }
-    for (const team of teams) {
-      team.visible = team.count > 0;
-      if (team.visible) {
-        team.instanceMatrix.needsUpdate = true;
-        team.geometry.attributes.gait.needsUpdate = true;
-      }
-    }
+    if(!hidden)draw(t, p);
     lights.finish();
   }
   return { update, walls: [] };

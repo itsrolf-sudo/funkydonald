@@ -30,7 +30,7 @@ for (const dc of [true, false]) {
     pos = new T.Vector3(),
     norm = new T.Vector3();
   scene.traverseVisible((m) => {
-    if (!m.isMesh || m.geometry.attributes.fleetFlags) return;
+    if (!m.isMesh || m.userData.crowd || m.geometry.attributes.fleetFlags) return;
     let g = m.geometry,
       a = g.attributes;
     if (!a.normal) return;

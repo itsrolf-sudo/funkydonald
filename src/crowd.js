@@ -1,0 +1,330 @@
+import * as T from "three";
+import { crowdBuilder } from "./crowdTools.js";
+import { head } from "./crowdHead.js";
+import { body } from "./crowdBody.js";
+import { appearance, pose, stride } from "./crowdMotion.js";
+
+const atlas = { value: null },
+  models = new Map();
+const roles = ["agent", "press", "suit", "gown", "official"];
+function model(role, level) {
+  const key = role + level;
+  if (!models.has(key)) {
+    const b = crowdBuilder();
+    body(b, role, level);
+    head(b, role, level);
+    models.set(key, b.finish());
+  }
+  return models.get(key);
+}
+export async function loadPeople(texLoad) {
+  // Yield between fittings during preloading. Geometry and textures are shared
+  // by the reception rooms, the exterior crowds and the pursuit system.
+  const task = texLoad("reception.ktx2");
+  for (const role of roles) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 3; i++) model(role, i);
+  }
+  const t = await task;
+  t.flipY = false;
+  t.needsUpdate = true;
+  atlas.value = t;
+}
+
+const joints = `
+attribute vec3 crowdFlags;
+attribute float seat;
+uniform highp sampler2D castPose;
+vec4 dataAt(int col){
+ return texelFetch(castPose,ivec2(col,int(seat)),0);
+}
+mat3x4 costumeJoint(){
+ int i=3*int(crowdFlags.y);
+ return mat3x4(dataAt(i),dataAt(i+1),dataAt(i+2));
+}
+vec3 fitted(vec3 p,vec4 actor){
+ if(crowdFlags.y>=7. && crowdFlags.y<=10.){
+   // Joint-independent morph keeps brows, glasses and jaw attached.
+   vec4 face=dataAt(62);
+   float jaw=1.-smoothstep(1.487,1.622,p.y);
+   float crown=smoothstep(1.675,1.798,p.y);
+   p.x=p.x*actor.z*(1.+face.x*jaw)+crown*face.y;
+   p.z*=1.+face.z*jaw;
+   p.y+=face.w*crown;
+   p.y=1.46+(p.y-1.46)*actor.w;
+ }
+ return p;
+}
+`;
+const varying = `
+varying vec4 vCloth;
+varying vec4 vTint;
+varying vec2 vDetail;
+`;
+const figure = `
+ mat3x4 joint=costumeJoint();
+ vec4 artist=dataAt(63);
+ float kind=crowdFlags.x;
+ vec4 pigment=dataAt(42+int(kind));
+ vec3 rest=fitted(position,artist);
+ rest.x+=pigment.w;
+ vec3 dressed=vec4(rest,1.)*joint;
+ vec3 objectNormal=vec4(normal,0.)*joint;
+ vTint=vec4(pigment.rgb,artist.x);
+ // Detail coordinates stay fixed to the garment as each limb bends.
+ float u=position.x+position.z*.63;
+ if(kind==2.) u=position.x+position.z*.69;
+ vDetail=vec2(u,position.y+position.z*.28);
+ float swatch=kind==3.?(artist.y>.5?10.:8.):kind==4.?9.:kind==5.?11.:
+   kind==2.?12.:kind==1.?13.:kind==6.?14.:kind==7.||kind==13.?15.:-1.;
+ vCloth=vec4(kind,crowdFlags.z>.5?crowdFlags.z-1.:swatch,uv);
+`;
+const fabric = `
+ #include <normal_fragment_maps>
+ float kind=floor(vCloth.x+.5),swatch=floor(vCloth.y+.5);
+ bool skin=kind==1.||kind==15.||kind==17.;
+ bool glass=kind==9.||kind==11.||kind==16.||kind>=18.;
+ bool metal=kind==8.||kind==12.;
+ bool silk=swatch==10.||swatch==11.;
+ bool hair=kind==2.;
+ vec3 tint=vTint.rgb;
+ float weave=.0;
+ vec2 xy=swatch<8.?vCloth.zw:vDetail*(silk?4.4:hair?5.:7.5);
+ // When the weave becomes sub-pixel, converge to the mean pigment
+ // and skip its texture lookup. Preserve legible ID and camera artwork.
+ vec2 d1=dFdx(xy)*.24,d2=dFdy(xy)*.24;
+ float footprint=max(dot(d1,d1),dot(d2,d2));
+ float fidelity=1.-smoothstep(.000006,.00012,footprint);
+ if(swatch>=0. && (swatch<8. || fidelity>0.)){
+    float width=inversesqrt(max(1.,footprint*64000.));
+    vec2 local=swatch<8.?xy:fract(xy);
+    vec2 grid=vec2(mod(swatch,4.),floor(swatch*.25));
+    vec2 st=(grid*256.+5.+246.*vec2(local.x,1.-local.y))/1024.;
+    vec3 texel=textureGrad(finery,st,d1*vec2(width,-width),d2*vec2(width,-width)).rgb;
+    if(swatch<8.)tint*=pow(texel,vec3(2.2));
+    else{
+      weave=(texel.r-.91)*fidelity;
+      tint*=clamp(1.+weave*(hair?2.6:skin?.98:1.9),.48,1.42);
+    }
+ }
+ diffuseColor.rgb*=tint;
+ roughnessFactor=metal?.26:glass?.15:kind==7.||kind==13.?.32:skin?.53:hair?.41:silk?.36:.72;
+ roughnessFactor=clamp(roughnessFactor-.68*weave,.15,.92);
+ metalnessFactor=metal?.75:glass?.19:0.;
+ if(kind==10.)totalEmissiveRadiance+=vec3(.09)+vTint.w*vec3(7.,8.,10.);
+`;
+function materials(instrument, table) {
+  const mat = instrument(
+    new T.MeshStandardMaterial({ vertexColors: true }),
+    "entourage",
+  );
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    base(s, r);
+    s.uniforms.castPose = { value: table };
+    s.uniforms.finery = atlas;
+    s.vertexShader =
+      joints +
+      varying +
+      s.vertexShader
+        .replace("#include <beginnormal_vertex>", figure)
+        .replace("#include <begin_vertex>", "vec3 transformed=dressed;");
+    s.fragmentShader =
+      varying +
+      "uniform sampler2D finery;\n" +
+      s.fragmentShader
+        .replace("#include <normal_fragment_maps>", fabric)
+        .replace(
+          "#include <opaque_fragment>",
+          `
+        float edge=1.-clamp(dot(normalize(vViewPosition),normal),0.,1.);
+        if(hair||silk)outgoingLight+=(.05+.31*diffuseColor.rgb)*edge*edge;
+        if(skin)outgoingLight+=vec3(.127,.063,.037)*diffuseColor.rgb*(.67+edge);
+        if(glass)outgoingLight+=vec3(.12,.17,.23)*edge*edge;
+        #include <opaque_fragment>
+     `,
+        );
+  };
+  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
+  depth.onBeforeCompile = (s) => {
+    s.uniforms.castPose = { value: table };
+    s.vertexShader =
+      joints +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "vec3 transformed=vec4(fitted(position,dataAt(63)),1.)*costumeJoint();",
+      );
+  };
+  depth.customProgramCacheKey = () => "entourage-shadow-v1";
+  return { mat, depth };
+}
+
+// One draw per visible costume and level, no materials per person. The
+// compact depth batch includes off-camera people who can cast into view.
+function group(root, source, capacity, mat, depth) {
+  const g = new T.BufferGeometry();
+  for (const [name, attr] of Object.entries(source.attributes))
+    g.setAttribute(name, attr);
+  g.setIndex(source.index);
+  const seat = new T.InstancedBufferAttribute(new Uint8Array(capacity), 1);
+  seat.setUsage(T.DynamicDrawUsage);
+  g.setAttribute("seat", seat);
+  const m = new T.InstancedMesh(g, mat, capacity);
+  m.userData.crowd = true;
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  m.count = 0;
+  m.visible = false;
+  m.frustumCulled = false;
+  if (depth) {
+    m.name = "Staff shadow silhouettes";
+    m.castShadow = true;
+    m.customDepthMaterial = depth;
+    g.setDrawRange(0, 0);
+    g.userData.shadowRange = { start: 0, count: g.index.count };
+    m.onBeforeShadow = () => g.setDrawRange(0, g.index.count);
+    m.onAfterShadow = () => g.setDrawRange(0, 0);
+  } else m.receiveShadow = true;
+  root.add(m);
+  return m;
+}
+function append(m, a) {
+  const i = m.count++;
+  const seat = m.geometry.attributes.seat;
+  if (
+    a.mobile ||
+    seat.array[i] !== a.id ||
+    !m.userData.ready ||
+    i >= m.userData.lastCount
+  ) {
+    m.setMatrixAt(i, a.matrix);
+    seat.setX(i, a.id);
+    m.userData.changed = true;
+  }
+}
+
+export function ensemble(root, instrument, actors, camera) {
+  const data = new Float32Array(stride * 4 * actors.length);
+  const table = new T.DataTexture(
+    data,
+    stride,
+    actors.length,
+    T.RGBAFormat,
+    T.FloatType,
+  );
+  const { mat, depth } = materials(instrument, table);
+  const groups = [],
+    levels = {};
+  const shadow = group(root, model("suit", 2), actors.length, mat, depth);
+  groups.push(shadow);
+  for (const role of roles) {
+    const n = actors.filter((a) => a.role === role).length;
+    if (!n) continue;
+    levels[role] = [0, 1, 2].map((i) => {
+      const m = group(root, model(role, i), n, mat);
+      m.name = "Reception • " + role + " " + i;
+      groups.push(m);
+      return m;
+    });
+  }
+  actors.forEach((a, i) => {
+    a.id = i;
+    a.seed ??= i + 1;
+    a.gaze = 0;
+    a.pair ??= a.seed;
+    a.lead = a.seed % 2;
+    a.next = -1;
+    a.lod = 2;
+    a.matrix ??= new T.Matrix4();
+    appearance(data, i, a);
+  });
+  const view = new T.Matrix4(),
+    frustum = new T.Frustum();
+  const bounds = new T.Sphere(new T.Vector3(), 1.19);
+  // Bound the full cast along the low afternoon sun, including off-screen feet.
+  const castArea = new T.Box3();
+  function shadowInView(a) {
+    if (!camera) return true;
+    const { x, y, z } = a.pos;
+    castArea.min.set(x - 2.92, y - 0.15, z - 0.69);
+    castArea.max.set(x + 0.69, y + 2.08, z + 7.9);
+    return frustum.intersectsBox(castArea);
+  }
+  let visible = false;
+  return (t, p, occluded) => {
+    let changed = false,
+      any = false;
+    const eye = camera?.position ?? p;
+    if (camera)
+      frustum.setFromProjectionMatrix(
+        view.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
+      );
+    for (const m of groups) m.count = 0;
+    for (const a of actors) {
+      if (!a.active) continue;
+      const center = bounds.center.copy(a.pos);
+      center.y += 0.93;
+      const d2 = eye.distanceToSquared(center);
+      if (d2 > 68 * 68) continue;
+      const inView = !camera || frustum.intersectsSphere(bounds);
+      const cast = !a.inside && d2 < 17 ** 2 && (inView || shadowInView(a));
+      if ((!inView && !cast) || (occluded && occluded(a, eye))) continue;
+      // Hysteresis keeps figures near a threshold in the same batch.
+      const level = !inView
+        ? 2
+        : d2 < (a.lod === 0 ? 5.65 : 5.05) ** 2
+          ? 0
+          : d2 < (a.lod < 2 ? 12.3 : 11.1) ** 2
+            ? 1
+            : 2;
+      if (inView) append(levels[a.role][level], a);
+      if (cast) append(shadow, a);
+      if (
+        a.mobile ||
+        level < a.lod ||
+        t >= a.next ||
+        a.next > t + 0.25 ||
+        level === 0
+      ) {
+        if (!a.mobile) {
+          const x = p.x - a.pos.x,
+            z = p.z - a.pos.z;
+          const delta = Math.atan2(x, z) - a.yaw;
+          const target =
+            a.role === "agent" || a.role === "press"
+              ? T.MathUtils.clamp(
+                  Math.atan2(Math.sin(delta), Math.cos(delta)),
+                  -0.72,
+                  0.72,
+                ) *
+                T.MathUtils.smoothstep(Math.cos(delta), -0.8, 0.03) *
+                (1 - T.MathUtils.smoothstep(x * x + z * z, 6, 75))
+              : 0;
+          const dt = Math.max(0, t - (a.last ?? t - 0.016));
+          a.gaze = T.MathUtils.damp(a.gaze, target, 4.8, dt);
+        }
+        pose(data, a.id, a, t, level);
+        a.last = t;
+        a.next = t + (level === 0 ? 0 : level === 1 ? 0.032 : 0.098);
+        changed = true;
+      }
+      a.lod = level;
+      any = true;
+    }
+    if (changed) table.needsUpdate = true;
+    if (!visible && !any) return;
+    visible = any;
+    for (const m of groups) {
+      m.visible = m.count > 0;
+      if (m.visible && m.userData.changed) {
+        m.geometry.attributes.seat.needsUpdate =
+          m.instanceMatrix.needsUpdate = true;
+        m.userData.changed = false;
+        m.userData.ready = true;
+      }
+      m.userData.lastCount = m.count;
+    }
+  };
+}

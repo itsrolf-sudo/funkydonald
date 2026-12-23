@@ -1,0 +1,386 @@
+import * as T from "three";
+
+// One RGBA32F row holds fourteen affine transforms followed by the actor's
+// colour palette. The visible figure and its cheaper shadow share this row.
+export const stride = 64;
+const { sin, cos } = Math;
+const { smoothstep: step } = T.MathUtils;
+const m = Array.from({ length: 14 }, () => new T.Matrix4());
+const e = new T.Euler(),
+  q = new T.Quaternion(),
+  v = new T.Vector3(),
+  d = new T.Vector3();
+const pole = new T.Vector3(),
+  axis = new T.Vector3(),
+  elbow = new T.Vector3(),
+  wrist = new T.Vector3();
+function pivot(i, parent, x, y, z, rx, ry, rz) {
+  const out = m[i].makeRotationFromEuler(e.set(rx, ry, rz, "YXZ"));
+  v.set(-x, -y, -z).applyMatrix4(out);
+  out.setPosition(v.x + x, v.y + y, v.z + z);
+  if (parent !== null) out.premultiply(m[parent]);
+  return out;
+}
+function segment(id, src, tip, start, end) {
+  q.setFromUnitVectors(
+    v.subVectors(tip, src).normalize(),
+    d.subVectors(end, start).normalize(),
+  );
+  m[id]
+    .makeRotationFromQuaternion(q)
+    .setPosition(v.copy(src).applyQuaternion(q).negate().add(start))
+    .premultiply(m[0]);
+}
+
+const arms = [-1, 1].map((s) => {
+  const a = new T.Vector3(0.218 * s, 1.36, 0),
+    b = new T.Vector3(0.27 * s, 1.08, 0.142),
+    c = new T.Vector3(0.142 * s, 1.206, 0.299);
+  return { a, b, c, s, r1: a.distanceToSquared(b), r2: b.distanceToSquared(c) };
+});
+// Two-link reach with an outward elbow pole. Palms, grip and shutter
+// ride the camera transform, so the viewfinder stays between the hands.
+function photographer(j, lift) {
+  const { a, b, c, s, r1, r2 } = arms[j];
+  wrist.copy(c).applyMatrix4(m[13]);
+  axis.subVectors(wrist, a);
+  const len = axis.length();
+  axis.divideScalar(len);
+  const mid = (r1 - r2 + len * len) / (2 * len);
+  pole.subVectors(b, a);
+  pole.x += s * 0.027 * lift;
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  elbow
+    .copy(a)
+    .addScaledVector(axis, mid)
+    .addScaledVector(pole, Math.sqrt(Math.max(0, r1 - mid * mid)));
+  segment(5 + j, a, b, a, elbow);
+  segment(11 + j, b, c, elbow, wrist);
+}
+// As the agent leans in to listen, the index finger follows the earpiece
+// even when the head turns. Start with the lifted arm's existing elbow pole.
+const shoulder = new T.Vector3(),
+  finger = new T.Vector3(),
+  startElbow = new T.Vector3();
+const rotate = new T.Matrix4();
+function aim(index, anchor, rest, base, target) {
+  q.setFromUnitVectors(
+    v.subVectors(rest, anchor).normalize(),
+    d.subVectors(target, base).normalize(),
+  );
+  rotate
+    .makeRotationFromQuaternion(q)
+    .setPosition(v.copy(anchor).applyQuaternion(q).negate().add(base));
+  m[index].premultiply(rotate);
+}
+function monitor(weight, wide, tall) {
+  shoulder.set(0.218, 1.36, 0).applyMatrix4(m[0]);
+  startElbow.set(0.261, 1.08, -0.015).applyMatrix4(m[6]);
+  finger.set(0.249, 0.664, 0.119).applyMatrix4(m[12]);
+  wrist
+    .set(0.163 * wide, 1.46 + 0.148 * tall, 0.014)
+    .applyMatrix4(m[7])
+    .lerp(finger, 1 - weight);
+  const r1 = shoulder.distanceToSquared(startElbow),
+    r2 = startElbow.distanceToSquared(finger);
+  axis.subVectors(wrist, shoulder);
+  const len = axis.length(),
+    mid = (r1 - r2 + len * len) / (2 * len);
+  axis.divideScalar(len);
+  pole.subVectors(startElbow, shoulder);
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+  elbow
+    .copy(shoulder)
+    .addScaledVector(axis, mid)
+    .addScaledVector(pole, Math.sqrt(Math.max(0, r1 - mid * mid)));
+  aim(6, shoulder, startElbow, shoulder, elbow);
+  aim(12, startElbow, finger, elbow, wrist);
+}
+function envelope(t, a, b, c, d) {
+  return step(t, a, b) * (1 - step(t, c, d));
+}
+const identity = new T.Matrix4();
+function write(data, k, matrix) {
+  const a = matrix.elements;
+  for (let i = 0; i < 3; i++) {
+    data[k++] = a[i];
+    data[k++] = a[4 + i];
+    data[k++] = a[8 + i];
+    data[k++] = a[12 + i];
+  }
+}
+
+// Movement state is based on distance travelled. Idle motion is sampled in
+// absolute seconds, so a culled person can return without a pose reset.
+export function pose(data, id, actor, t, lod) {
+  const { role, seed } = actor;
+  const first = id * stride * 4;
+  const live = actor.mobile,
+    press = role === "press",
+    guard = role === "agent";
+  const pace = actor.pace || 0,
+    phase = actor.phase || 0,
+    stun = actor.stun || 0;
+  const f = seed * 1.717,
+    clock = t * (0.92 + 0.14 * sin(f)) + f;
+  const breath = sin(clock * 1.93) * 0.0041 + sin(clock * 2.75) * 0.0011;
+  const nod = sin(clock * 3.1) * 0.018;
+  const sway = 0.013 * sin(clock * 1.16) + 0.009 * cos(clock * 2.6);
+  const conversation = (t + actor.pair * 2.42 + (actor.reply ? 4.4 : 0)) % 8.8;
+  const talk =
+    guard || press || live ? 0 : envelope(conversation, 0.06, 0.54, 3.31, 3.94);
+  const listen =
+    guard || press || live ? 0 : envelope(conversation, 4.78, 5.07, 5.48, 5.97);
+  const shot = (clock + 37) % 6.37;
+  const lift = press
+    ? live
+      ? actor.lift
+      : envelope(shot, 0.38, 0.99, 2.23, 3.08)
+    : 0;
+  const flash = press
+    ? live
+      ? actor.flash
+      : envelope(shot, 1.55, 1.59, 1.625, 1.73)
+    : 0;
+  const scan = (clock + 21) % 9;
+  const check = guard && !live ? envelope(scan, 5.9, 6.55, 7.35, 8.12) : 0;
+  const alert = actor.warning || 0;
+  const glance =
+    0.21 * sin(clock * 0.945) +
+    0.12 * sin(clock * 1.7) +
+    0.061 * sin(clock * 2.6);
+  const turn = guard
+    ? 0.27 *
+      (step(scan, 0.4, 1.71) -
+        2 * step(scan, 3.1, 4.47) +
+        step(scan, 6.91, 8.13))
+    : 0;
+  const look = ((live ? 0.19 : 0.62) * glance + turn + actor.gaze) * (1 - lift);
+  const gait = sin(phase) * pace,
+    bob = pace * (0.034 * Math.abs(sin(phase)) - 0.037);
+  const roll = sway - 0.026 * gait;
+  const torso = pivot(
+    0,
+    null,
+    0,
+    0.847,
+    0,
+    pace * 0.125 + talk * 0.041 + check * 0.08,
+    look * 0.29 + actor.gaze * lift * 0.78 - 0.113 * gait + talk * 0.049,
+    roll,
+  );
+  torso.elements[13] += breath + bob;
+  // A tilted head, small pitch leads and occasional double blinks.
+  pivot(
+    7,
+    0,
+    0,
+    1.456,
+    0,
+    nod +
+      listen * (0.06 + 0.08 * sin(conversation * 12.1)) +
+      check * 0.21 +
+      lift * 0.052 -
+      0.064 * pace +
+      0.023 * sin(clock * 0.8),
+    look * 0.71,
+    -roll * 0.66 + 0.036 * sin(clock * 0.86) + stun * 0.31,
+  );
+  const blinkTime = (clock + 33) % 4.82;
+  const blink = Math.max(
+    envelope(blinkTime, 0.13, 0.191, 0.216, 0.301),
+    sin(clock * 0.73) > 0.63
+      ? envelope(blinkTime, 0.42, 0.481, 0.497, 0.586)
+      : 0,
+  );
+  const opening =
+    talk * (0.48 + 0.32 * sin(18 * clock) + 0.19 * sin(26.6 * clock));
+  const eyeY = 1.46 + 0.162 * data[first + 63 * 4 + 3];
+  m[8]
+    .makeScale(1, 1 - 0.982 * blink, 1)
+    .setPosition(0, eyeY * 0.982 * blink, -0.001 * blink)
+    .premultiply(m[7]);
+  m[9]
+    .makeTranslation(0, -0.0059 * opening, -0.001 * opening)
+    .premultiply(m[7]);
+  m[10]
+    .makeTranslation(0, 0.0039 * (talk + listen) - 0.0027 * blink, 0)
+    .premultiply(m[7]);
+  if (press) {
+    m[13].makeTranslation(
+      0.042 * lift,
+      0.314 * lift - 0.003 * flash,
+      -0.035 * lift,
+    );
+  }
+  const forward = actor.forward ?? 1,
+    side = actor.sideways || 0;
+  for (let j = 0; j < 2; j++) {
+    const s = j ? 1 : -1;
+    if (live) {
+      const pulse = pace * Math.max(0, -s * cos(phase));
+      const bend = 0.62 * pulse + 0.08 * pace;
+      const swing = s * gait * 0.434;
+      const hip = pivot(
+        1 + j,
+        null,
+        s * 0.105,
+        0.846,
+        0,
+        -swing * forward - 0.47 * bend,
+        0,
+        side * swing,
+      );
+      hip.elements[13] += bob;
+      pivot(3 + j, 1 + j, s * 0.11, 0.45, 0.015, bend, 0, 0);
+    }
+    if (press) photographer(j, lift);
+    else {
+      const say =
+        talk *
+        (j === actor.lead ? 0.87 : 0.24) *
+        (0.8 + 0.21 * sin(clock * 5.1));
+      const toRadio = j === 1 ? check : 0;
+      const warn = j === 0 ? alert : 0;
+      pivot(
+        5 + j,
+        0,
+        s * 0.218,
+        1.36,
+        0,
+        s * gait * 0.44 -
+          0.36 * say -
+          0.69 * toRadio -
+          0.77 * warn +
+          0.033 * cos(clock * 0.82 + s),
+        -s * (say * 0.18 + toRadio * 0.31),
+        s * (0.023 + 0.091 * say + 0.03 * sin(clock + s) + 0.11 * toRadio),
+      );
+      pivot(
+        11 + j,
+        5 + j,
+        s * 0.261,
+        1.08,
+        -0.015,
+        -say * 1.24 -
+          0.015 * (1 + sin(clock * 1.67 + s)) -
+          toRadio * 2.29 -
+          0.52 * pace -
+          warn * 0.68,
+        0,
+        -s * (toRadio * 0.22 + say * 0.18),
+      );
+    }
+  }
+  if (check > 0.42)
+    monitor(
+      step(check, 0.42, 1),
+      data[first + 63 * 4 + 2],
+      data[first + 63 * 4 + 3],
+    );
+  if (press) m[13].premultiply(torso);
+  if (live && pace > 0.0001) {
+    // Follow the lower shoe as it rolls from heel to toe. Apply the
+    // correction once to the full skeleton, never to the pursuit collider.
+    let floor = Infinity;
+    for (let j = 0; j < 2; j++) {
+      const a = m[3 + j].elements;
+      const x = j ? 0.115 : -0.115;
+      const heel = x * a[1] - 0.099 * a[9],
+        toe = x * a[1] + 0.195 * a[9];
+      floor = Math.min(
+        floor,
+        a[13] + Math.min(heel, toe) - 0.043 * Math.abs(a[1]),
+      );
+    }
+    for (let k = 0; k < 14; k++) m[k].elements[13] -= floor;
+  }
+  for (let k = 0; k < 14; k++) {
+    if (k > 0 && k <= 4 && !live) continue;
+    if (k === 13 && !press) continue;
+    if (lod !== 0 && k >= 8 && k <= 10) {
+      write(data, first + k * 12, m[7]);
+      continue;
+    }
+    write(data, first + k * 12, m[k]);
+  }
+  // Short changes of fixation precede the turn. The iris, pupil and
+  // catchlight move together but the whites and eyelids remain in place.
+  const fix = (clock + 11) % 3.86;
+  const shift =
+    lod === 0 && !guard
+      ? 0.0035 *
+        (1 - lift) *
+        (envelope(fix, 0.09, 0.17, 0.62, 0.72) -
+          0.8 * envelope(fix, 2.26, 2.33, 2.92, 3.01))
+      : 0;
+  data[first + 58 * 4 + 3] =
+    data[first + 60 * 4 + 3] =
+    data[first + 61 * 4 + 3] =
+      shift;
+  data[first + 63 * 4] = flash;
+}
+
+const skin = [
+  0xe6a17c, 0x8b5038, 0xf2b794, 0xbb754e, 0xe2a27e, 0x70402f, 0xce865b,
+  0xf3bfa1,
+];
+const hair = [
+  0x372419, 0x211c1a, 0x835237, 0x251b19, 0x4b3023, 0x231b1d, 0x403b3b,
+  0xc49654,
+];
+const coats = {
+  agent: [0x152236, 0x252937, 0x1f2731, 0x121c29],
+  press: [0x465974, 0x574b42, 0x293543, 0x314c55],
+  suit: [0x192135, 0x3a303c, 0x1c3437, 0x172438, 0x42445a, 0x182131, 0x343739],
+  official: [0x212d44, 0x2b3546, 0x38333a],
+  gown: [0xa62644, 0x107670, 0x34265f, 0x3063a9, 0x8a336d, 0xb06634, 0x233259],
+};
+const colors = new T.Color();
+export function appearance(data, id, actor) {
+  const { role, seed } = actor;
+  const offset = id * stride * 4;
+  for (let i = 0; i < 14; i++) write(data, offset + i * 12, identity);
+  const n = (seed * 3 + 1) % skin.length,
+    coat = coats[role][seed % coats[role].length];
+  const hairColor =
+    role === "official"
+      ? [0xaaa6a3, 0xc9bcb0, 0x78716c][seed % 3]
+      : role === "agent" && n === 7
+        ? 0x503328
+        : hair[n];
+  const accent =
+    role === "agent"
+      ? 0x1a2741
+      : role === "official"
+        ? 0xad1830
+        : role === "press"
+          ? 0x1e598c
+          : [0x7c152b, 0x16172a, 0x305387, 0xac8336, 0x165052][seed % 5];
+  const palette = [
+    0xffffff,
+    skin[n],
+    hairColor,
+    coat,
+    role === "press" ? 0x30343e : coat,
+    accent,
+    seed % 3 === 1 ? 0xe1e9f5 : 0xfaf6ec,
+  ];
+  for (let k = 0; k < 20; k++) {
+    const hex =
+      k === 16
+        ? [0x46301e, 0x324957, 0x4b3725, 0x474b32][seed % 4]
+        : k === 15 || k === 17
+          ? skin[n]
+          : (palette[k] ?? 0xffffff);
+    colors.setHex(hex).toArray(data, offset + (42 + k) * 4);
+  }
+  // Vary the jaw, swept part, chin and crown without duplicating a mesh.
+  data[offset + 62 * 4] = 0.118 * sin(seed * 2.4);
+  data[offset + 62 * 4 + 1] = 0.029 * cos(seed * 1.82);
+  data[offset + 62 * 4 + 2] = 0.058 * sin(seed * 1.12);
+  data[offset + 62 * 4 + 3] = 0.024 * sin(seed * 4.11);
+  data[offset + 63 * 4 + 1] = role === "gown" ? 1 : 0;
+  data[offset + 63 * 4 + 2] = 0.96 + 0.077 * (0.5 + 0.5 * sin(seed * 5.1));
+  data[offset + 63 * 4 + 3] = 0.95 + 0.09 * (0.5 + 0.5 * cos(seed * 1.61));
+}
