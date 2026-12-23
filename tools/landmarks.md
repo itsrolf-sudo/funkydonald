@@ -203,3 +203,25 @@ uses at most four reception loops and five concurrent camera sounds. Run
 timing, mute and guest thresholds, stereo direction, attenuation, playback
 limits, fast travel and cleanup. Listen from the south drive, the East
 Room and both sides of the Palm Beach reception hall with headphones.
+
+### Engine and rotor sounds
+
+All four cars idle at their parking positions. The hood emitters share one
+recording with different offsets and slight differences in idle speed.
+Both aircraft use separate turbine and rotor tracks. A changing flight load
+and radial velocity affect the turbine. The blade sounds follow the rotor
+clock shared by the visible aircraft and its shadow. Marine One has 30 blade
+passes per loop at 5 radians per second. Executive One has 120 at 27 radians
+per second. The Mar-a-Lago aircraft also flies before the pad unlocks.
+
+The four original effects from Sound were trimmed, equalized and looped
+offline for this game. The 32 kHz mono MP3s total about 293 KiB. Keep the
+250 ms loop handles on either side of each file. Spatial updates run at most
+25 times per second. Playback fades out by 26 world units for a car, 48
+for Marine One and 86 for Executive One. The game releases decoded clips
+after 12 seconds away. The camera can turn away without muting the vehicles.
+
+Run `node tools/check-fleet-audio.mjs` to verify the six source positions,
+rotor timing, campaign states, distance and wall attenuation, playback
+limits and fast travel. Listen along the White House drive, walk behind
+the west wing and visit the Palm Beach pad during a departure.

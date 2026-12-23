@@ -1852,5 +1852,5 @@ export function washington(scene, instrument, camera) {
     chapter: 1,
     bank: 0,
   });
-  return { walls, points, update, arrivals };
+  return { walls, points, update, arrivals, motorcade };
 }

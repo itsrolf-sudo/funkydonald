@@ -1,0 +1,87 @@
+// Minimal controllable Web Audio graph for the reception and vehicle tests.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+export const requests = [],
+  played = [],
+  live = new Set();
+globalThis.fetch = async (path) => {
+  requests.push(path);
+  const bytes = readFileSync("dist/" + path);
+  if (path.endsWith(".wav")) {
+    assert.equal(bytes.readUInt16LE(22), 1);
+    assert.equal(bytes.readUInt32LE(24), 32000);
+    assert.equal(bytes.readUInt32LE(40), 32000 * 2 * 3);
+  }
+  return { ok: true, arrayBuffer: async () => path };
+};
+export let ramps = 0;
+function param() {
+  return {
+    setValueAtTime(v) {
+      assert(Number.isFinite(v));
+      this.value = v;
+    },
+    linearRampToValueAtTime(v, end) {
+      assert(end > ctx.currentTime);
+      this.setValueAtTime(v);
+      ramps++;
+    },
+  };
+}
+const node = {
+  connect(n) {
+    this.output = n;
+    return n;
+  },
+  disconnect() {
+    this.output = null;
+  },
+};
+export const ctx = {
+  currentTime: 0,
+  state: "suspended",
+  decodeAudioData: async (path) => path,
+  createBufferSource: () => ({
+    ...node,
+    playbackRate: param(),
+    start(time, offset, duration) {
+      assert(time === ctx.currentTime);
+      if (this.loop) assert(offset >= this.loopStart && offset < this.loopEnd);
+      else {
+        assert.equal(duration, 0.375);
+        assert(offset >= 0 && offset < 3);
+      }
+      this.offset = offset;
+      this.end = time + (duration ?? Infinity);
+      this.t = ctx.simulationTime;
+      this.filter = this.output.frequency;
+      this.level = this.output.output.gain;
+      this.pan = this.output.output.output.pan;
+      played.push(this);
+      live.add(this);
+    },
+    stop(when) {
+      this.end = Math.min(this.end, when);
+    },
+  }),
+  createGain: () => ({ ...node, gain: param() }),
+  createBiquadFilter: () => ({ ...node, Q: {}, frequency: param() }),
+  createStereoPanner: () => ({ ...node, pan: param() }),
+};
+
+export function advance(t, dt) {
+  ctx.currentTime += dt;
+  ctx.simulationTime = t;
+  for (const voice of live)
+    if (voice.end <= ctx.currentTime) {
+      voice.onended();
+      assert(!voice.output);
+      live.delete(voice);
+    }
+}
+export const flush = () => new Promise((resolve) => setImmediate(resolve));
+export const loops = (name) =>
+  [...live].filter(
+    (n) => n.loop && n.buffer.includes(name) && n.level.value > 0,
+  );

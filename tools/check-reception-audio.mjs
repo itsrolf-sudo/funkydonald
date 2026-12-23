@@ -1,6 +1,15 @@
 // Run with node tools/check-reception-audio.mjs from the repository root.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  advance,
+  ctx,
+  requests,
+  live,
+  played,
+  loops,
+  flush,
+  ramps,
+} from "./mock-audio.mjs";
 import * as T from "three";
 import { ensemble } from "../src/crowd.js";
 import { reception } from "../src/receptions.js";
@@ -17,84 +26,11 @@ const sites = [true, false].map((dc) => {
   return reception(root, identity, dc, camera);
 });
 
-const requests = [],
-  played = [],
-  live = new Set();
-globalThis.fetch = async (path) => {
-  requests.push(path);
-  const bytes = readFileSync("dist/" + path);
-  if (path.endsWith(".wav")) {
-    assert.equal(bytes.readUInt16LE(22), 1);
-    assert.equal(bytes.readUInt32LE(24), 32000);
-    assert.equal(bytes.readUInt32LE(40), 32000 * 2 * 3);
-  }
-  return { ok: true, arrayBuffer: async () => path };
-};
-let ramps = 0;
-function param() {
-  return {
-    setValueAtTime(v) {
-      assert(Number.isFinite(v));
-      this.value = v;
-    },
-    linearRampToValueAtTime(v, end) {
-      assert(end > ctx.currentTime);
-      this.setValueAtTime(v);
-      ramps++;
-    },
-  };
-}
-const node = {
-  connect(n) {
-    this.output = n;
-    return n;
-  },
-  disconnect() {
-    this.output = null;
-  },
-};
-const ctx = {
-  currentTime: 0,
-  state: "suspended",
-  decodeAudioData: async (path) => path,
-  createBufferSource: () => ({
-    ...node,
-    playbackRate: {},
-    start(time, offset, duration) {
-      assert(time === ctx.currentTime);
-      if (this.loop) assert(offset >= this.loopStart && offset < this.loopEnd);
-      else {
-        assert.equal(duration, 0.375);
-        assert(offset >= 0 && offset < 3);
-      }
-      this.offset = offset;
-      this.end = time + (duration ?? Infinity);
-      this.t = clock;
-      this.filter = this.output.frequency;
-      this.level = this.output.output.gain;
-      this.pan = this.output.output.output.pan;
-      played.push(this);
-      live.add(this);
-    },
-    stop(when) {
-      this.end = Math.min(this.end, when);
-    },
-  }),
-  createGain: () => ({ ...node, gain: param() }),
-  createBiquadFilter: () => ({ ...node, Q: {}, frequency: param() }),
-  createStereoPanner: () => ({ ...node, pan: param() }),
-};
 const fx = receptionAudio(...sites, () => ctx);
 let clock = 0;
 function step(t, state = {}, dt = 0.06) {
-  ctx.currentTime += dt;
   clock = t;
-  for (const voice of live)
-    if (voice.end <= ctx.currentTime) {
-      voice.onended();
-      assert(!voice.output);
-      live.delete(voice);
-    }
+  advance(t, dt);
   fx.update(t, p, camera, state);
 }
 function move(x, y, z, state = {}) {
@@ -103,11 +39,6 @@ function move(x, y, z, state = {}) {
   camera.updateMatrixWorld();
   for (const show of sites) show(clock, p, state);
 }
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-const loops = (name) =>
-  [...live].filter(
-    (n) => n.loop && n.buffer.includes(name) && n.level.value > 0,
-  );
 const shots = () => played.filter((n) => !n.loop);
 move(48.5, 2, -91);
 step(0);

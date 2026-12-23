@@ -476,14 +476,14 @@ async function start() {
     acc = 0;
   document.addEventListener("visibilitychange", () => {
     last = performance.now();
-    if (document.hidden) story.pauseCrowd();
+    if (document.hidden) story.pauseAmbience();
   });
   function loop(now) {
     requestAnimationFrame(loop);
     let elapsed = Math.max(0, (now - last) / 1000);
     last = now;
     if (paused || blocked() || document.hidden) {
-      story.pauseCrowd();
+      story.pauseAmbience();
       return;
     }
     const dt = Math.min(elapsed, 0.09);

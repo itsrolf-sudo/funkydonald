@@ -356,7 +356,19 @@ function vehicle(root, instrument, id) {
   let current = 2;
   const close = air ? 11 : 7.4,
     mid = air ? 26 : 17;
-  return (t, eye, s) => {
+  // Acoustic anchors stay in world space even when the camera culls the mesh.
+  // Both cars point down local +Z, with the engine just behind the front axle.
+  const source = {
+    id,
+    position: mesh.position.clone().add(root.position),
+    rotorSpeed: air ? (dc ? 5 : 27) : 0,
+    load: 0,
+  };
+  if (!air)
+    source.position.add(
+      new T.Vector3(0, 0.76, 1.64).applyQuaternion(mesh.quaternion),
+    );
+  function update(t, eye, s) {
     if (air && !dc) {
       const flight = s.bank >= 5e7 ? Math.max(0, Math.cos(t * 0.136)) ** 2 : 1;
       // Lift vertically before crossing the roofline.
@@ -372,6 +384,11 @@ function vehicle(root, instrument, id) {
       params.w = T.MathUtils.smoothstep(flight, 0, 0.25);
     }
     const d = at.copy(mesh.position).add(root.position).distanceToSquared(eye);
+    if (air) {
+      source.position.copy(at);
+      source.position.y += mainHub[1];
+      source.load = params.w;
+    }
     mesh.visible = d < (air ? 162 : 112) ** 2;
     if (!mesh.visible) return;
     if (!air)
@@ -393,18 +410,20 @@ function vehicle(root, instrument, id) {
       mesh.geometry = geometry(air, level);
     }
     if (air) {
-      const a = t * (dc ? 5 : 27),
+      const a = t * source.rotorSpeed,
         b = a * 3.27;
       phase.value.set(Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b));
     }
-  };
+  }
+  return { update, source };
 }
 export function fleet(root, instrument, dc, camera) {
   const vehicles = [0, 1, 2].map((i) =>
     vehicle(root, instrument, dc ? i : i + 3),
   );
-  return (t, p, s) => {
+  function update(t, p, s) {
     const eye = camera?.position ?? p;
-    for (const update of vehicles) update(t, eye, s);
-  };
+    for (const v of vehicles) v.update(t, eye, s);
+  }
+  return Object.assign(update, { sources: vehicles.map((v) => v.source) });
 }

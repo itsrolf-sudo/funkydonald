@@ -1,6 +1,8 @@
 // Local frame uses +Z forward, Y up. Animation moves the two rotor groups
 // in the vertex shader so the entire aircraft stays in a single draw.
 import * as T from "three";
+export const mainBlades = 5,
+  mainAngle = 0.27;
 export const mainHub = [0, 3.57, 0];
 export const tailHub = [0.214, 2.91, -5.95];
 
@@ -514,8 +516,8 @@ function rotors(b, lod) {
     mast(metal, 3.636, 0.086, 0.206, 0.148);
     mast(trim, 3.715, 0.047, 0.131, 0.076);
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i * 2 * pi) / 5 + 0.27;
+  for (let i = 0; i < mainBlades; i++) {
+    const a = (i * 2 * pi) / mainBlades + mainAngle;
     function spar(mat, r1, r2, width, height) {
       const r = (r1 + r2) / 2;
       b.box(...mat, r * cos(a), mainHub[1] - 0.017 * r, -r * sin(a), r2 - r1, height, width, 0, a, -0.017);
