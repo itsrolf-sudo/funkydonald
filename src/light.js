@@ -1,3 +1,4 @@
+import {roomLighting} from "./architecture.js";
 import * as T from "three";
 import { CSM } from "three/addons/csm/CSM.js";
 import { SUN, height } from "./land.js";
@@ -238,6 +239,7 @@ export function setupLights(scene, camera, preset, transmission) {
         .replace("#include <lights_fragment_begin>", lights)
         .replace(
           "#include <lights_fragment_end>",
+          ["dcRoom","dcFacade","dcArt","dcMetal","estate"].includes(kind) ? "#include <lights_fragment_end>" :
           `#include <lights_fragment_end>
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,
@@ -250,6 +252,7 @@ export function setupLights(scene, camera, preset, transmission) {
           normal = normalize(tbn * vec3(slope * normalScale, sqrt(max(.001, 1. - dot(slope,slope)))));
           roughnessFactor = relief.b;`);
       }
+      if (["character","dcArt","dcMetal"].includes(kind)) roomLighting(s,kind);
       if (kind === "royal_gold") {
         // A soft reflected horizon and sky rim on the curved gilt carvings.
         s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `

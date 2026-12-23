@@ -1,3 +1,4 @@
+import {architecturalNight} from "./architecture.js";
 import * as T from "three";
 import { audioContext } from "./footsteps.js";
 import { district } from "./regions.js";
@@ -141,6 +142,7 @@ export function weatherSystem(scene, csm) {
         (home && p.x >= 32 && p.x <= 76 && p.z >= 51 && p.z <= 77) ||
         (p.x > 39 && p.x < 73 && p.z > -118 && p.z < -98);
     const night = T.MathUtils.smoothstep(-Math.cos(t * 0.011), 0.14, 0.88);
+    architecturalNight(night);
     const wet =
       home && !s.ending
         ? T.MathUtils.smoothstep(-Math.cos(t * 0.042), 0.49, 0.87)

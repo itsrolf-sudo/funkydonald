@@ -2,6 +2,7 @@
 // Heights below are measured from the plaza. Only physical walls and furnishings
 // go into the collision list. Cornices, panel mouldings and artwork stay visual.
 import * as T from "three";
+import { architecturalMaterial } from "./architecture.js";
 const TAU = Math.PI * 2;
 const ivory = 0xfff5dd,
   stone = 0xe5dfce,
@@ -114,13 +115,50 @@ function atlas() {
       rect(i * 64 + 11, j * 42 + 10, 2, 29, "#667577");
     }
   tile(3, "#f9ebc9");
-  for (let j = 0; j < 6; j++) {
-    const g = c.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, "#a2c8e3");
-    g.addColorStop(0.65, "#fff8da");
-    g.addColorStop(1, "#89a47d");
-    rect(11 + (j % 2) * 120, 8 + (j >> 1) * 82, 114, 77, g);
+  // Tree-lined garden seen through the sash. Cool sky above the warm lawn
+  // gives the opaque window recess depth without another world render.
+  const sky = c.createLinearGradient(0, 0, 0, 256);
+  for (const [f, v] of [
+    [0, "#66a6de"],
+    [0.55, "#fffcf4"],
+    [0.74, "#dae8b2"],
+    [0.75, "#8db765"],
+    [1, "#657f45"],
+  ])
+    sky.addColorStop(f, v);
+  rect(0, 0, 256, 256, sky);
+  let seed = 87;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let j = 0; j < 75; j++) {
+    const x = rand() * 256,
+      h = 13 + rand() * 19 + 48 * ((x - 127) / 125) ** 2;
+    rect(x, 190 - h, 0.7, h, "#81735b");
+    for (let i = 0; i < 30; i++) {
+      c.fillStyle = ["#829953", "#829860", "#608352", "#bdce7b", "#869f54"][
+        i % 5
+      ];
+      c.beginPath();
+      c.arc(
+        x + (rand() - 0.5) * 0.74 * h,
+        190 - h + (rand() - 0.4) * 0.58 * h,
+        0.63 + rand() * 0.122 * h,
+        0,
+        TAU,
+      );
+      c.fill();
+    }
   }
+  for (let j = 0; j < 43; j++) {
+    const t = rand();
+    rect(
+      rand() * 256,
+      196 + 54 * t,
+      4 + rand() * 34,
+      0.4 + rand() * 1.5,
+      "#eef5976a",
+    );
+  }
+  rect(0, 0, 256, 256, "#fff4d130");
   const names = [
     "CABINET ROOM",
     "OVAL OFFICE",
@@ -201,24 +239,11 @@ export function washington(scene, instrument) {
     }),
     "dcArt",
   );
-  const indoor = instrument(
-    new T.MeshStandardMaterial({ roughness: 0.61 }),
-    "dcRoom",
-  );
-  // A warm bounce over the panelling drops off at the baseboards.
-  const lit = indoor.onBeforeCompile;
-  indoor.onBeforeCompile = (shader, r) => {
-    lit(shader, r);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `
-      outgoingLight+=diffuseColor.rgb*vec3(.69,.52,.38)*(.35+.65*smoothstep(2.,3.2,vSite.y));
-      #include <opaque_fragment>`,
-    );
-  };
+  const indoor = architecturalMaterial(instrument, "dcRoom");
+  const facade = architecturalMaterial(instrument, "dcFacade");
   const unitBox = new T.BoxGeometry(),
-    ball = new T.SphereGeometry(0.5, 10, 7);
-  const post = new T.CylinderGeometry(0.5, 0.5, 1, 12),
+    ball = new T.SphereGeometry(0.5, 8, 5);
+  const post = new T.CylinderGeometry(0.5, 0.5, 1, 9),
     conic = new T.CylinderGeometry(0.43, 0.5, 1, 14);
   const plane = new T.PlaneGeometry(),
     circle = new T.CircleGeometry(0.5, 48);
@@ -231,7 +256,52 @@ export function washington(scene, instrument) {
     }
     g.setAttribute("color", new T.Float32BufferAttribute(v, 3));
   };
-  [unitBox, ball, post, conic].forEach(gradient);
+  const crystal = new T.OctahedronGeometry(0.5);
+  const blossom = new T.IcosahedronGeometry(0.5);
+  const cushion = new T.BoxGeometry(1, 1, 1, 3, 3, 3);
+  // Rounded cushion corners and a flatter, padded crown.
+  const cv = cushion.attributes.position;
+  for (let j = 0; j < cv.count; j++) {
+    const p = new T.Vector3().fromBufferAttribute(cv, j);
+    const center = p.clone().multiplyScalar(2.45).clampScalar(-0.4, 0.4);
+    cv.setXYZ(
+      j,
+      ...p.sub(center).normalize().multiplyScalar(0.148).add(center).toArray(),
+    );
+  }
+  cushion.computeVertexNormals();
+  [unitBox, ball, post, conic, crystal, blossom, cushion, circle].forEach(
+    gradient,
+  );
+  const shades = new Set([0xffed9f, 0xffebcf, 0xffdf90]);
+  function finishFor(c, w, h, d) {
+    if (c === gold) return 8;
+    if (c === glass) return 3;
+    if (c === walnut || c === wood) return 7;
+    if (shades.has(c)) return 9;
+    if (mat === facade)
+      return c === stone && h > 2 && Math.max(w, d) > 3 ? 15 : 20;
+    if (c === 0xb67b47) return 16;
+    if (c === ivory && h > 4) return 21;
+    if (c === stone && h === 0.93) return 18;
+    if (c === red || c === blue || c === navy) return h < 0.035 ? 6 : 14;
+    return 0;
+  }
+  // Repeated profiles, tabletops, fabrics and frames share a single draw
+  // per shape. Preserve the finish ID across each instance, including gold.
+  function instanceShapes(geo, list) {
+    const g = new T.BufferGeometry();
+    g.index = geo.index;
+    Object.assign(g.attributes, geo.attributes);
+    g.setAttribute(
+      "finish",
+      new T.InstancedBufferAttribute(
+        Uint8Array.from(list, (t) => t[2]),
+        1,
+      ),
+    );
+    return g;
+  }
   for (const m of [indoor, plaster, bronze]) m.vertexColors = true;
   const batches = [],
     flags = [],
@@ -250,12 +320,14 @@ export function washington(scene, instrument) {
   }
   function finish(cast = true) {
     for (const { geo, m, list } of details) {
-      const mesh = new T.InstancedMesh(geo, m, list.length);
+      const geom =
+        m === indoor || m === facade ? instanceShapes(geo, list) : geo;
+      const mesh = new T.InstancedMesh(geom, m, list.length);
       list.forEach(([matrix, col], i) => {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, color.setHex(col));
       });
-      mesh.castShadow = cast;
+      mesh.userData.caster = mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       bucket.add(mesh);
@@ -273,20 +345,35 @@ export function washington(scene, instrument) {
     }
     return bucket;
   }
-  const obj = (geo, x, y, z, w, h, d, c, ry = 0, rz = 0, rx = 0) => {
+  const obj = (
+    geo,
+    x,
+    y,
+    z,
+    w,
+    h,
+    d,
+    c,
+    ry = 0,
+    rz = 0,
+    rx = 0,
+    kind = finishFor(c, w, h, d),
+  ) => {
     if (!(w > 0 && h > 0 && d > 0)) return;
-    const m = c === gold ? bronze : mat;
+    const m = c === gold && mat !== indoor && mat !== facade ? bronze : mat;
     let set = details.find((b) => b.geo === geo && b.m === m);
     if (!set) details.push((set = { geo, m, list: [] }));
     dummy.position.set(x, y, z);
     dummy.scale.set(w, h, d);
     dummy.rotation.set(rx, ry, rz, "YXZ");
     dummy.updateMatrix();
-    set.list.push([dummy.matrix.clone(), c]);
+    set.list.push([dummy.matrix.clone(), c, kind]);
   };
   const box = (...args) => obj(unitBox, ...args);
   const cyl = (...args) => obj(post, ...args);
   const orb = (...args) => obj(ball, ...args);
+  const pad = (...a) => obj(cushion, ...a);
+  const gem = (...a) => obj(crystal, ...a);
   const wall = (x, z, w, d, h = 4.9, y = 2) => walls.push({ x, z, w, d, h, y });
   function block(x, z, w, d, h, c) {
     box(x, h / 2, z, w, h, d, c);
@@ -331,6 +418,12 @@ export function washington(scene, instrument) {
       }
   }
   function column(x, z, h, r) {
+    if (mat === facade && r > 0.2) {
+      obj(shaftProfile, x, 0, z, r * 2, h, r * 2, ivory);
+      box(x, 0.07, z, r * 3.18, 0.14, r * 3.18, stone);
+      box(x, 0.984 * h, z, r * 2.94, 0.036 * h, r * 2.94, ivory);
+      return;
+    }
     obj(conic, x, h * 0.49, z, r * 2, h * 0.95, r * 2, ivory);
     for (const [t, wr, hr] of [
       [0.024, 2.75, 0.048],
@@ -347,6 +440,18 @@ export function washington(scene, instrument) {
     const { uv } = g.attributes;
     for (let j = 0; j < uv.count; j++)
       uv.setXY(j, uv.getX(j) * 0.242 + 0.004, 0.754 + 0.242 * uv.getY(j));
+    if (w === 1.42) {
+      cyl(x, y - 1.64 * w, z, 0.033 * w, w * 3.4, 0.033 * w, gold);
+      orb(x, y + 0.08 * w, z, 0.1 * w, 0.16 * w, 0.1 * w, gold);
+      const f = new T.PlaneGeometry(1, 1, 6, 1);
+      const { position: p } = f.attributes;
+      for (let j = 0; j < p.count; j++) {
+        const u = p.getX(j) + 0.5;
+        p.setZ(j, 0.18 * u * Math.sin(7 * u + x));
+      }
+      panel(0, x + w * 0.5, y - w * 0.275, z, w, w * 0.55, 0, 0, f);
+      return;
+    }
     const flag = new T.Mesh(g, painted);
     flag.position.set(x, y, z);
     bucket.add(flag);
@@ -407,8 +512,33 @@ export function washington(scene, instrument) {
     );
   }
 
+  // One pre-shaped profiled shaft for every full-height portico column.
+  const shaftProfile = new T.LatheGeometry(
+    [
+      [0.68, 0],
+      [0.68, 0.04],
+      [0.57, 0.048],
+      [0.57, 0.07],
+      [0.5, 0.079],
+      [0.433, 0.91],
+      [0.482, 0.917],
+      [0.482, 0.93],
+      [0.57, 0.95],
+      [0.61, 0.965],
+      [0.55, 0.98],
+    ].map(([r, h]) => new T.Vector2(r, h)),
+    14,
+  );
+  gradient(shaftProfile);
+  const tone = shaftProfile.attributes.color;
+  for (let j = 0; j < tone.count; j++) {
+    const value = [
+      0.59, 0.84, 0.58, 1, 0.76, 0.89, 0.66, 0.78, 0.97, 0.8, 0.67,
+    ][j % 11];
+    tone.setXYZ(j, value, value, value);
+  }
   // North and South porticos, upper residence and both wings.
-  begin(56, -108, 244);
+  begin(56, -108, 244, facade);
   for (const dir of [-1, 1]) {
     const z = -108 + dir * 9;
     for (const s of [-1, 1]) {
@@ -444,15 +574,16 @@ export function washington(scene, instrument) {
     block(x, -101.5, 0.32, 5, 7.39, stone);
     box(x, 5.49, -105.5, 0.32, 3.8, 3, stone);
     for (let j = -3; j <= 3; j++) {
-      box(
-        x + s * 0.22,
-        2.05,
-        -108 + j * 2.49,
-        0.13,
-        2.3,
-        1.07,
-        j === 1 ? stone : glass,
-      );
+      if (j !== 1)
+        box(
+          x + s * 0.22,
+          2.05,
+          -108 + j * 2.49,
+          0.13,
+          2.3,
+          1.07,
+          j === 1 ? stone : glass,
+        );
       box(x + s * 0.22, 5.59, -108 + j * 2.49, 0.13, 1.75, 1.07, glass);
     }
     const wing = 56 + s * 19.3;
@@ -493,9 +624,148 @@ export function washington(scene, instrument) {
   cyl(56, 4.51, -117, 11.03, 0.72, 11.03, stone);
   nationalFlag(56, 13, -108, 2.44);
   finish();
+  // Shallow relief is culled as a single layer. Keep it out of both
+  // shadow cascades, with darker reveals providing local contact.
+  begin(56, -108, 70, facade);
+  for (const dir of [-1, 1]) {
+    const face = -108 + dir * 9.29;
+    for (let i = -6; i <= 6; i++) {
+      if (!i) continue;
+      const x = 56 + i * 2.4;
+      for (const [y, h] of [
+        [1.97, 2.35],
+        [5.49, 1.74],
+      ]) {
+        for (const s of [-1, 1]) {
+          box(x + s * 0.615, y, face, 0.075, h + 0.08, 0.14, ivory);
+          box(
+            x + s * 0.685,
+            y,
+            face - 0.055 * dir,
+            0.048,
+            h + 0.22,
+            0.11,
+            trim,
+          );
+          box(
+            x + s * 0.5,
+            y + h * 0.5 + 0.03,
+            face + dir * 0.035,
+            0.107,
+            0.24,
+            0.155,
+            stone,
+          );
+        }
+        box(x, y + h * 0.5 + 0.075, face, 0.963, 0.077, 0.16, trim);
+        box(x, y + h * 0.5 + 0.205, face, 1.64, 0.082, 0.236, ivory);
+      }
+      if (Math.abs(i) > 2) {
+        if (i % 2) {
+          for (const s of [-1, 1])
+            box(
+              x + s * 0.39,
+              3.51,
+              face,
+              0.854,
+              0.095,
+              0.27,
+              ivory,
+              0,
+              -s * 0.28,
+            );
+        } else box(x, 3.49, face, 1.66, 0.103, 0.26, stone);
+      }
+    }
+    for (let j = -32; j <= 32; j++)
+      box(56 + j * 0.493, 7.046, face, 0.205, 0.126, 0.154, stone);
+    for (const y of [7.536, 7.894])
+      box(56, y, face - dir * 0.5, 31.95, 0.094, 0.271, ivory);
+    for (let j = -26; j <= 26; j++)
+      box(
+        56 + 0.593 * j,
+        7.718,
+        face - dir * 0.5,
+        j % 5 ? 0.152 : 0.39,
+        0.361,
+        0.194,
+        stone,
+      );
+  }
+  for (let j = -15; j <= 15; j++)
+    box(56 + j * 0.401, 7.269, -95.202, 0.192, 0.127, 0.18, stone);
+  for (const side of [-1, 1]) {
+    const x = 56 + side * 2.18,
+      z = -98.605;
+    box(x, 2.515, z - 0.16, 0.122, 0.65, 0.37, black);
+    box(x, 2.491, z + 0.07, 0.271, 0.512, 0.271, 0xffdf90);
+    for (const a of [-1, 1]) {
+      box(x, 2.49 + a * 0.296, z + 0.07, 0.392, 0.083, 0.392, black);
+      box(x + a * 0.137, 2.49, z + 0.21, 0.027, 0.54, 0.029, black);
+    }
+    box(x, 2.86, z + 0.07, 0.216, 0.094, 0.216, gold);
+    box(56 + side * 1.79, 1.811, -98.728, 0.264, 3.64, 0.309, ivory);
+    box(56 + side * 1.797, 3.43, -98.674, 0.413, 0.193, 0.36, ivory);
+    box(56 + side * 1.776, 1.775, -98.55, 0.04, 3.27, 0.033, trim);
+    // The side-gallery apertures are open to the garden.
+    for (const j of [-3, -2, -1, 0, 1, 2, 3]) {
+      for (const y of [2.05, 5.59]) {
+        if (y < 3 && j === 1) continue;
+        const x = 56 + 16.31 * side,
+          z = -108 + 2.49 * j;
+        box(x, y, z, 0.066, y < 3 ? 2.34 : 1.8, 0.053, ivory);
+        for (let r = -1; r <= 1; r++)
+          box(x, y + r * 0.48, z, 0.057, 0.042, 1.08, stone);
+      }
+    }
+  }
+  box(56, 0.03, -97.125, 13.18, 0.095, 4.29, stone, 0, 0, 0, 2);
+  box(56, 0.059, -95.014, 13.34, 0.061, 0.173, ivory);
+  for (const side of [-1, 1]) {
+    const x = 56 + side * 5.75;
+    wall(x, -96.76, 1.03, 1.03, 1.82);
+    box(x, 0.112, -96.76, 1.052, 0.205, 1.052, trim);
+    box(x, 0.39, -96.76, 0.74, 0.4, 0.74, stone);
+    box(x, 0.61, -96.76, 0.912, 0.142, 0.912, ivory);
+    cyl(x, 0.853, -96.76, 0.391, 0.365, 0.391, stone);
+    obj(conic, x, 1.095, -96.76, 1.063, 0.447, 1.063, ivory, 0, 0, Math.PI);
+    cyl(x, 1.295, -96.76, 1.144, 0.081, 1.144, trim);
+    orb(x, 1.532, -96.76, 1.258, 0.713, 1.258, 0x445a25);
+    for (let j = 0; j < 11; j++) {
+      const t = (TAU * j) / 11;
+      obj(
+        blossom,
+        x + 0.454 * Math.cos(t),
+        1.769 + 0.077 * Math.cos(t * 5),
+        -96.76 + 0.438 * Math.sin(t),
+        0.214,
+        0.191,
+        0.212,
+        j % 3 ? 0xb52533 : ivory,
+      );
+    }
+  }
+  box(56, 3.63, -98.714, 4.02, 0.155, 0.45, ivory);
+  panel(1, 56, 3.08, -98.761, 0.75, 0.75, 0, 0, circle);
+  box(56, 3.135, -98.901, 3.391, 0.94, 0.182, navy);
+  for (const side of [-1, 1]) {
+    box(56 + side * 1.03, 3.086, -98.799, 1.048, 0.045, 0.049, gold);
+    for (let j = 0; j < 3; j++)
+      box(
+        56 + side * (0.669 + j * 0.364),
+        3.08,
+        -98.797,
+        0.034,
+        0.601,
+        0.051,
+        stone,
+      );
+  }
+  box(56, 2.692, -98.84, 3.54, 0.123, 0.271, ivory);
+  finish(false);
 
   // Cross hall and eight doors. Long uninterrupted sightline down both axes.
-  begin(56, -108, 51, indoor);
+  begin(56, -108, 39, indoor);
   // Bronze kick plates and door surrounds catch the light on the escape route.
   for (const sign of [-1, 1]) {
     box(56 + sign * 1.74, 1.836, -98.998, 0.182, 3.71, 0.56, trim);
@@ -576,29 +846,171 @@ export function washington(scene, instrument) {
   );
   for (const x of [45, 50, 62, 67]) block(x, -112, 0.19, 10, 4.46, ivory);
   for (const x of [46, 52, 60]) block(x, -101.5, 0.19, 5, 4.46, ivory);
+  // Fluted pilasters, picture rails, wall panels and warm bracket lamps.
+  for (const z of [-106.838, -104.162]) {
+    const side = z < -105 ? 1 : -1;
+    const doors = side > 0 ? [42.5, 47.5, 56, 64.5, 69.5] : [43, 49, 56, 66];
+    for (let x = 40.8; x < 72; x += 1.36) {
+      if (doors.some((a) => Math.abs(a - x) < (a === 56 ? 2.45 : 1.75)))
+        continue;
+      box(x, 0.45, z, 1.25, 0.67, 0.049, trim);
+      box(x, 0.45, z + 0.03 * side, 1.14, 0.57, 0.041, stone);
+      box(x, 2.3, z, 1.21, 2.27, 0.046, trim);
+      box(x, 2.3, z + 0.026 * side, 1.145, 2.2, 0.034, ivory);
+      box(x, 2.3, z + 0.054 * side, 0.107, 0.53, 0.172, gold);
+      box(x, 2.52, z + 0.17 * side, 0.22, 0.38, 0.224, 0xffdf90);
+      box(x, 2.304, z + 0.17 * side, 0.255, 0.055, 0.262, gold);
+    }
+    for (const x of doors) {
+      for (const k of [-1, 1]) {
+        const post = x + k * (x === 56 ? 1.91 : 1.17);
+        box(post, 1.77, z, 0.24, 3.55, 0.202, ivory);
+        box(post, 1.77, z + 0.117 * side, 0.112, 3.32, 0.037, stone);
+        box(post, 3.413, z, 0.37, 0.122, 0.29, trim);
+        box(post, 0.153, z, 0.318, 0.29, 0.298, stone);
+      }
+      box(x, 3.62, z, x === 56 ? 4.35 : 2.87, 0.085, 0.282, ivory);
+    }
+  }
+  for (const x of [44, 50, 56, 62, 68]) {
+    box(x, 4.377, -105.5, 5.84, 0.145, 2.56, ivory);
+    box(x, 4.308, -105.5, 5.66, 0.071, 2.29, stone);
+    box(x, 4.264, -105.5, 5.54, 0.061, 2.12, ivory);
+    for (const z of [-106.55, -104.45])
+      box(x, 4.228, z, 5.71, 0.045, 0.051, gold);
+  }
+  // The lower panel wraps the room doors. Small highlights distinguish
+  // the inset, ovolo and painted rail even in deep shade.
+  for (const side of [-1, 1]) {
+    for (const x of [2.66, 3.89, 5.12]) {
+      const a = 56 + side * x;
+      box(a, 0.459, -107.158, 1.11, 0.622, 0.078, trim);
+      box(a, 0.459, -107.204, 1.035, 0.547, 0.053, ivory);
+      box(a, 0.459, -107.243, 0.955, 0.462, 0.035, stone);
+    }
+    box(56 + side * 2.148, 1.818, -107.179, 0.276, 3.57, 0.228, ivory);
+    box(56 + side * 2.148, 1.78, -107.313, 0.157, 3.236, 0.051, trim);
+    box(56 + side * 2.148, 1.78, -107.349, 0.118, 3.198, 0.026, stone);
+    box(56 + side * 2.148, 0.172, -107.301, 0.396, 0.284, 0.239, stone);
+    box(56 + side * 2.148, 3.371, -107.301, 0.383, 0.148, 0.239, gold);
+    box(56 + side * 5.225, 2.257, -107.397, 0.069, 1.089, 0.217, gold);
+    for (const sign of [-1, 1]) {
+      const x = 56 + side * 5.225;
+      box(x + 0.141 * sign, 2.249, -107.694, 0.039, 0.306, 0.041, gold);
+      box(x + 0.141 * sign, 2.436, -107.694, 0.176, 0.064, 0.169, gold);
+      gem(x + 0.144 * sign, 2.608, -107.694, 0.137, 0.298, 0.141, 0xffed9f);
+    }
+    box(56 + side * 5.225, 2.121, -107.604, 0.417, 0.066, 0.284, gold);
+  }
+  box(56, 3.675, -107.197, 4.86, 0.13, 0.437, stone);
+  box(56, 3.791, -107.243, 5.03, 0.107, 0.422, ivory);
+  box(56, 4.13, -107.277, 2.34, 0.524, 0.107, walnut);
+  panel(5, 56, 4.13, -107.345, 2.17, 0.42, Math.PI);
+  for (const x of [40.226, 44.83, 45.17, 49.83, 62.17, 66.83, 67.17, 71.774]) {
+    const n = [40.226, 45.17, 62.17, 67.17].includes(x) ? 1 : -1;
+    box(x, 0.596, -112, 0.113, 1.126, 9.878, stone, 0, 0, 0, 18);
+    box(x, 1.201, -112, 0.187, 0.11, 9.842, ivory);
+    box(x, 1.121, -112, 0.156, 0.047, 9.864, trim);
+    box(x, 0.124, -112, 0.165, 0.169, 9.838, trim);
+    box(x, 3.906, -112, 0.136, 0.088, 9.866, trim);
+    box(x, 4.072, -112, 0.238, 0.204, 9.876, ivory);
+    for (let k = -2; k <= 2; k++) {
+      const z = -112 + 1.876 * k;
+      box(x + n * 0.066, 0.641, z, 0.028, 0.706, 1.61, trim);
+      box(x + n * 0.087, 0.641, z, 0.02, 0.631, 1.537, ivory);
+      box(x + n * 0.04, 2.537, z, 0.056, 2.197, 1.601, trim);
+      box(x + n * 0.086, 2.537, z, 0.042, 2.113, 1.524, ivory, 0, 0, 0, 21);
+      if (k % 2) {
+        box(x + n * 0.136, 2.537, z, 0.087, 1.359, 1.148, walnut);
+        box(x + n * 0.187, 2.537, z, 0.055, 1.287, 1.081, gold);
+        box(x + n * 0.222, 2.537, z, 0.032, 1.16, 0.941, navy);
+        panel(
+          1,
+          x + n * 0.246,
+          2.537,
+          z,
+          0.816,
+          0.816,
+          n * Math.PI * 0.5,
+          0,
+          circle,
+        );
+      }
+    }
+  }
+  // A pleated, cinched fabric strip costs fewer triangles than stacked ellipsoids.
+  function drapery(side, swag) {
+    const fold = new T.PlaneGeometry(1, 1, 22, swag ? 2 : 5),
+      { position: p } = fold.attributes;
+    const cols = [];
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5,
+        v = 0.5 - p.getY(i);
+      const pleat = Math.sin(31.4 * u),
+        pull = Math.sin(Math.PI * v * 0.86);
+      if (swag) {
+        const sag = 1 - (2 * u - 1) ** 2;
+        p.setXYZ(
+          i,
+          (u - 0.5) * 2.44,
+          4.017 - 0.237 * v - 0.294 * sag * (0.57 + v * 0.43),
+          0.344 + 0.028 * pleat - 0.02 * v,
+        );
+      } else {
+        const width = 0.65 - 0.336 * pull;
+        p.setXYZ(
+          i,
+          side * (1.197 - width * (side === 1 ? 1 - u : u)),
+          4.035 - 3.89 * v + 0.045 * pleat * v,
+          0.214 + 0.068 * pleat + 0.07 * pull,
+        );
+      }
+      const light = (swag ? 0.84 : 0.76) + 0.19 * pleat - 0.1 * v;
+      cols.push(light, light, light);
+    }
+    fold.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
+    fold.computeVertexNormals();
+    return fold;
+  }
+  const curtains = [drapery(-1, false), drapery(1, false)],
+    swag = drapery(0, true);
   // Velvet drapery surrounds the bowed wall and the garden windows.
   for (let j = -2; j <= 2; j++) {
     const t = -j * 0.392,
       x = 56 - Math.sin(t) * 6,
       z = -110.76 - 5.88 * Math.cos(t);
     box(x, 2.21, z, 2.52, 4.42, 0.124, ivory, t);
-    panel(3, x + 0.1 * Math.sin(t), 2.27, z + 0.1 * Math.cos(t), 1.96, 3.41, t);
+    const bay = (a, b) => [
+      x + a * Math.cos(t) + b * Math.sin(t),
+      z - a * Math.sin(t) + b * Math.cos(t),
+    ];
+    const detail = (a, y, b, w, h, d, c, k = 20) => {
+      const [u, v] = bay(a, b);
+      box(u, y, v, w, h, d, c, t, 0, 0, k);
+    };
+    detail(0, 2.204, 0.084, 1.958, 3.57, 0.033, 0xfff7dd, 17);
+    const [px, pz] = bay(0, 0.114);
+    panel(3, px, 2.204, pz, 1.905, 3.49, t);
     for (const k of [-1, 1]) {
-      for (let n = 0; n < 5; n++) {
-        const dx = k * (0.887 + 0.069 * n);
-        orb(
-          x + dx * Math.cos(t) + 0.213 * Math.sin(t),
-          2.09,
-          z - dx * Math.sin(t) + 0.213 * Math.cos(t),
-          0.163,
-          4.11,
-          0.199,
-          [0xdca03e, 0xe8b74f, 0xb17a29, 0xf9c35f, 0xbd8030][n],
-          t,
-          -k * 0.026,
-        );
-      }
+      obj(curtains[k > 0 ? 1 : 0], x, 0, z, 1, 1, 1, 0xeabd62, t, 0, 0, 14);
+      detail(k * 0.94, 2.24, 0.14, 0.079, 3.56, 0.083, ivory);
+      detail(k * 0.308, 2.24, 0.14, 0.036, 3.56, 0.058, ivory);
+      detail(k * 1.025, 1.484, 0.281, 0.418, 0.081, 0.166, gold, 8);
+      detail(k * 0.839, 1.273, 0.339, 0.023, 0.41, 0.023, gold, 8);
+      const [dx, dz] = bay(k * 0.839, 0.339);
+      gem(dx, 1.05, dz, 0.086, 0.215, 0.083, gold);
     }
+    for (let n = 0; n < 6; n++)
+      detail(
+        0,
+        0.433 + n * 0.706,
+        0.158,
+        1.912,
+        n === 3 ? 0.086 : 0.041,
+        0.042,
+        ivory,
+      );
+    obj(swag, x, 0, z, 1, 1, 1, 0xe0ad4d, t, 0, 0, 14);
     for (const y of [0.22, 4.12])
       box(
         x + 0.15 * Math.sin(t),
@@ -612,7 +1024,7 @@ export function washington(scene, instrument) {
       );
     box(
       x + 0.33 * Math.sin(t),
-      3.91,
+      4.09,
       z + 0.33 * Math.cos(t),
       2.44,
       0.28,
@@ -668,12 +1080,63 @@ export function washington(scene, instrument) {
     obj(conic, lx, 1.65, -112.93, 0.84, 0.53, 0.84, 0xffdf90);
     orb(lx, 1.99, -112.93, 0.14, 0.23, 0.14, gold);
     const bx = 56 + side * 3.7;
-    box(bx, 0.41, -109.72, 1.02, 0.53, 2.69, 0xad6b3f);
+    pad(bx, 0.41, -109.72, 0.941, 0.48, 2.49, 0xad6b3f, 0, 0, 0, 19);
     box(bx + side * 0.39, 0.78, -109.72, 0.31, 0.97, 2.74, walnut);
     for (const dz of [-1.3, 1.3])
       box(bx, 0.69, -109.72, 1.04, 0.68, 0.21, wood);
-    for (let j = -1; j <= 1; j++)
-      orb(bx, 0.68, -109.72 + j * 0.81, 1.09, 0.23, 1.03, 0xd09861);
+    for (let j = -1; j <= 1; j++) {
+      const a = -109.72 + j * 0.81;
+      pad(
+        bx - side * 0.094,
+        0.673,
+        a,
+        0.898,
+        0.207,
+        0.714,
+        0xcf9867,
+        0,
+        0,
+        0,
+        19,
+      );
+      pad(
+        bx + side * 0.233,
+        0.972,
+        a,
+        0.164,
+        0.59,
+        0.767,
+        0xc28858,
+        0,
+        -side * 0.183,
+        0,
+        19,
+      );
+      for (let i = -1; i <= 1; i++)
+        gem(
+          bx + side * 0.122,
+          0.959,
+          a + i * 0.218,
+          0.039,
+          0.039,
+          0.039,
+          walnut,
+        );
+      if (j)
+        pad(
+          bx - side * 0.018,
+          0.981,
+          a + j * 0.064,
+          0.297,
+          0.439,
+          0.398,
+          j === 1 ? navy : blue,
+          0,
+          -side * 0.233,
+          j * 0.285,
+          14,
+        );
+    }
     wall(bx, -109.72, 1.18, 2.82, 1.08);
   }
   function verticalFlag() {
@@ -717,6 +1180,39 @@ export function washington(scene, instrument) {
       );
   }
   panel(1, 56, 0.56, -113.245, 0.53, 0.53, 0, 0, circle);
+  for (const x of [54.705, 55.352, 56.648, 57.295]) {
+    box(x, 0.557, -113.262, 0.305, 0.351, 0.016, wood);
+    for (const s of [-1, 1]) {
+      box(x, 0.557 + s * 0.201, -113.252, 0.362, 0.019, 0.037, gold);
+      box(x + s * 0.181, 0.557, -113.252, 0.017, 0.387, 0.033, gold);
+    }
+    gem(x, 0.575, -113.236, 0.171, 0.222, 0.063, gold);
+    box(x, 0.838, -113.224, 0.163, 0.021, 0.032, gold);
+  }
+  for (let i = -14; i <= 14; i++)
+    box(56 + i * 0.114, 0.947, -113.301, 0.059, 0.046, 0.031, walnut);
+  for (const s of [-1, 1]) {
+    const x = 56 + s * 1.509;
+    box(x, 1.069, -113.884, 0.188, 0.083, 1.21, wood);
+    box(x, 0.15, -113.263, 0.384, 0.13, 0.129, walnut);
+  }
+  box(57.329, 1.164, -113.927, 0.385, 0.068, 0.548, navy, -0.132);
+  box(57.329, 1.204, -113.927, 0.328, 0.016, 0.498, ivory, -0.132);
+  for (let j = 0; j < 6; j++)
+    box(
+      57.311 + 0.0065 * j,
+      1.218,
+      -113.811 - 0.045 * j,
+      0.226,
+      0.009,
+      0.008,
+      trim,
+      -0.132,
+    );
+  box(56.159, 1.178, -113.731, 0.267, 0.024, 0.028, gold, 0.234);
+  cyl(54.968, 1.367, -114.271, 0.052, 0.42, 0.052, gold);
+  box(54.968, 1.57, -114.271, 0.549, 0.178, 0.233, 0x346e4c, 0, 0, 0, 3);
+  box(54.968, 1.482, -114.271, 0.53, 0.015, 0.202, 0xffebcf);
   box(56, 1.14, -113.88, 1.43, 0.03, 0.75, sage);
   box(55.86, 1.163, -113.88, 0.39, 0.014, 0.57, ivory, -0.17);
   box(56.73, 1.16, -113.67, 0.35, 0.051, 0.23, walnut);
@@ -733,7 +1229,7 @@ export function washington(scene, instrument) {
       -0.13 * j,
     );
   box(56, 1.09, -115.09, 1.18, 1.53, 0.32, walnut);
-  orb(56, 1.08, -114.93, 1.18, 1.56, 0.31, 0x874632);
+  pad(56, 1.08, -114.93, 1.17, 1.46, 0.324, 0x874632, 0, 0, 0, 22);
   for (let i = 0; i < 5; i++)
     orb(55.6 + i * 0.2, 1.58, -114.82, 0.057, 0.057, 0.057, gold);
   for (const x of [52, 56, 60]) {
@@ -742,6 +1238,76 @@ export function washington(scene, instrument) {
   }
   for (let j = 0; j < 5; j++)
     box(56, 4.317, -115 + j * 3.5, 31.7, 0.196, 0.166, trim);
+  // Rosette ceiling trim follows the axes of the rug and bowed office.
+  for (const [r, y, w, col] of [
+    [9.3, 4.178, 0.14, ivory],
+    [9.07, 4.149, 0.065, gold],
+    [8.865, 4.111, 0.08, stone],
+    [8.73, 4.08, 0.03, gold],
+  ]) {
+    // Stamp each annular border as a narrow strip of coffer moulding.
+    for (let j = 0; j < 32; j++) {
+      const t = (j * TAU) / 32;
+      box(
+        56 + (r / 2) * Math.sin(t),
+        y,
+        -111.59 + (r / 2) * Math.cos(t),
+        r * 0.099,
+        0.078,
+        w,
+        col,
+        t,
+      );
+    }
+  }
+  obj(
+    circle,
+    56,
+    4.088,
+    -111.59,
+    8.83,
+    8.83,
+    1,
+    0xeacf98,
+    0,
+    0,
+    -Math.PI * 0.5,
+    5,
+  );
+  for (const side of [-1, 1]) {
+    const x = 56 + side * 3.82;
+    for (let j = 0; j < 3; j++) {
+      const z = -112.778;
+      cyl(
+        56 + side * 4,
+        0.458 + j * 0.351,
+        z - 0.15,
+        0.162,
+        0.083,
+        0.162,
+        walnut,
+      );
+    }
+    // Pair of portraits in the Oval doorway return.
+    box(x, 2.365, -107.179, 1.49, 1.88, 0.113, walnut);
+    box(x, 2.365, -107.243, 1.408, 1.809, 0.078, gold);
+    box(x, 2.365, -107.309, 1.27, 1.669, 0.057, ivory);
+    panel(
+      side === 1 ? 1 : 0,
+      x,
+      2.365,
+      -107.343,
+      1.183,
+      1.564,
+      Math.PI,
+      0,
+      side === 1 ? plane : verticalFlag(),
+    );
+    for (const sx of [-1, 1])
+      box(x + sx * 0.666, 2.365, -107.324, 0.044, 1.728, 0.048, gold);
+    box(x, 3.416, -107.338, 0.72, 0.091, 0.175, gold);
+    box(x, 3.36, -107.338, 0.627, 0.04, 0.143, 0xffebcf);
+  }
   // Private rooms use distinct silhouettes and colours for navigation.
   function table(x, z, w, d, c) {
     box(x, 0.84, z, w, 0.13, d, c);
@@ -760,6 +1326,14 @@ export function washington(scene, instrument) {
     wall(x, z, w, d, 0.91);
   }
   function chair(x, z, ry = 0, c = red) {
+    box(x, 0.35, z, 0.584, 0.071, 0.597, walnut, ry);
+    for (const s of [-1, 1]) {
+      for (const k of [-1, 1]) {
+        const q = 0.226 * s * Math.cos(ry) + k * 0.21 * Math.sin(ry),
+          r = k * 0.21 * Math.cos(ry) - s * 0.226 * Math.sin(ry);
+        box(x + q, 0.168, z + r, 0.054, 0.346, 0.054, walnut, ry);
+      }
+    }
     box(x, 0.445, z, 0.59, 0.17, 0.64, c, ry);
     box(
       x + 0.26 * Math.sin(ry),
@@ -771,14 +1345,51 @@ export function washington(scene, instrument) {
       c,
       ry,
     );
-    cyl(x, 0.23, z, 0.116, 0.46, 0.116, walnut);
+    box(
+      x + 0.269 * Math.sin(ry),
+      1.04,
+      z + 0.269 * Math.cos(ry),
+      0.61,
+      0.058,
+      0.137,
+      walnut,
+      ry,
+    );
+    box(
+      x + 0.269 * Math.sin(ry),
+      0.989,
+      z + 0.269 * Math.cos(ry),
+      0.6,
+      0.032,
+      0.126,
+      gold,
+      ry,
+    );
   }
   function chandelier(x, z) {
     cyl(x, 3.94, z, 0.062, 1.1, 0.062, gold);
     cyl(x, 3.36, z, 0.88, 0.08, 0.88, gold);
     for (let i = 0; i < 8; i++) {
       const t = i * 0.7854;
-      orb(
+      const dx = Math.sin(t),
+        dz = Math.cos(t);
+      box(
+        x + 0.39 * dx,
+        3.38,
+        z + 0.39 * dz,
+        0.049,
+        0.045,
+        0.558,
+        gold,
+        t,
+        0,
+        -0.188,
+      );
+      box(x + 0.615 * dx, 3.499, z + 0.615 * dz, 0.055, 0.193, 0.055, gold, t);
+      gem(x + 0.615 * dx, 3.67, z + 0.615 * dz, 0.087, 0.195, 0.087, 0xffed9f);
+      gem(x + 0.528 * dx, 3.187, z + 0.528 * dz, 0.122, 0.278, 0.122, 0xfcebbe);
+      gem(x + 0.52 * dx, 3.743, z + 0.52 * dz, 0.061, 0.091, 0.061, gold);
+      gem(
         x + 0.4 * Math.sin(t),
         3.48,
         z + 0.4 * Math.cos(t),
@@ -787,7 +1398,7 @@ export function washington(scene, instrument) {
         0.11,
         0xffed9f,
       );
-      orb(
+      gem(
         x + 0.32 * Math.sin(t),
         3.185,
         z + 0.32 * Math.cos(t),
@@ -806,6 +1417,28 @@ export function washington(scene, instrument) {
     [43, -101.5, 2.94, 1.13, ivory],
   ]) {
     table(x, z, w, d, c);
+    if (x === 43) {
+      box(x, 0.919, z, w - 0.07, 0.019, 0.45, red);
+      for (const s of [-1, 1])
+        for (let j = -1; j <= 1; j++) {
+          const a = x + j * 0.899,
+            b = z + s * 0.364;
+          cyl(a, 0.928, b, 0.352, 0.038, 0.352, gold);
+          cyl(a, 0.948, b, 0.327, 0.029, 0.327, ivory);
+          for (const k of [-1, 1])
+            box(a + k * 0.215, 0.93, b, 0.021, 0.02, 0.191, gold);
+          cyl(a + 0.196, 0.993, b - s * 0.12, 0.075, 0.139, 0.075, 0xffefda);
+        }
+    } else {
+      for (const s of [-1, 1])
+        for (let j = 0; j < Math.ceil(d); j++) {
+          const a = x + s * (w * 0.5 - 0.337),
+            b = z - d * 0.5 + ((j + 0.5) * d) / Math.ceil(d);
+          box(a, 0.921, b, 0.498, 0.022, 0.619, c === navy ? walnut : navy);
+          box(a, 0.937, b, 0.322, 0.015, 0.413, ivory, 0.071);
+          box(a + 0.086, 0.951, b, 0.024, 0.012, 0.296, gold, 0.171);
+        }
+    }
     box(x, 0.032, z, w + 2.34, 0.018, d + 2, c === wood ? red : navy);
     for (const side of [-1, 1])
       for (let j = 0; j < Math.ceil(d); j++)
@@ -822,6 +1455,71 @@ export function washington(scene, instrument) {
   box(47.5, 0.92, -114.1, 3, 0.23, 2.74, blue);
   box(47.5, 1, -116.54, 3.04, 1.84, 0.22, wood);
   wall(47.5, -114.7, 3, 4, 1.05);
+  for (const k of [-1, 1]) {
+    pad(
+      47.5 + k * 0.682,
+      1.027,
+      -116.021,
+      1.113,
+      0.294,
+      0.714,
+      ivory,
+      0,
+      0,
+      0.09,
+    );
+    box(47.5 + k * 1.896, 0.376, -116.227, 0.662, 0.773, 0.671, walnut);
+    cyl(47.5 + k * 1.896, 1.107, -116.227, 0.1, 0.682, 0.1, gold);
+    obj(conic, 47.5 + k * 1.896, 1.488, -116.227, 0.52, 0.32, 0.52, 0xffdf90);
+    box(47.5 + k * 1.444, 1.486, -116.531, 0.143, 1.375, 0.141, gold);
+  }
+  box(47.5, 1.062, -113.496, 3.108, 0.066, 0.647, red);
+  for (let j = 0; j < 5; j++)
+    box(47.5, 1.096, -113.774 + j * 0.134, 3.116, 0.014, 0.021, gold);
+  for (const x of [42.5, 47.5]) {
+    box(x, 2.765, -116.691, 2.807, 2.462, 0.117, trim);
+    panel(3, x, 2.765, -116.604, 2.704, 2.339);
+    for (let k = -2; k <= 2; k++)
+      box(x + k * 0.536, 2.777, -116.558, 0.033, 2.393, 0.059, ivory);
+    for (let j = -1; j <= 1; j++)
+      box(x, 2.745 + j * 0.566, -116.56, 2.704, 0.048, 0.062, ivory);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++)
+        box(
+          x + side * (1.29 + 0.118 * i),
+          2.6,
+          -116.474,
+          0.126,
+          3.246,
+          0.16,
+          i % 2 ? navy : blue,
+          0,
+          -side * 0.041,
+        );
+  }
+  for (const x of [43, 62, 66, 70]) {
+    box(x, 2.372, -99.304, 2.16, 3.125, 0.163, trim);
+    panel(3, x, 2.372, -99.399, 2.075, 3.012, Math.PI);
+    for (const side of [-1, 1]) {
+      box(x + side * 0.353, 2.37, -99.418, 0.041, 3.018, 0.055, ivory);
+      for (let i = 0; i < 4; i++)
+        box(
+          x + side * (1.02 + i * 0.086),
+          2.165,
+          -99.486,
+          0.114,
+          3.526,
+          0.117,
+          i % 2 ? 0xd19b44 : 0xeec277,
+          0,
+          side * 0.041,
+          0,
+          14,
+        );
+    }
+    for (let i = -2; i <= 2; i++)
+      box(x, 2.365 + i * 0.507, -99.422, 2.061, 0.047, 0.061, ivory);
+  }
   for (const x of [64.5, 69.5]) {
     box(x, 2.34, -116.71, 3.74, 1.89, 0.16, black);
     for (let i = 0; i < 22; i++) {
@@ -847,8 +1545,9 @@ export function washington(scene, instrument) {
   }
   box(66, 0.032, -101.5, 11, 0.018, 3.1, red);
   chandelier(56, -101.41);
-  const interior = finish(false);
+  finish(false);
 
+  const houseCount = batches.length;
   // The Capitol's low wings and ribbed lantern stay visible across the river.
   begin(99, -137, 276);
   block(99, -137, 37.5, 13.1, 7.42, stone);
@@ -1173,7 +1872,8 @@ export function washington(scene, instrument) {
       box(x + s * 3.36, 0.238, -96.7, 0.318, 0.49, 2.98, sage);
       box(x, 0.247, -96.7 + 1.34 * s, 6.93, 0.53, 0.37, sage);
       for (let i = 0; i < 13; i++) {
-        orb(
+        obj(
+          blossom,
           x - 2.93 + i * 0.473,
           0.47,
           -96.7 + s * 0.585,
@@ -1183,7 +1883,8 @@ export function washington(scene, instrument) {
           i % 2 ? 0x345424 : sage,
         );
         for (let j = 0; j < 3; j++)
-          orb(
+          obj(
+            blossom,
             x - 2.93 + i * 0.473 + 0.163 * Math.sin(i + j * 22),
             0.798 + 0.085 * Math.sin(i * 39 + j),
             -96.7 + s * 0.61 + 0.21 * Math.cos(j * 2),
@@ -1219,9 +1920,9 @@ export function washington(scene, instrument) {
   }
   const jet = new T.TubeGeometry(
     new T.CatmullRomCurve3(jetPath),
-    16,
+    12,
     0.043,
-    5,
+    4,
     false,
   );
   gradient(jet);
@@ -1264,7 +1965,21 @@ export function washington(scene, instrument) {
     group.visible =
       !s.underground && (p.x - 77) ** 2 + (p.z + 117) ** 2 < 310 ** 2;
     if (!group.visible) return;
-    for (const b of batches) {
+    // Deep in the offices the opaque back wall and perpendicular
+    // gallery mask the skyline. The exterior title shot uses dt=0.
+    const inBackOffice =
+      dt > 0 && p.x > 41 && p.x < 71 && p.z < -108.6 && p.z > -116.85;
+    const openAxis = Math.abs(p.x - 56) < 5.92;
+    for (let i = 0; i < batches.length; i++) {
+      const b = batches[i];
+      if (
+        inBackOffice &&
+        i >= houseCount &&
+        (!openAxis || i < houseCount + 2)
+      ) {
+        b.visible = false;
+        continue;
+      }
       const { x, z, range } = b.userData;
       const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
       b.visible = d2 < range * range;
@@ -1274,7 +1989,7 @@ export function washington(scene, instrument) {
         b.userData.shadow = shadow;
         for (const mesh of b.children)
           if (mesh.isInstancedMesh)
-            mesh.castShadow = shadow && b !== spray && b !== interior;
+            mesh.castShadow = shadow && mesh.userData.caster;
       }
     }
     const closed = s.bank >= 1e6;

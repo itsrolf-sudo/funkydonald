@@ -1,4 +1,11 @@
 import * as T from "three";
+import {
+  loggia,
+  fanlight,
+  salonWindow,
+  ballroom,
+  salonDetail,
+} from "./villaDetails.js";
 import { rng } from "./land.js";
 import { builder, finishes } from "./estateFinish.js";
 
@@ -34,13 +41,16 @@ function arch(r) {
   return new T.ExtrudeGeometry(s, {
     depth: 0.43,
     bevelEnabled: false,
-    curveSegments: 10,
+    curveSegments: 7,
   }).translate(0, 0, -0.215);
 }
 function hall(b, root, block) {
-  const { box, stamp, pin, rod, orb, ring, flush } = b;
+  const { box, stamp, orb, ring, flush } = b;
+  // Caps on the stepped shafts are buried in their bases and capitals.
+  const shaft = new T.CylinderGeometry(1, 1, 1, 12, 1, true);
+  const pin = (...a) => stamp(shaft, ...a);
   const arc = arch(1.65),
-    hood = new T.TorusGeometry(1.65, 0.112, 6, 24, Math.PI);
+    hood = new T.TorusGeometry(1.65, 0.112, 5, 20, Math.PI);
   const column = (x, y, z, h, r) => {
     pin(stone, 4, x, y + h / 2, z, r, h, r);
     for (const [e, s] of [
@@ -53,8 +63,20 @@ function hall(b, root, block) {
   };
   function wall(x, z, w, d) {
     block(x, z, w, d);
-    box(cream, 4, x, 2.55, z, w, 5.1, d);
-    box(maple, 7, x, 0.58, z, w + 0.035, 1.18, d + 0.035);
+    box(
+      cream,
+      Math.abs(x) === 21 || Math.abs(z) >= 12 ? 4 : 21,
+      x,
+      2.55,
+      z,
+      w,
+      5.1,
+      d,
+    );
+    box(maple, 18, x, 0.58, z, w + 0.035, 1.18, d + 0.035);
+    box(dark, 7, x, 0.134, z, w + 0.105, 0.26, d + 0.105);
+    box(dark, 7, x, 1.12, z, w + 0.094, 0.108, d + 0.094);
+    box(stone, 20, x, 4.65, z, w + 0.184, 0.29, d + 0.184);
     box(gold, 8, x, 1.2, z, w + 0.07, 0.055, d + 0.07);
   }
   // The central arcade is open to a long, vaulted ballroom.
@@ -71,13 +93,13 @@ function hall(b, root, block) {
       for (const x of [6.4, 13.9, 20.6]) column(side * x, 0, z, 4.8, 0.31);
     }
     // Two principal doors, held open either side of the red runner.
-    box(maple, 7, side * 2, 1.95, 10.95, 0.21, 3.9, 2.2);
+    box(maple, 18, side * 2, 1.95, 10.95, 0.21, 3.9, 2.2);
     block(side * 2, 10.95, 0.21, 2.2);
     box(gold, 8, side * 1.86, 1.7, 10, 0.14, 0.37, 0.09);
   }
   wall(0, -12, 5.7, 0.38);
   // A gilded sunburst marks both north portals from the Washington trail.
-  pin(maple, 7, 0, 2.47, -12.24, 1.34, 0.1, 1.34, rad);
+  b.disk(maple, 7, 0, 2.47, -12.24, 1.34, 0.1, 1.34, rad);
   ring(gold, 8, 0, 2.47, -12.31, 1.31, 1.31, 0.82);
   ring(gold, 8, 0, 2.47, -12.34, 0.99, 0.99, 0.69);
   box(gold, 8, 0, 2.47, -12.41, 0.25, 1.28, 0.136);
@@ -100,8 +122,8 @@ function hall(b, root, block) {
   }
   for (const side of [-1, 1]) {
     wall(13.5 * side, -12, 15, 0.38);
-    box(cream, 4, side * 4.43, 4.35, -12, 3.16, 1.46, 0.38);
-    box(gold, 8, side * 4.43, 3.62, -12, 3.2, 0.16, 0.52);
+    stamp(arc, cream, 4, side * 4.43, 2.57, -12, 0.965, 0.88, 1);
+    box(cream, 4, side * 4.43, 4.57, -12, 3.19, 0.98, 0.38);
     column(side * 2.71, 0, -12.24, 4.92, 0.219);
     box(red, 6, side * 4.43, 0.038, -13.72, 2.57, 0.022, 4.17);
     for (const a of [-1.22, 1.22])
@@ -145,7 +167,7 @@ function hall(b, root, block) {
   }
   roof(0, 5.27, 13.48, 10.95, 1.26, 3.82);
   // Signature square belvedere with a castellated loggia, striped corner piers and spire.
-  box(cream, 4, 0, 10, -3, 6.2, 9.88, 6.2);
+  box(cream, 15, 0, 10, -3, 6.2, 9.88, 6.2);
   for (const y of [8.35, 13.4, 14.45, 17.9]) {
     box(stone, 4, 0, y, -3, 6.85, 0.32, 6.85);
     box(maple, 7, 0, y - 0.24, -3, 6.48, 0.19, 6.48);
@@ -177,7 +199,9 @@ function hall(b, root, block) {
   orb(gold, 8, 0, 23.4, -3, 0.25, 0.31, 0.25);
   flush(root, "Mar-a-Lago • belvedere and loggia");
   const facade = group(root, "Fanlights and ironwork");
+  loggia(b);
   function casement(x, z, sign) {
+    fanlight(b, x, z, sign);
     box(maple, 7, x, 2.46, z, 2.28, 3.4, 0.19);
     const face = z + 0.11 * sign;
     box(glass, 3, x, 2.48, face, 1.99, 3.14, 0.06);
@@ -187,7 +211,7 @@ function hall(b, root, block) {
       box(stone, 4, x, y, face + 0.042 * sign, 1.99, 0.058, 0.058);
     for (const y of [0.69, 4.22]) box(stone, 4, x, y, face, 2.56, 0.21, 0.39);
     for (const a of [-1, 1])
-      box(green, 7, x + a * 1.42, 2.46, z, 0.54, 3.3, 0.2);
+      box(green, 7, x + a * 1.35, 2.46, z, 0.54, 3.3, 0.2);
     box(cream, 4, x, 0.57, z + 0.34 * sign, 2.56, 0.16, 0.89);
     for (let i = -5; i <= 5; i++)
       box(ink, 0, x + 0.238 * i, 1.03, z + 0.7 * sign, 0.038, 0.84, 0.046);
@@ -288,7 +312,7 @@ function signs(parent) {
   }
   plate(0, 0, 4.56, 14.746, 4.43);
   plate(0, 0, 4.4, -12.246, 4.39, Math.PI);
-  for (const s of [-1, 1]) plate(1, s * 4.43, 4.13, -12.246, 2.57, Math.PI);
+  for (const s of [-1, 1]) plate(1, s * 4.43, 4.476, -12.441, 2.57, Math.PI);
   plate(1, 0, 3.86, -11.61, 3.8);
   for (let i = 0; i < 12; i++) {
     const side = i % 6 < 3 ? -1 : 1;
@@ -337,7 +361,11 @@ function safeFace(b, z) {
   box(0x44ffb2, 9, 2.09, 1.6, z + 0.13, 0.22, 0.36, 0.09);
 }
 function interiors(b, root, block) {
-  const { box, pin, orb, ring, disk, taper, rod, flush } = b;
+  const { box, pin, orb, ring, taper, stamp, flush } = b;
+  const dish = new T.CylinderGeometry(1, 1, 1, 12),
+    collar = new T.TorusGeometry(1, 0.067, 3, 14),
+    neck = new T.CylinderGeometry(1, 1, 1, 7);
+  const disk = (...a) => stamp(dish, ...a);
   const room = group(root, "The Palm Beach Club");
   signs(room);
   safeFace(b, -11.73);
@@ -356,7 +384,8 @@ function interiors(b, root, block) {
         if (z !== 0) {
           const a = z > 0 ? 11.76 : -11.76;
           box(maple, 7, u, 2.63, a, 3.26, 2.71, 0.09);
-          box(0x3879a4, 9, u, 2.62, a * 0.995, 2.89, 2.43, 0.04);
+          salonWindow(b, u, z);
+          box(0x9abba9, 17, u, 2.62, a * 0.995, 2.89, 2.43, 0.04);
           for (const j of [-1, 0, 1])
             box(stone, 4, u + j * 0.74, 2.6, a * 0.991, 0.082, 2.46, 0.054);
           box(stone, 4, u, 2.55, a * 0.991, 2.97, 0.087, 0.064);
@@ -370,28 +399,41 @@ function interiors(b, root, block) {
       box(gold, 8, side * 6.4, 2.45, z, 0.58, 0.16, 0.19);
       orb(0xffd589, 9, side * 6.11, 2.65, z, 0.13, 0.27, 0.13);
     }
-    for (const x of [-5, 0, 5])
-      box(maple, 7, x, 4.79, side * 5, 0.21, 0.23, 14);
   }
+  ballroom(b);
+  flush(room, "Gilded arcade and chandeliers", false);
   function desk(x, z, w, d = 1, h = 0.97) {
     block(x, z, w, d, h);
-    box(maple, 7, x, h * 0.5, z, w - 0.07, h, d - 0.05);
+    box(maple, 18, x, h * 0.5, z, w - 0.07, h, d - 0.05);
     box(gold, 8, x, h - 0.09, z, w, 0.075, d);
     box(stone, 2, x, h, z, w + 0.06, 0.115, d + 0.06);
     for (const j of [-0.39, -0.13, 0.13, 0.39])
       box(gold, 8, x + j * w, h * 0.48, z + d * 0.5, 0.07, h * 0.74, 0.043);
   }
+  const stud = new T.OctahedronGeometry(1);
   function seats(x, z, w, shade = red) {
     block(x, z, w, 0.88, 1.08);
-    box(shade, 6, x, 0.39, z, w, 0.54, 0.84);
-    box(shade, 6, x, 0.77, z - 0.39, w, 0.91, 0.21);
-    for (const j of [-1, 1])
-      box(gold, 8, x + j * (w * 0.5 - 0.065), 0.62, z, 0.126, 0.33, 0.89);
+    box(maple, 18, x, 0.234, z, w - 0.09, 0.336, 0.752);
+    box(gold, 8, x, 0.395, z, w, 0.047, 0.76);
+    const count = Math.round(w / 1.32);
+    for (let i = 0; i < count; i++) {
+      const u = x + ((0.5 + i - count * 0.5) * (w - 0.202)) / count;
+      box(shade, 14, u, 0.504, z, (w - 0.219) / count, 0.206, 0.834);
+      for (const k of [-1, 1])
+        stamp(stud, gold, 8, u + 0.22 * k, 0.957, z - 0.27, 0.025, 0.025, 0.02);
+    }
+    box(shade, 22, x, 0.77, z - 0.39, w, 0.91, 0.21);
+    for (const j of [-1, 1]) {
+      const u = x + j * (w * 0.5 - 0.079);
+      box(maple, 7, u, 0.52, z, 0.168, 0.6, 0.895);
+      box(shade, 19, u, 0.839, z, 0.19, 0.112, 0.924);
+      box(gold, 8, u, 0.705, z, 0.178, 0.057, 0.898);
+    }
   }
   function bottle(x, y, z, j) {
-    pin(j % 2 ? green : red, 3, x, y + 0.18, z, 0.082, 0.37, 0.082);
-    pin(gold, 8, x, y + 0.42, z, 0.038, 0.12, 0.038);
-    pin(stone, 4, x, y + 0.19, z, 0.085, 0.12, 0.085);
+    stamp(neck, j % 2 ? green : red, 3, x, y + 0.18, z, 0.082, 0.37, 0.082);
+    stamp(neck, gold, 8, x, y + 0.42, z, 0.038, 0.12, 0.038);
+    stamp(neck, stone, 4, x, y + 0.19, z, 0.085, 0.12, 0.085);
   }
   // Gilded reception, boutique, and on-site souvenir concession.
   desk(10.49, 6, 4.11);
@@ -412,7 +454,7 @@ function interiors(b, root, block) {
       pin(gold, 8, x, 1.37, z, 0.08, 0.48, 0.08);
       taper(gold, 8, x, 1.63, z, 0.24, 0.44, 0.24, Math.PI);
       for (const s of [-1, 1])
-        ring(gold, 8, x + 0.19 * s, 1.65, z, 0.14, 0.16, 0.14);
+        stamp(collar, gold, 8, x + 0.19 * s, 1.65, z, 0.14, 0.16, 0.14);
     }
   }
   box(ink, 0, -17.5, 2.45, 4.25, 5.96, 3.29, 0.16);
@@ -447,13 +489,18 @@ function interiors(b, root, block) {
   // Private bedroom, bath and lounge.
   block(-17.5, -9.93, 3.7, 3.34, 0.98);
   box(maple, 7, -17.5, 0.39, -9.93, 3.7, 0.77, 3.34);
-  box(red, 6, -17.5, 1.17, -11.43, 3.8, 2.32, 0.23);
+  box(red, 22, -17.5, 1.17, -11.43, 3.8, 2.32, 0.23);
+  box(maple, 7, -17.5, 2.35, -11.43, 3.84, 0.13, 0.302);
+  box(gold, 8, -17.5, 2.282, -11.291, 3.76, 0.037, 0.049);
+  for (const s of [-1, 1])
+    box(gold, 8, -17.5 + 1.73*s, 1.64, -11.299, 0.038, 1.26, 0.052);
   box(pearl, 0, -17.5, 0.83, -9.93, 3.71, 0.32, 3.35);
   box(red, 6, -17.5, 1, -9.28, 3.74, 0.12, 1.97);
   for (const s of [-1, 1]) {
     orb(stone, 0, -17.5 + s * 0.84, 1.08, -10.79, 0.78, 0.29, 0.39);
     desk(-17.5 + s * 2.4, -10.68, 0.76);
-    orb(0xffebac, 9, -17.5 + s * 2.4, 1.43, -10.68, 0.27, 0.36, 0.27);
+    pin(gold, 8, -17.5 + s * 2.4, 1.22, -10.68, 0.094, 0.41, 0.094);
+    orb(0xffebac, 9, -17.5 + s * 2.4, 1.47, -10.68, 0.22, 0.22, 0.22);
   }
   block(-10.46, -10.11, 3.68, 1.7, 0.85);
   orb(pearl, 2, -10.46, 0.55, -10.11, 1.84, 0.62, 0.85);
@@ -471,30 +518,13 @@ function interiors(b, root, block) {
       desk(x, a, 4.25, 1.28, 0.79);
       for (let j = -1; j <= 1; j++) {
         disk(pearl, 2, x + j * 1.33, 0.884, a, 0.38, 0.046, 0.38);
-        ring(gold, 8, x + j * 1.33, 0.909, a, 0.3, 0.3, 0.3, rad);
+        stamp(collar, gold, 8, x + j * 1.33, 0.909, a, 0.3, 0.3, 0.3, rad);
         bottle(x + j * 1.33 + 0.46, 0.86, a - 0.28, j);
       }
     }
   }
-  flush(room, "Twelve salons • gallery floor", false);
-  // Hand-cut chandelier drops and the three rings of the dance floor.
-  for (const z of [-5.2, 0, 5.2]) {
-    pin(gold, 8, 0, 4.38, z, 0.064, 1.24, 0.064);
-    for (let j = 0; j < 2; j++) {
-      const r = 1.21 - j * 0.54,
-        y = 3.88 - j * 0.44;
-      ring(gold, 8, 0, y, z, r, r, r, rad);
-      for (let i = 0; i < 12; i++) {
-        const a = (tau * i) / 12,
-          x = r * Math.sin(a),
-          v = z + r * Math.cos(a);
-        rod(gold, 8, [0, 4.28, z], [x, y, v], 0.045, true);
-        orb(0xffdd9a, 9, x, y - 0.14, v, 0.078, 0.24, 0.078);
-      }
-    }
-    orb(pearl, 9, 0, 3.32, z, 0.2, 0.4, 0.2);
-  }
-  flush(room, "Bohemian crystal", false);
+  salonDetail(b);
+  const salons = flush(room, "Twelve salons • gallery floor", false);
   for (const s of [-1, 1]) {
     box(gold, 8, s * 6.28, 4.46, 0, 0.25, 0.55, 23.58);
     for (const z of [-10.8, -5.4, -2.54, 2.54, 5.4, 10.8])
@@ -507,7 +537,7 @@ function interiors(b, root, block) {
   ring(gold, 8, -10.46, 1.023, -10.11, 1.65, 0.71, 1, rad);
   box(gold, 8, -10.5, 0.038, -8, 6.51, 0.014, 7.4);
   const bath = flush(room, "24-karat bath", false);
-  return { room, bath, gilt };
+  return { room, bath, gilt, salons };
 }
 function treasury(root, walls) {
   const b = builder(finishes()),
@@ -664,7 +694,7 @@ export function estate(scene, instrument, hero) {
   };
   const b = builder(finishes(instrument));
   const facade = hall(b, root, block);
-  const { room, bath, gilt } = interiors(b, root, block);
+  const { room, bath, gilt, salons } = interiors(b, root, block);
   const arrivals = guests(b, room);
   const vault = treasury(vaultRoot, walls);
   const grounds = landscape(root, b, block, hero, instrument);
@@ -675,8 +705,13 @@ export function estate(scene, instrument, hero) {
     root.visible = d < 310;
     arrivals(s.guests || 0, t);
     if (!root.visible) return;
+    // The solid perimeter screens both salon wings. Through the north and south
+    // portals only the central arcade is visible from the two lawns.
+    const localX = Math.abs(p.x - cx),
+      localZ = Math.abs(p.z - cz);
     room.visible = d < 39;
-    facade.visible = d < 88;
+    salons.visible = localZ < 16 && localX < 24;
+    facade.visible = d < 88 && (localZ > 8 || localX > 17 || s.ending > 0);
     bath.visible = bank >= 1e6;
     gilt.visible = bank >= 1e8;
     grounds(t, d, bank, s);
@@ -747,8 +782,10 @@ function palmLeaf(nLeaves = 14) {
 function landscape(root, b, block, hero, instrument) {
   const { box, rod, orb, pin, ring, disk, taper, stamp, flush } = b;
   const random = rng(4512),
-    leaf = palmLeaf(),
+    leaf = palmLeaf(12),
     silhouettes = [];
+  const nut = new T.IcosahedronGeometry(1),
+    bloom = new T.SphereGeometry(1, 6, 3);
   function palm(x, z, h) {
     const angle = random() * tau,
       lean = Math.cos(angle) * 0.93;
@@ -781,7 +818,8 @@ function landscape(root, b, block, hero, instrument) {
       );
     }
     for (let j = 0; j < 3; j++)
-      orb(
+      stamp(
+        nut,
         0x775720,
         0,
         x + lean + Math.sin(j * 2.1) * 0.22,
@@ -854,7 +892,8 @@ function landscape(root, b, block, hero, instrument) {
       block(15 * s, z, 14.8, 0.86, 1);
       for (let i = 0; i < 37; i++) {
         const a = 7.95 + i * 0.39;
-        orb(
+        stamp(
+          bloom,
           [red, 0xe14044, 0xffc786, pearl][i % 4],
           0,
           s * a,
@@ -915,7 +954,7 @@ function landscape(root, b, block, hero, instrument) {
   // This sloped strand meets the waterline and the terrain cut on the east side.
   box(0xecd69f, 4, 30.97, -0.08, 3.45, 6.3, 0.19, 60.71);
   box(0xe5cb89, 4, 34.54, -0.286, 3.45, 1.48, 0.125, 60.71, 0, 0, -0.43);
-  const sea = new T.PlaneGeometry(77.34, 62.2, 84, 70).rotateX(-rad);
+  const sea = new T.PlaneGeometry(77.34, 62.2, 48, 36).rotateX(-rad);
   stamp(sea, 0x0c6e88, 10, 72.3, -0.093, 4);
   const beach = flush(root, "Florida coast", false);
   const horizon = new T.PlaneGeometry(77.34, 62.2, 10, 9).rotateX(-rad);
@@ -1091,9 +1130,10 @@ function landscape(root, b, block, hero, instrument) {
   });
   const update = (t, d, bank, s) => {
     const built = bank >= 1e10;
-    palms.castShadow = palms.visible = d < 62;
+    palms.visible = d < 59;
+    palms.castShadow = palms.visible && d < 42;
     farPalms.visible = !palms.visible;
-    beach.visible = d < 128;
+    beach.visible = d < 65;
     seaFar.visible = !beach.visible;
     coral.visible = bank < 1e6;
     gardens.visible = d < 88;
@@ -1130,7 +1170,11 @@ function landscape(root, b, block, hero, instrument) {
 
 // Six families of fictional dinner guests share one instanced mesh each.
 function guests(b, room) {
-  const { orb, box, taper, pin, flush } = b;
+  const { box, stamp, taper, flush } = b;
+  const oval = new T.SphereGeometry(1, 7, 4),
+    smallPin = new T.CylinderGeometry(1, 1, 1, 7);
+  const orb = (...a) => stamp(oval, ...a),
+    pin = (...a) => stamp(smallPin, ...a);
   const families = [];
   const body = new T.Object3D();
   const skins = [0xf4be87, 0xa8673d, 0x743b2b, 0xedb88d, 0xba7551, 0xf4cca1];
@@ -1211,7 +1255,7 @@ function guests(b, room) {
         orb(wig, 0, s * 0.059, 1.251, 0.268, 0.073, 0.027, 0.019);
     box(pearl, 0, 0, 0.883, 0.154, 0.125, 0.256, 0.042);
     box(red, 0, 0, 0.96, 0.193, 0.14, 0.046, 0.042);
-    orb(skin, 0, 0, 1.355, 0, 0.285, 0.315, 0.278);
+    b.orb(skin, 0, 0, 1.355, 0, 0.285, 0.315, 0.278);
     orb(wig, 0, 0, 1.57, -0.04, 0.309, 0.152, 0.29);
     orb(skin, 0, 0, 1.311, 0.273, 0.05, 0.05, 0.057);
     box(dark, 0, 0, 1.209, 0.239, 0.068, 0.013, 0.019);

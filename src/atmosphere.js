@@ -1,10 +1,12 @@
 import * as T from "three";
 import { SUN } from "./land.js";
+import { residenceProbes, residenceNight } from "./architecture.js";
 const screenVS = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const atmosphereFS = `
 precision highp sampler3D;
 varying vec2 vUv;
-uniform sampler3D clouds,detail;
+uniform sampler3D clouds,detail,roomLight;
+uniform float evening;
 uniform sampler2D geometryDepth, cloudShadow, nearShadow, farShadow;
 uniform mat4 invP,camWorld,nearLight,farLight;
 uniform vec3 eye,sun;
@@ -71,6 +73,26 @@ void main(){
  float end=openSky?2700.:linearZ(dep)/max(.001,-view.z);
  float mu=clamp(dot(rd,sun),-1.,1.);
  float jitter=hash(gl_FragCoord.xy);
+ // For a segment wholly inside a building, integrate the local light
+ // field. Views through open doors still get the full outdoor atmosphere.
+ if(end<48. && eye.y<6.6 && eye.y>.9){
+   bool dc=eye.z<0.;
+   vec3 cp=eye-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
+   vec3 bound=dc?vec3(16.16,2.29,9.12):vec3(21.2,2.56,12.14);
+   vec3 start=cp-vec3(0.,bound.y-.04,0.);
+   vec3 segment=rd*end;
+   if(all(lessThan(max(abs(start),abs(start+segment)),bound))){
+     vec3 glow=vec3(0.);
+     float shaft=(.002+.009*pow(max(0.,mu),6.))*(1.-evening);
+     for(int i=0;i<6;i++){
+       vec3 uv=(cp+segment*((float(i)+jitter)/6.)).xzy/vec3(48.,32.,12.)+vec3(.5,.5,dc?.0208333:.5208333);
+       vec4 f=texture(roomLight,uv);
+       glow+=vec3(.0026,.0013,.00058)*f.g*f.g + vec3(1.,.79,.48)*f.a*shaft + vec3(.0006,.00072,.00084)*f.b*(1.-evening);
+     }
+     gl_FragColor=vec4(glow*end/6.,exp(-.00215*end));
+     return;
+   }
+ }
  float Tair=1.;vec3 L=vec3(0.);
  float cloudA=rd.y>.0001?max(0.,(24.-eye.y)/rd.y):10000.;
  float cloudB=rd.y>.0001?max(0.,(118.-eye.y)/rd.y):10000.;
@@ -260,6 +282,8 @@ export function atmosphere(
   const fxWeather=new T.Vector3();
   const uniform = (v) => ({ value: v });
   const u = {
+    roomLight: residenceProbes,
+    evening: residenceNight,
     groves: uniform(groves),
     clouds: uniform(volume.volume),
     detail: uniform(volume.detail),

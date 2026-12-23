@@ -1,3 +1,4 @@
+import {loadArchitecture} from "./architecture.js";
 import {resolveWorld} from "./contact.js";
 import {adventure} from "./adventure.js";
 import {river} from "./river.js";
@@ -205,7 +206,7 @@ async function start() {
     texLoad("aerial_grass_rock_color.jpg", true, true),
     loader.loadAsync("assets/thomas.glb"),
     texLoad("trump-coin.webp",true),
-    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),
+    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),loadArchitecture(texLoad),
   ]);
   shared.macro.value = macro;
   transmission.flipY = false;

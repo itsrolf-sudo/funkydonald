@@ -1,0 +1,86 @@
+// Static occluder voxelisation for tools/residence_lighting.py. Coordinates
+// in metres match the residenceLight grid in the runtime shader.
+import * as T from "three";
+import { estate } from "../src/estate.js";
+import { washington } from "../src/dc.js";
+const W = 160,
+  D = 112,
+  H = 24;
+for (const dc of [true, false]) {
+  const data = new Uint8Array(W * D * H);
+  const scene = new T.Scene();
+  const site = (dc ? washington : estate)(scene, (m) => m);
+  const origin = new T.Vector3(dc ? 56 : 54, dc ? 2 : 1, dc ? -108 : 64);
+  site.update(0, 0, origin, { chapter: 1, bank: 0, guests: 0, scrutiny: 0 });
+  scene.updateMatrixWorld(true);
+  const M = new T.Matrix4(),
+    A = new T.Vector3(),
+    B = A.clone(),
+    C = A.clone(),
+    P = A.clone(),
+    Q = A.clone(),
+    R = A.clone();
+  function touch(a, b, c) {
+    const lo = Math.min(a.y, b.y, c.y),
+      hi = Math.max(a.y, b.y, c.y);
+    if (
+      hi < 0.16 ||
+      lo > 5.68 ||
+      Math.min(a.x, b.x, c.x) > 24 ||
+      Math.max(a.x, b.x, c.x) < -24 ||
+      Math.min(a.z, b.z, c.z) > 16 ||
+      Math.max(a.z, b.z, c.z) < -16
+    )
+      return;
+    // Ignore the ground and fine surface ornament. Sample the other
+    // triangles at a higher frequency than the lighting grid.
+    const steps = Math.max(
+      1,
+      Math.ceil(8 * Math.max(a.distanceTo(b), a.distanceTo(c))),
+    );
+    for (let j = 0; j <= steps; j++) {
+      P.lerpVectors(a, b, j / steps);
+      Q.lerpVectors(a, c, j / steps);
+      const n = Math.max(1, Math.ceil(P.distanceTo(Q) * 8));
+      for (let k = 0; k <= n; k++) {
+        R.lerpVectors(P, Q, k / n);
+        const x = Math.floor(((R.x + 24) * W) / 48),
+          y = Math.floor((R.y + 0.25) * 4),
+          z = Math.floor(((R.z + 16) * D) / 32);
+        if (x >= 0 && x < W && y > 0 && y < H && z >= 0 && z < D)
+          data[x + z * W + y * W * D] = 1;
+      }
+    }
+  }
+  scene.traverse((mesh) => {
+    if (
+      !mesh.isMesh ||
+      mesh.name === "Dinner guests" ||
+      mesh.material.isMeshBasicMaterial
+    )
+      return;
+    const g = mesh.geometry,
+      { position, finish } = g.attributes;
+    if (!finish) return;
+    for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+      if (mesh.isInstancedMesh) {
+        mesh.getMatrixAt(i, M);
+        M.premultiply(mesh.matrixWorld);
+      } else M.copy(mesh.matrixWorld);
+      function vertex(j, out) {
+        return out
+          .fromBufferAttribute(position, g.index ? g.index.getX(j) : j)
+          .applyMatrix4(M)
+          .sub(origin);
+      }
+      for (let k = 0; k < (g.index?.count ?? position.count); k += 3) {
+        const f = finish.getX(
+          finish.isInstancedBufferAttribute ? i : g.index ? g.index.getX(k) : k,
+        );
+        if ([9, 10, 12, 13, 17].includes(f)) continue;
+        touch(vertex(k, A), vertex(k + 1, B), vertex(k + 2, C));
+      }
+    }
+  });
+  process.stdout.write(data);
+}
