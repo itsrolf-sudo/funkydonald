@@ -161,3 +161,22 @@ district, with both shadow cascades refreshed at each angle.
 Close views submit more triangles in the main pass. Culling, lower detail
 at distance and the simplified shadows offset that increase over the
 sampled angles. These counts do not establish GPU time or frame rate.
+
+### Sound at the south drive
+
+The protesters share a 267 KiB stereo crowd recording created with Sound.
+Its two channels follow the left and right portions of the line. Each
+mix follows the same emphasis and jaw cues as the people in that group.
+The soundtrack contains ambient voices without a separate chant track.
+
+The existing audio context decodes the clip on approach, after a player
+gesture. The mix updates at most 25 times per second, even if the actors
+are outside the camera view. Individual voices fade out by 42 world units.
+A low-pass filter softens distant voices and muffles sound through the
+White House walls. Playback stops on departure and the game releases the
+decoded buffer after 12 seconds away.
+
+Run `node tools/check-protest-audio.mjs` to check the timing, panning,
+distance fade, doorway, campaign gates and source lifetime with a mock
+audio context. For a listening check, walk along the line, turn around,
+move through the front entrance and then travel away from Washington.

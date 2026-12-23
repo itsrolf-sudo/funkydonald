@@ -474,12 +474,18 @@ async function start() {
   let fps = 0,
     frame = 0,
     acc = 0;
-  document.addEventListener("visibilitychange", () => { last = performance.now(); });
+  document.addEventListener("visibilitychange", () => {
+    last = performance.now();
+    if (document.hidden) story.pauseCrowd();
+  });
   function loop(now) {
     requestAnimationFrame(loop);
     let elapsed = Math.max(0, (now - last) / 1000);
     last = now;
-    if (paused || blocked() || document.hidden) return;
+    if (paused || blocked() || document.hidden) {
+      story.pauseCrowd();
+      return;
+    }
     const dt = Math.min(elapsed, 0.09);
     updateTouch?.(dt);
     t += dt;

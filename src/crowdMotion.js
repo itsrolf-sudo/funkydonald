@@ -1,3 +1,4 @@
+import { actorClock, callCue, envelope } from "./protestCues.js";
 import { grip as gripPoint } from "./placard.js";
 import * as T from "three";
 
@@ -108,9 +109,6 @@ function monitor(weight, wide, tall) {
   aim(6, shoulder, startElbow, shoulder, elbow);
   aim(12, startElbow, finger, elbow, wrist);
 }
-function envelope(t, a, b, c, d) {
-  return step(t, a, b) * (1 - step(t, c, d));
-}
 const identity = new T.Matrix4();
 function write(data, k, matrix) {
   const a = matrix.elements;
@@ -126,18 +124,10 @@ function write(data, k, matrix) {
 // emphasis and release. The board trails the lifting hand at the peak.
 const waveAxis = new T.Vector3(-0.001, -0.257, 0.078).normalize();
 const twist = new T.Matrix4();
-const timing = [0.31, 1.85, 3.23, 1.63, 3.42],
-  intensity = [0.87, 1, 0.82, 0.96, 0.76];
+const intensity = [0.87, 1, 0.82, 0.96, 0.76];
 function call(actor, t, clock) {
-  const i = actor.variant;
-  const bar = (t + 12.6 - timing[i] + 0.079 * sin(clock * 0.9)) % 12.6;
-  const answer = (t + 10.6 - 0.127 * i + 0.145 * cos(clock * 0.52)) % 10.6;
-  const main = envelope(bar, 0.14, 0.46, 1.37, 2.01);
-  const second = envelope(answer, 6.07, 6.49, 7.24, 7.81);
-  actor.voice = Math.max(main, 0.85 * second);
-  actor.accent =
-    main * (0.5 + 0.5 * cos(10.9 * bar - 0.58)) +
-    second * (0.5 + 0.5 * sin(12 * answer + 1.52));
+  callCue(actor, t, clock);
+  const { variant: i, bar, main, second, answer } = actor;
   actor.raise =
     intensity[i] *
     Math.max(
@@ -233,8 +223,7 @@ export function pose(data, id, actor, t, lod) {
   const pace = actor.pace || 0,
     phase = actor.phase || 0,
     stun = actor.stun || 0;
-  const f = seed * 1.717,
-    clock = t * (0.92 + 0.14 * sin(f)) + f;
+  const clock = actorClock(seed, t);
   const breath = sin(clock * 1.93) * 0.0041 + sin(clock * 2.75) * 0.0011;
   const nod = sin(clock * 3.1) * 0.018;
   const sway = 0.013 * sin(clock * 1.16) + 0.009 * cos(clock * 2.6);

@@ -1,3 +1,10 @@
+import {
+  originX,
+  originZ,
+  line,
+  seeds,
+  protestPresent,
+} from "./protestCues.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { crowdBuilder } from "./crowdTools.js";
@@ -9,16 +16,6 @@ import { placard, placardSilhouette } from "./placard.js";
 import { covers } from "./landmarkVisibility.js";
 
 const signs = { value: null };
-const originX = 65.38,
-  originZ = -87.79;
-// Location, orientation and individual proportions in front of the south drive.
-const line = [
-  [-4, 0.94, 0.53, 0.962, 0.983],
-  [-2.29, 0.46, 0.79, 1.027, 0.977],
-  [-0.22, -0.17, 0.46, 1.048, 1.096],
-  [1.82, -0.51, 0.91, 0.941, 0.955],
-  [4, -1.36, 0.66, 1.008, 1.031],
-];
 // Skin, hair, jacket, trousers, stitching, shirt.
 const dye = [
   [0xd59268, 0x3d281f, 0x447399, 0x8c694b, 0xe6bf79, 0xfff1d8],
@@ -27,7 +24,6 @@ const dye = [
   [0x85482e, 0x241b1e, 0x31526b, 0x3c3841, 0xe3803c, 0xf9efdf],
   [0xe6ab89, 0xa8a7a3, 0x306d68, 0x5f4336, 0xdd6b43, 0xffe6cc],
 ];
-const seeds = [9, 18, 14, 7, 12];
 
 // Lightweight articulated shadow caster with a separate silhouette for the board.
 // The real outfit and the proxy share a pose, including both elbows and hands.
@@ -237,8 +233,7 @@ export function demonstration(root, instrument, camera) {
     const eye = camera?.position ?? p;
     if (
       indoors ||
-      s.underground ||
-      !(s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1) ||
+      !protestPresent(s) ||
       (eye.x - originX) ** 2 + (eye.z - originZ) ** 2 > 97 ** 2
     ) {
       mesh.visible = false;
