@@ -62,3 +62,38 @@ pair downloads about 1.78 MB and requires more GPU memory after decoding.
 The Palm Beach view adds three main draw submissions on average while
 drawing fewer triangles. Actual frame times require a browser on the
 intended hardware.
+
+## Presidential fleet
+
+The six vehicles share three limousine meshes and three helicopter meshes.
+All six levels occupy 874,119 bytes of vertex and index buffers in total.
+The profile's per-district buffer count covers the meshes initially attached
+to the scene, excluding the other detail levels in the shared cache.
+Each visible vehicle uses one opaque draw. The stationary cars share their
+shadow pass with the gardens. The aircraft have a separate low-detail shadow
+range that uses the same rotor angles as the visible blades.
+
+The two UASTC KTX2 textures total 1.62 MB for download and about 2.58 MB
+in GPU memory with 8-bit-per-pixel block compression and mipmaps. The WebP
+fallback pair downloads 0.55 MB and takes about 10.3 MB after decoding.
+Each vehicle samples the corresponding local reflection probe. Moving
+characters and temporary props are excluded from the reflection bake.
+
+After editing the insignia or details, run `python tools/vehicle_atlas.py`.
+After changing the parking locations or exterior geometry, regenerate the
+garden maps, then run `python tools/vehicle_probes.py`. Both scripts use
+NumPy, Pillow and basisu on PATH. The livery uses DejaVu fonts and the probe
+bake uses ModernGL with EGL and the game's Node dependencies.
+
+Run `node tools/check-fleet.mjs` for placement, gear contact, markings,
+detail levels, shadow ranges, and flight clearance. The existing 14 camera
+poses in `tools/profile-landmarks.mjs` give these mean submission counts.
+Approaching a vehicle activates its full mesh with 7,966 triangles per car
+or 6,768 per helicopter. Individual views can cost more than before.
+
+| District | Build | Main draws | Main triangles | Shadow draws | Shadow triangles |
+|---|---|---:|---:|---:|---:|
+| Washington | Gardens | 34 | 39,448 | 34 | 45,727 |
+| Washington | Fleet | 32 | 38,637 | 34 | 44,148 |
+| Palm Beach | Gardens | 12 | 48,159 | 9 | 58,921 |
+| Palm Beach | Fleet | 12 | 48,188 | 9 | 57,355 |

@@ -57,7 +57,9 @@ function submissions(frustum, shadow = false) {
       instances = mesh.isInstancedMesh ? mesh.count : 1;
     if (!instances) return;
     const count = g.index?.count ?? g.attributes.position.count;
-    const { start, count: length } = g.drawRange;
+    // Vehicles select a compact silhouette in onBeforeShadow.
+    const { start, count: length } = shadow && g.userData.shadowRange
+      ? g.userData.shadowRange : g.drawRange;
     function draw(mat, groupStart = 0, groupSize = count) {
       if (!mat?.visible) return;
       const size =

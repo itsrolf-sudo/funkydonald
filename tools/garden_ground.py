@@ -87,6 +87,20 @@ def bake(dc,p):
         u=(x[s]-cx)/w
         v=(z[s]-cz)/d
         ao[s]*=1-np.exp(-(u*u+v*v)*1.66)*f
+    # Parked limousines face +X in Washington and +Z at the resort. Use
+    # their local axes so the tyre contact follows the tread in limousine.js.
+    def axes(across,along):
+        return (along,-across) if dc else (across,along)
+    for cx,cz in ([(-13,15.2),(11,15.2)] if dc else [(-4.2,21.6),(4.2,21.6)]):
+        s=inside(cx,cz,4.4)
+        u,v=axes(x[s]-cx,z[s]-cz)
+        # A soft rounded oval below the chassis, independent of sun direction.
+        ao[s]*=1-.49*np.exp(-((u/1.06)**4+(v/2.73)**4))
+        for axle in (-1.815,1.815):
+            for tread in (-.871,.871):
+                dx,dz=axes(tread,axle)
+                shadow(cx+dx,cz+dz,*((.51,.35) if dc else (.35,.51)),.34)
+                shadow(cx+dx,cz+dz,.18,.18,.51)
     def glow(cx,cz,w,strength):
         s=inside(cx,cz,w*2.55)
         dist=((x[s]-cx)**2+(z[s]-cz)**2)/w**2

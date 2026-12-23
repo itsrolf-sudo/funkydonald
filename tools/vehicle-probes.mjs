@@ -1,0 +1,100 @@
+// Export each estate in world space for the offline reflection bake.
+import * as T from "three";
+import { estate } from "../src/estate.js";
+import { washington } from "../src/dc.js";
+import fs from "node:fs";
+import { berths } from "../src/fleet.js";
+import { join } from "node:path";
+const temp = process.argv[2];
+fs.writeFileSync(join(temp, "positions.json"), JSON.stringify(berths));
+
+for (const dc of [true, false]) {
+  const scene = new T.Scene();
+  const building = (dc ? washington : estate)(scene, (m) => m);
+  const floor = new T.Mesh(new T.PlaneGeometry(72, 72).rotateX(-Math.PI / 2));
+  floor.position.set(dc ? 56 : 54, dc ? 2 : 1, dc ? -118 : 67);
+  floor.name = "gardenFloor";
+  scene.add(floor);
+  building.update(1 / 60, 12, new T.Vector3(...berths[dc ? 0 : 3]), {
+    bank: dc ? 0 : 5e7,
+    chapter: 2,
+    guests: 0,
+    scrutiny: 0,
+  });
+  scene.updateMatrixWorld(true);
+  let arrays = [],
+    mat = new T.Matrix4(),
+    im = new T.Matrix4(),
+    nm = new T.Matrix3(),
+    rgb = new T.Color(),
+    pos = new T.Vector3(),
+    norm = new T.Vector3();
+  scene.traverseVisible((m) => {
+    if (!m.isMesh || m.geometry.attributes.fleetFlags) return;
+    let g = m.geometry,
+      a = g.attributes;
+    if (!a.normal) return;
+    for (let k = 0; k < (m.isInstancedMesh ? m.count : 1); k++) {
+      mat.copy(m.matrixWorld);
+      im.identity();
+      rgb.setHex(a.uv && !a.finish ? 0xffebbc : 0xffffff);
+      if (m.isInstancedMesh) {
+        m.getMatrixAt(k, im);
+        mat.multiply(im);
+        if (m.instanceColor) m.getColorAt(k, rgb);
+      }
+      nm.getNormalMatrix(mat);
+      let count = Math.min(
+        g.drawRange.count,
+        g.index?.count ?? a.position.count,
+      );
+      let d = new Float32Array(count * 13),
+        step = 0;
+      for (let i = 0; i < count; i++) {
+        let j = g.index ? g.index.getX(i) : i;
+        pos
+          .fromBufferAttribute(a.position, j)
+          .applyMatrix4(mat)
+          .toArray(d, step);
+        pos
+          .fromBufferAttribute(a.position, j)
+          .applyMatrix4(im)
+          .toArray(d, step + 3);
+        norm
+          .fromBufferAttribute(a.normal, j)
+          .applyNormalMatrix(nm)
+          .toArray(d, step + 6);
+        rgb.toArray(d, step + 9);
+        if (a.color) {
+          d[step + 9] *= a.color.getX(j);
+          d[step + 10] *= a.color.getY(j);
+          d[step + 11] *= a.color.getZ(j);
+        }
+        d[step + 12] = a.finish
+          ? a.finish.getX(a.finish.isInstancedBufferAttribute ? k : j)
+          : a.uv && a.uv.getX(j) > 0.75 && a.uv.getY(j) > 0.75
+            ? 17
+            : 20;
+        if (m.name === "gardenFloor") d[step + 12] = 30;
+        if (m.name === "Botanical borders") {
+          d[step + 12] = 40 + a.finish.getX(k);
+          d[step + 3] = a.uv.getX(j);
+          d[step + 4] = a.uv.getY(j);
+          d[step + 5] = a.finish.getY(k);
+        }
+        if (
+          m.name === "Box hedges and ornamental trees" ||
+          m.name === "Garden lanterns and furniture"
+        )
+          d[step + 12] += 60;
+        if (a.flow) d[step + 12] = 31;
+        step += 13;
+      }
+      arrays.push(Buffer.from(d.buffer));
+    }
+  });
+  fs.writeFileSync(
+    join(temp, dc ? "capital" : "resort"),
+    Buffer.concat(arrays),
+  );
+}

@@ -1,3 +1,4 @@
+import { courtShadows } from "./fleet.js";
 import * as T from "three";
 import { rng } from "./land.js";
 import { builder } from "./estateFinish.js";
@@ -232,7 +233,9 @@ export function gardens(parent, instrument, dc, camera, wall) {
       h * 0.315,
     );
   }
+  const bindCourt = courtShadows(b, dc, center);
   const clipped = flush(root, "Box hedges and ornamental trees");
+  bindCourt(clipped);
   for (const [x, z, w, d, h] of plot.rails) {
     box(0xe5ecce, 1, x, h * 0.935, z, w - 0.062, 0.107, d - 0.062);
   }

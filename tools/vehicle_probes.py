@@ -1,0 +1,147 @@
+"""Rebuild the six local reflection probes with Python, ModernGL (EGL),
+NumPy, Pillow, basisu and Node after npm ci. No framebuffer captures at runtime.
+"""
+from PIL import Image
+import json,numpy as np,moderngl as G,gzip
+c=G.create_standalone_context(backend='egl')
+from pathlib import Path
+import subprocess,tempfile,os
+os.chdir(Path(__file__).resolve().parents[1])
+src=open('src/architecture.js').read()
+def glsl(s):return src.split("const "+s+"GLSL = `")[1].split('`')[0].replace('varying ','in ')
+p=c.program(vertex_shader="""#version 330
+in vec3 wp,lp,norm,clr;
+in float id;
+uniform vec3 forward, right, top, cameraPosition;
+out vec3 C,fP,fN,vSite;
+out float fKind;
+void main(){ fN=norm; fKind=id; fP=lp; vSite=wp; vec3 q=wp-cameraPosition;
+ float z=dot(q,forward);
+ gl_Position=vec4(dot(q,right),dot(q,top),z*1.001-.16,z); C=clr;}""",
+fragment_shader="""#version 330
+in vec3 C,vSite;
+uniform vec3 cameraPosition;
+uniform float exterior;uniform sampler2D garden; uniform sampler2D flora;
+out vec4 Frag;
+mat4 viewMatrix=mat4(1.);
+vec3 inverseTransformDirection(vec3 d,mat4 m){return d;}
+"""+glsl("surf")+glsl("interior")+"""
+void main(){
+vec3 normal=normalize(fN);vec3 vViewPosition=cameraPosition-vSite;
+float roughnessFactor=1.,metalnessFactor=0.;
+vec4 diffuseColor=vec4(C,1.);
+vec3 totalEmissiveRadiance=vec3(0.);
+"""+glsl("finish")+"""
+
+if(fKind>=29.){
+  totalEmissiveRadiance=vec3(0.);
+  normal=normalize(fN);
+  metalnessFactor=0.;
+  bool dc=vSite.z<0.;
+  vec2 gUV=(vSite.xz-(dc?vec2(20.,-154.):vec2(18.,-41.)))/vec2(72.,144.);
+  vec4 yard=texture(garden,gUV);
+  if(fKind<30.5)diffuseColor.rgb=pow(yard.rgb,vec3(2.2));
+  else if(fKind<32.)diffuseColor.rgb=vec3(.19,.62,.77);
+  else if(fKind<59.){
+    float tile=floor(fKind+.5)-40.;
+    vec4 flower=texture(flora,(vec2(mod(tile,4.),floor(tile*.25))+vec2(fP.x,1.-fP.y))*.25);
+    if(flower.a<.285)discard;
+    diffuseColor.rgb=pow(flower.rgb,vec3(2.2))*fP.z*mix(.54,1.12,fP.y);
+    totalEmissiveRadiance=diffuseColor.rgb*.16;
+    normal=normalize((gl_FrontFacing?normal:-normal)*.57+vec3(0.,.82,0.));
+  }else if(abs(fKind-61.)<.45){
+    vec2 q=vec2(abs(fN.z)>abs(fN.x)?vSite.x:vSite.z,vSite.y);
+    if(abs(fN.y)>.73)q=vSite.xz;
+    diffuseColor.rgb=C*pow(textureGrad(flora,.752+fract(q*.84)*.246,dFdx(q)*.205,dFdy(q)*.205).rgb,vec3(2.2));
+  }else if(abs(fKind-65.)<.45)totalEmissiveRadiance=vec3(3.,1.44,.47);
+  else diffuseColor.rgb=C;
+}
+vec3 sunlight=vec3(1.,.7,.42)*max(0.,dot(normal,normalize(vec3(.294,.261,-1.))))*1.24*exterior;
+vec3 lit=diffuseColor.rgb*(sunlight+mix(vec3(.18,.135,.09),vec3(.37,.4,.43),normal.y*.5+.5))*(1.-.68*metalnessFactor)+totalEmissiveRadiance;
+vec3 spec=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
+vec3 x=.95*residenceLight(vSite,normal,lit,diffuseColor.rgb,spec,max(0.,1.-roughnessFactor*1.32));
+Frag=vec4(x,1.);
+}""")
+N=384
+f=c.framebuffer([c.texture((N,N),4,dtype='f2')],c.depth_renderbuffer((N,N)))
+f.use();c.enable(G.DEPTH_TEST)
+img=Image.open('dist/assets/architecture-lite.webp').convert('RGBA')
+atlas=c.texture(img.size,4,img.tobytes())
+atlas.build_mipmaps();atlas.use(0)
+probes=c.texture3d((160,112,48),4,gzip.open("dist/assets/residences.bin.gz","rb").read())
+probes.use(1)
+p['finishAtlas'].value=0;p['roomLight'].value=1
+extra=[]
+for j,name in enumerate(['parterres','botanical']):
+ tmp=Image.open('dist/assets/'+name+'-lite.webp').convert('RGBA')
+ tex=c.texture(tmp.size,4,tmp.tobytes())
+ tex.build_mipmaps();tex.use(j+2);extra.append(tex);p[['garden','flora'][j]].value=j+2
+p["evening"].value=0
+p["exterior"].value=1
+
+# Decode the Y-up octahedron used by the clear coat. Render a six-sided
+# panorama and reproject with a mirrored gutter for the last three mip levels.
+S=368
+v,u=(np.mgrid[:S,:S]+.5)*2/S-1
+y=1-np.abs(u)-np.abs(v)
+x=np.where(y>=0,u,(1-np.abs(v))*np.sign(u))
+z=np.where(y>=0,v,(1-np.abs(u))*np.sign(v))
+dirs=np.stack([x,y,z],-1)
+dirs/=np.linalg.norm(dirs,axis=2,keepdims=True)
+axes=[]
+for i,axis in enumerate(np.eye(3)):
+    for sign in [-1,1]:
+        forward=axis*sign
+        right=np.eye(3)[(i+1)%3]
+        up=np.cross(right,forward)
+        active=(dirs@forward>0)&(np.argmax(abs(dirs),axis=-1)==i)
+        vec=dirs[active]
+        ps=vec/(vec@forward)[:,None]
+        cols=((ps@right)*.5+.5)*(N-1)
+        rows=((ps@up)*.5+.5)*(N-1)
+        axes.append((forward,right,up,active,np.rint(rows).astype(int),np.rint(cols).astype(int)))
+
+# Hazy horizon and directional sky. Direct solar highlights stay dynamic.
+x,y,z=dirs.transpose(2,0,1)
+def channel(x):
+    return x[:,:,None]
+gold=np.maximum(0,(.294*x+.261*y-z)/1.076)**8
+elevation=np.maximum(0,y)**.48
+sky=[1.08,1.04,.986]+channel(elevation)*[-.677,-.412,-.033]+channel(gold)*[1.38,.819,.425]
+sky+=channel(.067*np.sin(24*y+2*np.sin(x*8)+z*12)+.056*np.cos(36*y+np.sin(z*18)))*[1.,.94,.72]
+sky=np.where(channel(y<0),[.126,.149,.065],sky)
+def capture(vao,eye):
+    result=sky.copy()
+    p["cameraPosition"].value=eye
+    for face,side,up,active,rows,cols in axes:
+        f.clear(0,0,0,0)
+        p["forward"].value=tuple(face)
+        p["right"].value=tuple(side)
+        p["top"].value=tuple(up)
+        vao.render()
+        linear=np.frombuffer(f.read(components=4,dtype='f4'),np.float32).reshape(N,N,4)[rows,cols]
+        result[active]=np.where(linear[:,3:]>0,linear[:,:3],result[active])
+    encoded=(np.sqrt(np.clip(result/3,0,1))*255+.5).astype('uint8')
+    patch=np.pad(encoded,((8,8),(8,8),(0,0)),mode="symmetric")
+    patch[:8]=patch[:8,::-1]
+    patch[-8:]=patch[-8:,::-1]
+    patch[:,:8]=patch[::-1,:8]
+    patch[:,-8:]=patch[::-1,-8:]
+    return Image.fromarray(patch)
+
+out=Image.new('RGB',(3*N,2*N))
+with tempfile.TemporaryDirectory() as folder:
+    subprocess.run(['node','tools/vehicle-probes.mjs',folder],check=True)
+    positions=json.loads((Path(folder)/"positions.json").read_text())
+    for j,name in enumerate(["capital","resort"]):
+        buf=c.buffer((Path(folder)/name).read_bytes())
+        vao=c.vertex_array(p,[(buf,'3f 3f 3f 3f 1f','wp','lp','norm','clr','id')])
+        for i in range(3):
+            out.paste(capture(vao,positions[3*j+i]),(i*N,j*N))
+        vao.release()
+        buf.release()
+    png=Path(folder)/'reflection.png'
+    out.save(png)
+    subprocess.run(['basisu','-file',str(png),'-ktx2','-uastc','-uastc_level','2','-uastc_rdo_l','0.9','-linear','-mipmap',
+        '-output_file','dist/assets/motor-paint.ktx2'],check=True)
+out.save('dist/assets/motor-paint-lite.webp',quality=93,method=6)

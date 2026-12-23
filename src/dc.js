@@ -1,3 +1,4 @@
+import { fleet, westPad } from "./fleet.js";
 // Washington, the Mall and the Exchange share one small painted detail atlas.
 // Heights below are measured from the plaza. Only physical walls and furnishings
 // go into the collision list. Cornices, panel mouldings and artwork stay visual.
@@ -306,8 +307,7 @@ export function washington(scene, instrument, camera) {
   }
   for (const m of [indoor, plaster, bronze]) m.vertexColors = true;
   const batches = [],
-    flags = [],
-    rotors = [];
+    flags = [];
   let bucket, mat, panels, details;
   const dummy = new T.Object3D(),
     color = new T.Color();
@@ -1742,98 +1742,15 @@ export function washington(scene, instrument, camera) {
   const market = finish();
 
   begin(56, -101, 132);
-  function limo(x, z) {
-    block(x, z, 5.36, 2.01, 0.86, black);
-    box(x, 1.08, z, 3.57, 0.558, 1.89, glass);
-    box(x, 1.42, z, 3.45, 0.16, 1.93, black);
-    box(x, 0.22, z, 5.49, 0.13, 2.08, trim);
-    for (const s of [-1, 1]) {
-      for (const j of [-1, 1]) {
-        cyl(
-          x + s * 1.77,
-          0.38,
-          z + j * 1.016,
-          0.73,
-          0.17,
-          0.73,
-          black,
-          0,
-          0,
-          1.57,
-        );
-        cyl(
-          x + s * 1.77,
-          0.38,
-          z + j * 1.118,
-          0.42,
-          0.064,
-          0.42,
-          trim,
-          0,
-          0,
-          1.57,
-        );
-        box(
-          x + s * 2.703,
-          0.68,
-          z + j * 0.696,
-          0.08,
-          0.25,
-          0.46,
-          s === 1 ? ivory : red,
-        );
-      }
-      box(x, 0.876, z + s * 0.975, 5.2, 0.04, 0.086, trim);
-      box(x, 1.12, z + s * 0.942, 0.2, 0.63, 0.05, black);
-      panel(
-        1,
-        x - 0.47,
-        0.653,
-        z + s * 1.01,
-        0.448,
-        0.448,
-        s > 0 ? 0 : 3.14159,
-        0,
-        circle,
-      );
-    }
-  }
   for (const side of [-1, 1])
     box(56, 0.031, -92.8 + side * 2.08, 45, 0.069, 0.22, trim);
-  limo(43, -92.8);
-  limo(67, -92.8);
-  // Marine One, parked on the west lawn.
-  const hx = 39,
-    hz = -118;
-  cyl(hx, 0.025, hz, 10, 0.082, 10, 0x6a7661);
+  for (const x of [43, 67]) wall(x, -92.8, 5.36, 2.01, .86);
+  // Keep the entire rotor disc clear of the north-west corner.
+  const [hx, hz] = westPad;
+  cyl(hx, -0.106, hz, 9.75, 0.344, 9.75, 0x6a7661);
   for (const s of [-1, 1]) box(hx + s, 0.07, hz, 0.42, 0.036, 3.38, ivory);
   box(hx, 0.073, hz, 2, 0.036, 0.4, ivory);
-  orb(hx, 1.66, hz, 4.78, 2.33, 2.49, 0x18362d);
-  orb(hx - 0.14, 2.23, hz, 4.46, 1.48, 2.38, ivory);
-  orb(hx - 1.37, 2.04, hz, 2.32, 1.41, 2.12, glass);
-  box(hx + 3.5, 1.84, hz, 4.43, 0.46, 0.45, 0x18362d, 0, 0.12);
-  box(hx + 5.35, 2.67, hz, 0.79, 1.91, 0.28, 0x18362d, 0, -0.25);
   wall(hx, hz, 4.9, 2.42, 2.95);
-  for (const s of [-1, 1]) {
-    box(hx, 0.31, hz + s * 0.89, 3.76, 0.17, 0.18, black);
-    for (const j of [-1, 1])
-      box(hx + j * 1.42, 0.68, hz + s * 0.89, 0.14, 0.86, 0.12, trim);
-    for (let j = 0; j < 3; j++)
-      box(hx + 0.67 * j - 0.28, 2.09, hz + s * 1.113, 0.53, 0.61, 0.086, glass);
-  }
-  cyl(hx, 3.14, hz, 0.21, 0.91, 0.21, black);
-  const rotor = new T.Group();
-  rotor.position.set(hx, 3.59, hz);
-  for (const yaw of [0, TAU / 4]) {
-    const blade = new T.Mesh(
-      new T.BoxGeometry(10.46, 0.074, 0.18),
-      new T.MeshStandardMaterial({ color: black }),
-    );
-    blade.rotation.y = yaw;
-    rotor.add(blade);
-  }
-  rotors.push(rotor);
-  bucket.add(rotor);
   function person(x, z, press) {
     const skin = x % 2 > 0.87 ? 0x8e513a : 0xe7b17c;
     const suit = press ? navy : red;
@@ -1884,6 +1801,7 @@ export function washington(scene, instrument, camera) {
     person(61.38 + i * 2, -87.79 + 0.53 * Math.cos(i * 5), false);
   const march = finish();
 
+  const motorcade = fleet(group, instrument, true, camera);
   const gardenUpdate = gardens(group, instrument, true, camera,
     (x, z, w, d, h) => wall(56 + x, -108 + z, w, d, h));
   const fountains = [[56, -87.02], [74, -139]];
@@ -1935,7 +1853,7 @@ export function washington(scene, instrument, camera) {
     march.visible =
       march.visible && (s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1);
     march.position.x = 0.147 * Math.sin(1.28 * t);
-    if (rotor.parent.visible) rotor.rotation.y = t * 5;
+    motorcade(t, p, s);
     for (const flag of flags) {
       flag.visible = flag.position.distanceToSquared(p) < 154 ** 2;
       if (

@@ -103,7 +103,7 @@ function cellsFor(mesh, offset) {
 
 // A wall hides a box only if every corner projects strictly within that
 // wall. Use the minimum and maximum perspective ratios on each axis.
-function covers(w, eye, box) {
+export function covers(w, eye, box) {
   const { min, max } = box;
   const e = w.x ? eye.x : eye.z,
     d = w.plane - e;

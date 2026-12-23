@@ -1,3 +1,4 @@
+import { fleet } from "./fleet.js";
 import * as T from "three";
 import { gardens as plantGardens } from "./gardens.js";
 import { landmarkVisibility } from "./landmarkVisibility.js";
@@ -718,6 +719,7 @@ export function estate(scene, instrument, hero, camera) {
   );
   const vault = treasury(vaultRoot, walls);
   const grounds = landscape(root, b, block, hero, instrument);
+  const motorcade = fleet(root, instrument, false, camera);
   const gardenUpdate = plantGardens(root, instrument, false, camera, block);
   function update(dt, t, p, s) {
     const d = Math.hypot(p.x - cx, p.z - cz),
@@ -738,6 +740,7 @@ export function estate(scene, instrument, hero, camera) {
     if (room.visible || facade.visible) cullDetails();
     grounds(t, d, bank, s);
     gardenUpdate(t, p, s);
+    motorcade(t, p, s);
   }
   return {
     root,
@@ -892,50 +895,7 @@ function landscape(root, b, block, hero, instrument) {
       box(gold, 8, x, 2.44, 31.4, 0.117, 0.117, 0.117, 0, 0, 0.784);
     }
   }
-  // Presidential limousines with brightwork and shaded glass.
-  for (const s of [-1, 1]) {
-    const x = 4.2 * s,
-      z = 21.6;
-    box(s < 0 ? pearl : ink, 3, x, 0.64, z, 1.86, 0.78, 5.59);
-    box(glass, 3, x, 1.23, z, 1.71, 0.69, 3.58);
-    box(ink, 3, x, 1.6, z, 1.72, 0.12, 3.6);
-    for (const side of [-1, 1]) {
-      for (const d of [-1, 1])
-        pin(
-          ink,
-          0,
-          x + side * 0.9,
-          0.36,
-          z + 1.77 * d,
-          0.35,
-          0.24,
-          0.35,
-          0,
-          0,
-          rad,
-        );
-      for (const d of [-1, 1])
-        pin(
-          stone,
-          8,
-          x + side * 1.016,
-          0.36,
-          z + 1.77 * d,
-          0.23,
-          0.04,
-          0.23,
-          0,
-          0,
-          rad,
-        );
-      box(stone, 8, x + 0.92 * side, 0.83, z, 0.036, 0.053, 5.5);
-      box(ink, 0, x + 0.853 * side, 1.26, z, 0.08, 0.68, 0.17);
-      box(stone, 9, x + 0.654 * side, 0.76, z + 2.81, 0.35, 0.16, 0.039);
-      box(red, 9, x + 0.61 * side, 0.73, z - 2.81, 0.43, 0.16, 0.039);
-    }
-    box(gold, 8, x, 0.64, z + 2.813, 0.79, 0.39, 0.05);
-    block(x, z, 1.99, 5.6, 1.7);
-  }
+  for (const x of [-4.2, 4.2]) block(x, 21.6, 1.99, 5.6, 1.7);
   flush(gardens, "Motor court and gates");
   // This sloped strand meets the waterline and the terrain cut on the east side.
   box(0xecd69f, 4, 30.97, -0.08, 3.45, 6.3, 0.19, 60.71);
@@ -962,21 +922,6 @@ function landscape(root, b, block, hero, instrument) {
     disabled: true,
   };
   // A resident helicopter at the pad and an occasional flight over the coast.
-  const heli = group(root, "Executive One");
-  orb(pearl, 3, 0, 0, 0, 1.14, 1.08, 2.39);
-  orb(glass, 3, 0, 0.16, 1.15, 1.12, 0.88, 1.58);
-  rod(pearl, 0, [0, 0, -1], [0, 0.67, -6.1], 0.29);
-  rod(red, 0, [0, 0.68, -6.1], [0, 1.9, -6.7], 0.26, true);
-  for (const s of [-1, 1]) {
-    rod(ink, 0, [0.77 * s, -1.26, -1.94], [0.77 * s, -1.26, 1.92], 0.069);
-    for (const z of [-1, 1])
-      rod(ink, 0, [0.77 * s, -1.26, z], [0.55 * s, -0.61, z], 0.062);
-  }
-  pin(ink, 0, 0, 0.89, -0.06, 0.123, 1.2, 0.123);
-  flush(heli, "Executive helicopter");
-  for (const a of [0, rad]) box(ink, 0, 0, 1.41, 0, 9.75, 0.055, 0.17, 0, a);
-  const rotor = flush(heli, "Rotor", false);
-  rotor.matrixAutoUpdate = true;
   disk(ink, 11, -14, 0.044, -20.46, 5.29, 0.135, 5.29);
   ring(pearl, 0, -14, 0.12, -20.46, 4.31, 4.31, 0.18, rad);
   box(pearl, 0, -14, 0.12, -20.46, 2.74, 0.02, 0.56);
@@ -1088,14 +1033,6 @@ function landscape(root, b, block, hero, instrument) {
     pool.visible = bank >= 1e7;
     poolFloor.disabled = !pool.visible;
     pad.visible = bank >= 5e7;
-    const flight = bank >= 5e7 ? Math.max(0, Math.cos(t * 0.136)) ** 2 : 1;
-    heli.position.set(
-      -14 + (58 + 17 * Math.cos(t * 0.21)) * flight,
-      1.43 + flight * (17 + Math.sin(t)),
-      -20.46 + flight * (18 + 27 * Math.sin(t * 0.21)),
-    );
-    heli.rotation.y = 0.2 + flight * Math.sin(t * 0.21);
-    rotor.rotation.y = t * 27;
     yacht.visible = bank >= 5e8;
     yacht.position.set(
       46,
