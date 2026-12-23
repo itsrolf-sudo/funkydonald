@@ -17,9 +17,11 @@ const timing = [0.31, 1.85, 3.23, 1.63, 3.42];
 export function protestPresent(s) {
   return !s.underground && (s.bank >= 1e4 || s.scrutiny > 1 || s.chapter === 1);
 }
+export function actorRate(seed) {
+  return 0.92 + 0.14 * sin(seed * 1.717);
+}
 export function actorClock(seed, t) {
-  const phase = seed * 1.717;
-  return t * (0.92 + 0.14 * sin(phase)) + phase;
+  return t * actorRate(seed) + seed * 1.717;
 }
 export function envelope(t, a, b, c, d) {
   return step(t, a, b) * (1 - step(t, c, d));

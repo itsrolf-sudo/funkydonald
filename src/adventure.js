@@ -6,6 +6,7 @@ import { installBuildings, refuge } from "./regions.js";
 import { campaign } from "./campaign.js";
 import { gameUI } from "./interface.js";
 import { trail } from "./trail.js";
+import { receptionAudio } from "./receptionAudio.js";
 import { protestAudio } from "./protestAudio.js";
 import { pursuit } from "./pursuit.js";
 import { cue, weatherSystem } from "./weather.js";
@@ -59,7 +60,8 @@ export function adventure(
   );
   const { s } = game;
   const crowd = protestAudio();
-  const running = pursuit(scene, instrument, game, camera),
+  const events = receptionAudio(city.arrivals, home.arrivals);
+  const running = pursuit(scene, instrument, game, camera, events.snapshot),
     special = trail(scene, face, game, P);
   ui = gameUI(game, P, avatar, camera, controls);
   const effects = avatar.effects;
@@ -94,6 +96,7 @@ export function adventure(
     city.update(dt, t, p, s);
     crowd.update(t, p, camera, s);
     home.update(dt, t, p, s);
+    events.update(t, p, camera, s);
     home.vaultRoot.visible = s.underground;
     if (s.underground) home.root.visible = false;
     running.update(dt, t, p, s);
@@ -117,7 +120,10 @@ export function adventure(
     frame,
     start,
     prepare,
-    pauseCrowd: crowd.stop,
+    pauseCrowd() {
+      crowd.stop();
+      events.stop();
+    },
     weather: atmosphere.weather,
     canChase: () => !s.stun && !s.underground && !refuge(p.x, p.z) && !s.decoy,
     frozen: () => s.news > 0 || s.ending > 0,

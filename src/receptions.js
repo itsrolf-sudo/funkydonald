@@ -165,7 +165,7 @@ export function reception(parent, instrument, dc, camera) {
   root.name = dc ? "White House detail" : "Palm Beach detail";
   parent.add(root);
   const draw = ensemble(root, instrument, people, camera);
-  return (t, p, s) => {
+  function update(t, p, s) {
     const eye = camera?.position ?? p;
     root.visible =
       !s.underground &&
@@ -176,5 +176,6 @@ export function reception(parent, instrument, dc, camera) {
         (s.guests || 0) >= a.unlock && !(a.role === "press" && s.mute > 0);
     }
     draw(t, p, hidden);
-  };
+  }
+  return Object.assign(update, { people, walls });
 }

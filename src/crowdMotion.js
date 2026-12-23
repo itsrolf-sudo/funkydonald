@@ -1,4 +1,13 @@
 import { actorClock, callCue, envelope } from "./protestCues.js";
+import {
+  cameraLift,
+  conversationPhase,
+  flashStrength,
+  guestTalk,
+  nextFlash,
+  photoPhase,
+  pressTalk,
+} from "./receptionCues.js";
 import { grip as gripPoint } from "./placard.js";
 import * as T from "three";
 
@@ -228,27 +237,22 @@ export function pose(data, id, actor, t, lod) {
   const nod = sin(clock * 3.1) * 0.018;
   const sway = 0.013 * sin(clock * 1.16) + 0.009 * cos(clock * 2.6);
   if (march) call(actor, t, clock);
-  const conversation = (t + actor.pair * 2.42 + (actor.reply ? 4.4 : 0)) % 8.8;
+  const conversation = conversationPhase(actor, t);
+  const shot = photoPhase(clock);
+  if (press && !live) actor.nextFlash = nextFlash(seed, shot, t);
   const talk = march
     ? actor.voice
-    : guard || press || live
+    : guard || live
       ? 0
-      : envelope(conversation, 0.06, 0.54, 3.31, 3.94);
+      : press
+        ? pressTalk(shot)
+        : guestTalk(conversation);
   const listen =
     march || guard || press || live
       ? 0
       : envelope(conversation, 4.78, 5.07, 5.48, 5.97);
-  const shot = (clock + 37) % 6.37;
-  const lift = press
-    ? live
-      ? actor.lift
-      : envelope(shot, 0.38, 0.99, 2.23, 3.08)
-    : 0;
-  const flash = press
-    ? live
-      ? actor.flash
-      : envelope(shot, 1.55, 1.59, 1.625, 1.73)
-    : 0;
+  const lift = press ? (live ? actor.lift : cameraLift(shot)) : 0;
+  const flash = press ? (live ? actor.flash : flashStrength(shot)) : 0;
   const scan = (clock + 21) % 9;
   const check = guard && !live ? envelope(scan, 5.9, 6.55, 7.35, 8.12) : 0;
   const alert = actor.warning || 0;

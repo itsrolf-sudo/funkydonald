@@ -746,6 +746,7 @@ export function estate(scene, instrument, hero, camera) {
   return {
     root,
     vaultRoot,
+    arrivals,
     walls,
     points,
     vaultHeight: vault.vaultHeight,

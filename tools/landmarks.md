@@ -180,3 +180,26 @@ Run `node tools/check-protest-audio.mjs` to check the timing, panning,
 distance fade, doorway, campaign gates and source lifetime with a mock
 audio context. For a listening check, walk along the line, turn around,
 move through the front entrance and then travel away from Washington.
+
+### Reception voices and camera shutters
+
+The press line and reception rooms use two mono ambience recordings from
+Sound. Each conversational group pans independently. An actor's speaking
+envelope controls how much that person contributes to the group's position
+and level. Photographers exchange remarks between shots. Guests use the
+same alternating turns as the facial animation.
+
+The audio mixer samples the group positions at up to 20 Hz. It tests the
+existing room walls and doorways for obstruction. Press chatter fades out
+by 18 world units, guests by 23 and shutters by 25. The four camera samples
+share a mono WAV with their indoor variants at 375 ms intervals. The first
+four slots are dry and the last four include short reflections. Camera
+events follow the flash clock every frame, including at reduced detail.
+Pursuing photographers use the same samples at their existing flash event.
+
+The three files total about 512 KiB. The game decodes them on demand and
+uses at most four reception loops and five concurrent camera sounds. Run
+`node tools/check-reception-audio.mjs` to check the flash frames, conversation
+timing, mute and guest thresholds, stereo direction, attenuation, playback
+limits, fast travel and cleanup. Listen from the south drive, the East
+Room and both sides of the Palm Beach reception hall with headphones.

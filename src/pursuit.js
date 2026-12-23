@@ -2,7 +2,6 @@ import { ensemble } from "./crowd.js";
 import * as T from "three";
 import { height } from "./palaceFloor.js";
 import { obstruction, pushOut, refuge } from "./regions.js";
-import { audioContext } from "./footsteps.js";
 import { riparian } from "./riverbed.js";
 import { onSpan } from "./bridgeFloor.js";
 
@@ -367,25 +366,6 @@ function highlights(scene) {
   };
 }
 
-function shutter(level) {
-  const ctx = audioContext();
-  if (ctx?.state !== "running") return;
-  const time = ctx.currentTime;
-  for (const delay of [0, 0.073]) {
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(delay ? 980 : 1820, time + delay);
-    osc.frequency.exponentialRampToValueAtTime(112, time + delay + 0.035);
-    gain.gain.setValueAtTime(0, time + delay);
-    gain.gain.linearRampToValueAtTime(0.034 * level, time + delay + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.00001, time + delay + 0.056);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(time + delay);
-    osc.stop(time + delay + 0.061);
-  }
-}
-
 // Each row describes a pool slot. Scrutiny expands the active pursuit from a
 // lone photographer to a coordinated task force with two congressional whips.
 const force = [
@@ -400,7 +380,7 @@ const force = [
 ];
 const angleDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-export function pursuit(scene, instrument, game, camera) {
+export function pursuit(scene, instrument, game, camera, snapshot) {
   const root = new T.Group();
   root.name = "Public scrutiny";
   scene.add(root);
@@ -626,7 +606,7 @@ export function pursuit(scene, instrument, game, camera) {
         if (a.shot <= 0) {
           a.flash = 0.168;
           a.shot = 2.19 + Math.sin(a.age + t + a.lane) * 0.6;
-          shutter(1 - range / 8);
+          snapshot?.(q, p, camera, a.slot);
         }
       }
       const action = Math.min(1, press ? a.flash * 7 : a.warning * 3);

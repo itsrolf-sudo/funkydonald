@@ -329,6 +329,8 @@ export function ensemble(root, instrument, actors, camera) {
         pose(data, a.id, a, t, level);
         a.last = t;
         a.next = t + (level === 0 ? 0 : level === 1 ? 0.032 : 0.098);
+        // The first bright frame must coincide with the shutter even at low LOD.
+        if (inView && a.nextFlash < a.next) a.next = a.nextFlash;
         changed = true;
       }
       a.lod = level;
