@@ -14,6 +14,18 @@ import { pursuit } from "./pursuit.js";
 import { cue, weatherSystem } from "./weather.js";
 import { height } from "./palaceFloor.js";
 
+// Build the large batches on separate loading ticks. A teleport or a saved
+// game can reach either residence immediately, including its inner rooms.
+export async function prepareResidences(scene, instrument, hero, camera) {
+  const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+  await yieldFrame();
+  const home = estate(scene, instrument, hero, camera);
+  await yieldFrame();
+  const city = washington(scene, instrument, camera);
+  await yieldFrame();
+  return { home, city };
+}
+
 export function adventure(
   scene,
   instrument,
@@ -24,9 +36,10 @@ export function adventure(
   avatar,
   coins,
   controls,
+  prepared,
 ) {
-  const home = estate(scene, instrument, hero, camera),
-    city = washington(scene, instrument, camera),
+  const home = prepared?.home ?? estate(scene, instrument, hero, camera),
+    city = prepared?.city ?? washington(scene, instrument, camera),
     world = districts(scene, instrument);
   const P = { ...home.points, ...city.points, ...world.points },
     p = avatar.root.position;

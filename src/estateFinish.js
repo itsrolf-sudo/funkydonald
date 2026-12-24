@@ -5,6 +5,15 @@ export { architecturalMaterial as finishes } from "./architecture.js";
 // visibility group. No per-column, window, moulding or railing draw calls.
 export function builder(material) {
   const box = new T.BoxGeometry(1, 1, 1),
+    panel = new T.PlaneGeometry(),
+    post = new T.CylinderGeometry(
+      Math.SQRT1_2,
+      Math.SQRT1_2,
+      1,
+      4,
+      1,
+      true,
+    ).rotateY(Math.PI / 4),
     round = new T.SphereGeometry(1, 9, 6),
     pin = new T.CylinderGeometry(1, 1, 1, 12),
     taper = new T.CylinderGeometry(0.65, 1, 1, 10),
@@ -54,9 +63,9 @@ export function builder(material) {
       norm.fromBufferAttribute(normal, j).applyNormalMatrix(n);
       v.push(p.x, p.y, p.z);
       ns.push(
-        Math.round(norm.x * 32767),
-        Math.round(norm.y * 32767),
-        Math.round(norm.z * 32767),
+        Math.round(norm.x * 127),
+        Math.round(norm.y * 127),
+        Math.round(norm.z * 127),
       );
       color.push(red, green, blue);
       f.push(k);
@@ -84,7 +93,7 @@ export function builder(material) {
   function flush(parent, name, shadow = true) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
-    g.setAttribute("normal", new T.Int16BufferAttribute(ns, 3, true));
+    g.setAttribute("normal", new T.Int8BufferAttribute(ns, 3, true));
     g.setAttribute("color", new T.Uint16BufferAttribute(color, 3, true));
     g.setAttribute("finish", new T.Uint8BufferAttribute(f, 1));
     g.setIndex(indices);
@@ -105,6 +114,10 @@ export function builder(material) {
     stamp,
     rod,
     flush,
+    // Fine inlays rest flush against a solid backing. Open spindles
+    // terminate inside their rails. Neither needs hidden end caps.
+    panel: (...a) => stamp(panel, ...a),
+    post: (...a) => stamp(post, ...a),
     box: (...a) => stamp(box, ...a),
     pin: (...a) => stamp(pin, ...a),
     taper: (...a) => stamp(taper, ...a),

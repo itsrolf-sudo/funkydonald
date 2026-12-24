@@ -356,5 +356,28 @@ export function atmosphere(
     renderer.setRenderTarget(null);
     renderer.render(screen, ortho);
   }
-  return { resize, render };
+  // Warm one representative of each indoor program against the actual HDR
+  // target. No reparenting or extra render pass. Restore the target before
+  // yielding in case the screen rotates while programs are linking.
+  async function prepareRooms(scene) {
+    const programs = new Map();
+    scene.traverse((mesh) => {
+      const m = mesh.material;
+      if (!mesh.isMesh || !m?.userData?.residence) return;
+      const id = m.customProgramCacheKey() + (mesh.isInstancedMesh ? "/instances" : "/static");
+      if (!programs.has(id)) programs.set(id, mesh);
+    });
+    for (const mesh of programs.values()) {
+      const previous = renderer.getRenderTarget();
+      let ready;
+      try {
+        renderer.setRenderTarget(target);
+        ready = renderer.compileAsync(mesh, camera, scene);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+      await ready;
+    }
+  }
+  return { resize, render, prepareRooms };
 }

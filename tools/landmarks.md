@@ -247,3 +247,57 @@ timing, stereo, distance fade, walls, travel, pause and campaign changes.
 Listen beside the south pool and walk east past the drive. In Palm Beach,
 turn between the two parterres and compare the west fountain outside and
 from inside the building.
+
+## Residence architecture and art pass
+
+The playable footprints and campaign routes determine the room arrangement.
+Public rooms use recognizable furnishings, proportions, colors and trim.
+The private suite, service rooms and vault are fictional. The reference
+photos below informed the modeling. The four historic paintings displayed
+in the game are credited in [the art notes](../licenses/residence-art.txt).
+
+- [North and south façades](https://commons.wikimedia.org/wiki/File:White_House_north_and_south_sides.jpg) and [the Rose Garden](https://commons.wikimedia.org/wiki/File:White_House_Rose_Garden.jpg)
+- [Oval Office in 2017](https://commons.wikimedia.org/wiki/File:View_of_Oval_Office_in_2017.jpg), [East Room](https://commons.wikimedia.org/wiki/File:WHClintonEastroom.jpg) and [Cross Hall](https://commons.wikimedia.org/wiki/File:White-house-floor1-cross-Hall.jpg)
+- [Mar-a-Lago Club photographs](https://www.maralagoclub.com/) of the tower, pool terrace, living room and ballroom
+- [Historic American Buildings Survey, Mar-a-Lago](https://www.loc.gov/pictures/item/fl0181/) and [living room looking southwest, 1967](https://commons.wikimedia.org/wiki/File:Mar-a-Lago,_Living_Room_looking_southwest_(1967).jpg)
+
+After architectural or lighting edits, run the following in order with
+the dependencies listed above. The last two commands require EGL.
+
+1. `python tools/architecture_surfaces.py`
+2. `python tools/residence_lighting.py`
+3. `python tools/vehicle_probes.py --interiors`
+4. `python tools/vehicle_probes.py`
+5. `node tools/check-residences.mjs`
+
+The 28 static panoramas in galleries.ktx2 correspond to the positions in
+src/roomReflections.js. They use octahedral mapping and mirrored gutters.
+The game corrects their perspective within each room and softens the image
+according to material roughness. Moving characters are excluded from these
+reflections. The gallery atlas uses one texture unit on reflective materials
+and adds no scene passes. The two residence builders and initial texture
+uploads run in separate loading tasks. Interior shaders warm up against
+the HDR render target before the player gains control.
+
+### Benchmark against the previous public build
+
+Measured with Node 24 using `node tools/profile-landmarks.mjs --json`
+and the same seven views per building. CPU times are medians of five
+alternating runs per revision. They cover the district update alone.
+
+| District | Build | Draws | Triangles | Shadow draws | Shadow triangles | Update ms |
+|---|---|---:|---:|---:|---:|---:|
+| Washington | v78 | 30 | 38,042 | 27 | 39,396 | 0.0211 |
+| Washington | Architecture pass | 30 | 36,225 | 27 | 27,905 | 0.0151 |
+| Palm Beach | v78 | 12 | 48,725 | 10 | 57,729 | 0.0104 |
+| Palm Beach | Architecture pass | 12 | 46,962 | 10 | 51,327 | 0.0091 |
+
+Including the nine additional views from `--protest`, main draws fell from
+546 to 529, main triangles from 978,461 to 928,157 and shadow triangles
+from 1,191,098 to 944,082. Individual views vary. Attached geometry buffers
+fell from 8,898,415 to 8,216,097 bytes. The added reflection texture costs
+about 756 KiB with 8-bit-per-pixel block compression and mips, or 2.95 MiB
+for the decoded RGBA fallback. Changes to the runtime assets add 664,900
+bytes on the KTX2 path or 245,231 bytes on the WebP path before transport
+compression. These figures exclude the JavaScript bundle. GPU frame times,
+actual browser memory and sustained FPS require testing on player hardware.

@@ -1,3 +1,9 @@
+import { prepareCollection } from "./collection.js";
+import {
+  reflectionGLSL,
+  reflectFinish,
+  reflections,
+} from "./roomReflections.js";
 import * as T from "three";
 
 // The surface swatches share one mip chain. Each building gets a fixed
@@ -6,8 +12,8 @@ const surfaces = { value: null },
   rooms = { value: null },
   ambientTime = { value: 0 };
 export { rooms as residenceProbes, ambientTime as residenceNight };
-export async function loadArchitecture(texLoad) {
-  const [atlas, probes] = await Promise.all([
+export async function loadArchitecture(texLoad, renderer) {
+  const [atlas, probes, reflection] = await Promise.all([
     texLoad("architecture.ktx2"),
     fetch("assets/residences.bin.gz").then((r) => {
       if (!r.ok) throw Error("Missing architectural light probes");
@@ -15,7 +21,12 @@ export async function loadArchitecture(texLoad) {
         r.body.pipeThrough(new DecompressionStream("gzip")),
       ).arrayBuffer();
     }),
+    texLoad("galleries.ktx2"),
+    prepareCollection(),
   ]);
+  reflection.flipY = false;
+  reflection.needsUpdate = true;
+  reflections.value = reflection;
   atlas.flipY = false;
   atlas.anisotropy = 4;
   surfaces.value = atlas;
@@ -24,6 +35,14 @@ export async function loadArchitecture(texLoad) {
   light.magFilter = light.minFilter = T.LinearFilter;
   light.needsUpdate = true;
   rooms.value = light;
+  // Queue the first uploads while the player is still on the loading screen.
+  // Yield between textures so input and progress events can run on phones.
+  if (renderer?.initTexture) {
+    for (const tex of [atlas, light, reflection]) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      renderer.initTexture(tex);
+    }
+  }
 }
 export function architecturalNight(n) {
   ambientTime.value = n;
@@ -47,24 +66,29 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float wall=max(abs(local.x)-(dc?15.95:20.96),abs(local.z)-(dc?8.95:11.94));
   float inside=(1.-smoothstep(-.47,.08,wall))*(1.-smoothstep(dc?4.33:4.75,dc?4.55:5.,local.y));
   float fade=(1.-smoothstep(21.9,23.8,edge.x))*(1.-smoothstep(14.7,15.8,edge.z))*(1.-smoothstep(2.67,2.925,edge.y));
-  float cavity=mix(1.,.17+.83*probe.r,fade);
+  float cavity=mix(1.,.125+.875*probe.r,fade);
+  float facing=clamp(.58+.38*n.y-.18*n.z,.14,1.);
+  // Ochre limestone in the villa, cool pearl and parquet in Washington.
+  vec3 bounce=mix(dc?vec3(.139,.087,.062):vec3(.168,.094,.046),
+                  vec3(.075,.093,.12),facing);
   float warm=probe.g*probe.g*(1.+evening*.37);
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
   vec3 dir=normalize(vec3(.294,.261,-1.));
-  vec3 windowKey=vec3(1.95,1.45,.92)*sun*(.21+max(0.,dot(n,dir)));
-  vec3 tungsten=vec3(1.72,.94,.36)*warm*(.80+.27*n.y);
-  vec3 fill=vec3(.155,.114,.092)+vec3(.84,1.055,1.24)*sky*(.92+.16*n.y);
+  vec3 windowKey=vec3(2.78,1.99,1.24)*sun*(.14+max(0.,dot(n,dir)));
+  vec3 tungsten=vec3(1.54,.89,.403)*warm*(.82+.29*n.y);
+  vec3 fill=bounce+vec3(.81,1.035,1.25)*sky*(.66+.49*facing);
   vec3 lit=mix(radiance,.59*radiance+base*(fill+windowKey),inside);
   lit+=base*tungsten*fade;
   // Lamp glints in the polished floor and brass trim, sampled at the
   // mirror direction rather than baked into the colour of the stone.
-  if(inside>.0 && gloss>.16){
+  if(inside>.0 && gloss>.34){
     vec3 refl=reflect(normalize(p-cameraPosition),n);
     vec3 fixture=vec3(54.,4.38,64.);
     if(dc){
-      if(local.z<0.) fixture=vec3(local.x< -5.?42.5:(local.x<5.?56.:65.5),5.31,-112.);
-      else fixture=vec3(local.x< -5.?43.:(local.x<5.?56.:66.),5.31,-101.45);
+      if(local.z<1.) fixture=vec3(abs(local.x)<6.?56.:56.+sign(local.x)*(abs(local.x)>11.?13.5:8.5),5.31,-112.);
+      else if(local.z<4.)fixture=vec3(56.+10.*clamp(floor(local.x*.1+.5),-1.,1.),5.55,-105.5);
+      else fixture=vec3(local.x< -4.?43.:(local.x<4.?56.:clamp(58.+4.*floor(local.x*.25),62.,70.)),5.31,-101.45);
     }else{
       if(abs(local.x)<7.) fixture.z+=clamp(floor(local.z/5.2+.5),-1.,1.)*5.2;
       else fixture=vec3(54.+sign(local.x)*(abs(local.x)>14.?17.5:10.5),5.25,64.+8.*clamp(floor(local.z/8.+.5),-1.,1.));
@@ -74,27 +98,10 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
     float pool=1./(1.+spread*95.+spread*spread*2500.);
     lit+=sheen*inside*gloss*(vec3(1.,.64,.29)*pool*1.22+
           vec3(.33,.37,.42)*sky*max(0.,-refl.z));
-    // Analytic, soft-edged window reflection on polished horizontal surfaces.
-    // Confine it to the window bays on the same side of the partition.
-    if(n.y>.91 && abs(refl.z)>.11 && local.z*refl.z>=0.){
-      float depth=((dc?8.48:11.62)-abs(local.z))/abs(refl.z);
-      vec2 hit=local.xy+refl.xy*depth;
-      float ax=abs(hit.x), center, width;
-      if(dc){
-        center=ax<5.?2.26*floor(ax/2.26+.5):(ax<11.?8.5:13.5);
-        width=.81;
-      }else{
-        center=ax<7.?(refl.z<0.?4.43:0.):(ax<14.?10.5:17.5);
-        width=1.41;
-      }
-      vec2 pane=abs(vec2((ax-center)/width,(hit.y-2.38)*.723));
-      float light=(1.-smoothstep(.78,1.21,max(pane.x,pane.y)))*
-                  (.5+.5*smoothstep(0.,.22,min(pane.x,pane.y)));
-      light*=1.-smoothstep(5.4,8.3,depth);
-      lit+=vec3(.41,.42,.38)*light*gloss*inside*(1.-evening*.94);
-    }
   }
-  return lit*cavity;
+  // Airborne light remains confined to the window transmission volume.
+  vec3 dust=vec3(.084,.06,.032)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
+  return lit*cavity+dust;
 }
 float floorContact(vec3 p,vec3 hero){
   vec3 d=p-hero;
@@ -104,8 +111,32 @@ float floorContact(vec3 p,vec3 hero){
 export function roomLighting(s, kind) {
   s.uniforms.roomLight = rooms;
   s.uniforms.evening = ambientTime;
+  if (kind === "dcArt") {
+    s.uniforms.galleriesMap = reflections;
+    // Freestanding flags have translated model matrices. The static painted
+    // panels use world-space XZ with a zero model offset. Wave displacement
+    // and its analytic normal share phases and need no vertex uploads.
+    s.vertexShader = s.vertexShader
+      .replace(
+        "#include <beginnormal_vertex>",
+        `#include <beginnormal_vertex>
+       float sail=0.;
+       if(abs(modelMatrix[3].x)>1.){
+         vec2 phase=position.x*vec2(5.,2.)-worldTime*vec2(4.92,3.67)+vec2(modelMatrix[3].x,position.y);
+         vec2 waveSlope=cos(phase)*vec2(.073,.089);
+         float displacement=dot(sin(phase),vec2(.073,.089));
+         sail=position.x*displacement;
+         objectNormal=normalize(vec3(-displacement-position.x*dot(waveSlope,vec2(5.,2.)),-position.x*waveSlope.y,1.));
+       }`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n transformed.z+=sail;",
+      );
+  }
   s.fragmentShader =
     interiorGLSL +
+    (kind === "dcArt" ? reflectionGLSL : "") +
     s.fragmentShader.replace(
       "#include <opaque_fragment>",
       `
@@ -115,8 +146,17 @@ export function roomLighting(s, kind) {
       ? `
   #ifdef USE_MAP
     // The fourth cell of the top row contains the garden through the sash.
-    if(vMapUv.x>.75 && vMapUv.y>.75)
-      outgoingLight+=diffuseColor.rgb*mix(vec3(1.57,1.43,1.17),vec3(.075,.149,.28),evening);
+    if(vMapUv.x>.75 && vMapUv.y>.75){
+      // Glass reflections move independently of the trees beyond the sash.
+      vec3 look=normalize(vViewPosition);
+      vec3 ray=inverseTransformDirection(reflect(-look,normal),viewMatrix);
+      float edge=1.-clamp(dot(look,normal),0.,1.);
+      outgoingLight+=diffuseColor.rgb*mix(vec3(1.46,1.37,1.14),vec3(.075,.149,.28),evening)
+         +galleryLight(vSite,ray,.145,false)*(.08+.42*edge*edge);
+    }else if(vMapUv.x>.5 && vMapUv.y<.25){
+      // A small picture light along the upper frame.
+      outgoingLight+=diffuseColor.rgb*vec3(.19,.144,.103)*(.52+smoothstep(.1,.245,vMapUv.y));
+    }
   #endif
   outgoingLight*=floorContact(vSite,playerPos);`
       : ""
@@ -167,10 +207,19 @@ const finishGLSL = `
   if(ft==5||ft==6)q+=vec2(.5);
   vec4 relief=sampleRelief(q,cfg.x);
   vec2 grad=(relief.xy-.5)*cfg.z;
+  if(ft==1 && axes.x>axes.z)grad=grad.yx;
+  if(ft==2 && !floorPlane)grad=grad.yx;
   vec3 slope=uAxis*grad.x+vAxis*grad.y;
-  normal=normalize(normal+mat3(viewMatrix)*slope);
+  // Keep the slope in the tangent plane on vaulted and rounded geometry.
+  normal=normalize(normal+mat3(viewMatrix)*(slope-shape*dot(shape,slope)));
   vec3 pigment=diffuseColor.rgb;
   float tone=relief.b*1.61;
+  if(ft==0 || ft==4 || ft==15 || ft==20) {
+    // Rain-darkened stones along the skirt and soft dirt under projecting lips.
+    float patina=(1.-smoothstep(.08,.86,fP.y))*(1.-axes.y);
+    pigment*=mix(vec3(1.),vec3(.77,.726,.594),patina);
+    tone*=.91+.09*smoothstep(-.97,-.35,shape.y);
+  }
   float gilt=max(0.,(relief.a-.055)*1.1);
   float nv=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
   roughnessFactor=clamp(cfg.w+.17*(.98-tone),.1,.98);
@@ -180,20 +229,31 @@ const finishGLSL = `
     pigment=mix(pigment,trim,k);
     roughnessFactor=mix(roughnessFactor,.3,k);metalnessFactor=k*.67;
     if(ft==22)totalEmissiveRadiance+=pigment*(1.-nv)*(1.-nv)*.35;
+    if(ft==2){
+      pigment*=mix(vec3(.78,.81,.835),vec3(1.02,1.,.983),smoothstep(.42,1.,tone));
+      roughnessFactor=clamp(.21+.25*(1.-tone)+.15*abs(grad.y),.16,.46);
+    }
   }else if(ft==3){
     vec3 rr=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     float sky=smoothstep(-.13,.26,rr.y);
+    // The sky catches the uneven panes above each recessed sill.
+    float bay=fract((plan.x+.235)*.53);
+    float reveal=smoothstep(.0,.19,min(bay,1.-bay));
+    sky*=.83+.17*reveal;
     float haze=.5+.5*cos(rr.x*7.+rr.z*4.);
     vec3 twilight=vec3(.52,.241,.06)*evening*(.56+.44*haze);
-    totalEmissiveRadiance+=mix(vec3(.014,.023,.026),vec3(.15,.22,.31),sky)*(1.-evening)+twilight;
-    metalnessFactor=.51;
+    totalEmissiveRadiance+=mix(vec3(.011,.021,.025),vec3(.076,.134,.19),sky)*(1.-evening)+twilight;
+    metalnessFactor=.32;
   }else if(ft==8){
-    metalnessFactor=.81;
-    totalEmissiveRadiance+=pigment*.115;
+    metalnessFactor=.86;
+    roughnessFactor=clamp(.235+.59*(1.-tone)+abs(grad.y)*.6,.155,.46);
+    totalEmissiveRadiance+=pigment*.045;
   }else if(ft==9){
     totalEmissiveRadiance+=pigment*(2.7+1.4*(1.-nv));
   }else if(ft==14 || ft==19){
     float rim=1.-nv;
+    pigment*=mix(vec3(.68,.614,.641),vec3(1.09,1.01,1.),nv);
+    roughnessFactor=clamp(cfg.w-.18*rim,.31,.93);
     totalEmissiveRadiance+=(pigment+.016)*rim*rim*(ft==14?.57:.17);
   }else if(ft==17){
     vec3 sky=mix(vec3(.49,.66,.63),vec3(1.75,1.6,1.23),tone);
@@ -212,6 +272,20 @@ const waterfront = `
     float surf=1.-smoothstep(0.,.38,abs(fP.x-35.+waves.x*2.+sin(fP.z*1.5+worldTime)*.87));
     diffuseColor.rgb=mix(pigment,vec3(.83,.9,.88),surf);
     roughnessFactor=.18;metalnessFactor=.15;
+    if(fP.x<31.){
+      // Ripple refraction over pale tiled steps fading to the deep teal lane.
+      vec2 basinUV=fP.xz-vec2(26.9,0.);
+      vec2 lip=vec2(3.35,6.52)-abs(basinUV);
+      float edge=min(lip.x,lip.y);
+      float deep=smoothstep(.04,1.83,edge+waves.z*.11);
+      vec2 bottom=(basinUV+waves.xz*.42+normalize(vViewPosition).xy*.085)*5.;
+      vec2 line=abs(fract(bottom)-.5);
+      float grout=smoothstep(.452,.497,max(line.x,line.y))*(1.-smoothstep(5.,15.,length(vViewPosition)));
+      float lace=1.-smoothstep(.01,.073,abs(waves.x+waves.z-.09));
+      vec3 tint=mix(vec3(.112,.602,.595),vec3(.012,.209,.269),deep);
+      diffuseColor.rgb=tint*(.98+.25*lace+.155*grout)*(.65+.35*smoothstep(0.,.23,edge));
+      roughnessFactor=.104;metalnessFactor=.025;
+    }
   }else if(ft==12||ft==13){
     totalEmissiveRadiance+=pigment*.095;
   }
@@ -224,14 +298,18 @@ export function architecturalMaterial(instrument, kind = "estate") {
   const outside = kind === "estate",
     vault = !instrument;
   if (!vault) instrument(mat, kind);
+  mat.userData.residence = true;
   mat.customProgramCacheKey = () =>
-    "architectural-v2-" + (vault ? "vault" : kind);
+    "architectural-v3-" + (vault ? "vault" : kind);
   const original = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, renderer) => {
     original(s, renderer);
     s.uniforms.finishAtlas = surfaces;
     s.uniforms.evening = ambientTime;
-    if (!vault) s.uniforms.roomLight = rooms;
+    if (!vault) {
+      s.uniforms.roomLight = rooms;
+      s.uniforms.galleriesMap = reflections;
+    }
     s.vertexShader =
       "attribute float finish; varying float fKind; varying vec3 fP,fN;\n" +
       s.vertexShader.replace(
@@ -255,7 +333,7 @@ export function architecturalMaterial(instrument, kind = "estate") {
       );
     s.fragmentShader =
       surfGLSL +
-      (vault ? "uniform float evening;\n" : interiorGLSL) +
+      (vault ? "uniform float evening;\n" : interiorGLSL + reflectionGLSL) +
       s.fragmentShader
         .replace(
           "#include <normal_fragment_maps>",
@@ -273,6 +351,7 @@ export function architecturalMaterial(instrument, kind = "estate") {
         vec3 specTint=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
         outgoingLight=residenceLight(vSite,inverseTransformDirection(normal,viewMatrix),
           outgoingLight,diffuseColor.rgb,specTint,max(0.,1.-roughnessFactor*1.32));
+        ${reflectFinish}
         if(floorPlane)outgoingLight*=floorContact(vSite,playerPos);
         `
         }

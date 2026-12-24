@@ -20,7 +20,10 @@ for i, solid in enumerate(volumes):
     # Multiscale hemispherical occlusion around static furnishings and columns.
     near=blur(mask,1.12)
     bounce=blur(mask,3.78)
-    ao=np.clip(1.08-near*.97-bounce*.68,.14,1)
+    # Retain a narrow band at contact points and a broad penumbra around
+    # capitals, cornices and casework. No screen-space depth pass.
+    contact=blur(mask,.63)
+    ao=np.clip(1.105-contact*.415-near*.94-bounce*.655,.12,1)
     warm,sky,key=array(),array(),array()
     def lamp(a,b,c,scale=1,radius=1):
         # Soft finite-area fixtures. Diffusion below adds indirect spill.
@@ -41,6 +44,8 @@ for i, solid in enumerate(volumes):
         beam=edge*bars*np.clip(depth*3,0,1)*np.clip(1-depth*.089,0,1)
         key[:]=np.maximum(key,beam)
     if dc:
+        for a in [-10,0,10]: lamp(a,3.55,2.5,.74,1.38)
+        for a in [6.7,8.7,11.3,13.3]: lamp(a,1.9,4.45,.52,.79)
         for a,c in [(0,-8.44),(-2.26,-8.08),(2.26,-8.08),(-4.1,-6.83),(4.1,-6.83)]:
             window(a,2.14,c,1.69,3.2,.62)
         for a in [-13.5,-8.5,8.5,13.5]:
@@ -70,6 +75,14 @@ for i, solid in enumerate(volumes):
             lamp(2.12*sign,2.6,12.35,.72,1.15)
             lamp(-17.5+sign*2.4,1.43,-10.68,.64,.83)
         window(0,2,12,3.2,3.82,1.37,False)
+    # March sunlight back toward the glazing at bake time. This lets the
+    # small furniture and jambs cast filtered shadows within the lit bays.
+    shadow=array()
+    from scipy.ndimage import shift
+    for step in range(1,25):
+        sample=shift(mask,(-.261*step/(3.5*.25),step,-.294*step/(3.5*.30)),order=1,mode="constant")
+        shadow=np.maximum(shadow, sample*(1-step*.024))
+    key*=np.maximum(.17,1.-blur(shadow,.59))
     # Fill free space by propagating illumination between probes. Walls,
     # furniture and floors stop the diffusion. Store HDR warm and cool light
     # with a square-root encoding and quantise for compressed transfer.

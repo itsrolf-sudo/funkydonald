@@ -9,6 +9,14 @@ import {
   salonWindow,
   ballroom,
   salonDetail,
+  clubCeilings,
+  clubFurnishing,
+  vaultDetail,
+  poolDeck,
+  bellTower,
+  terrace,
+  arches,
+  upholstered,
 } from "./villaDetails.js";
 import { rng } from "./land.js";
 import { builder, finishes } from "./estateFinish.js";
@@ -35,7 +43,7 @@ function group(parent, name) {
   parent.add(g);
   return g;
 }
-function arch(r) {
+function arch(r, n = 7) {
   const s = new T.Shape();
   s.moveTo(-r, 0);
   s.lineTo(-r, r + 0.12);
@@ -45,12 +53,16 @@ function arch(r) {
   return new T.ExtrudeGeometry(s, {
     depth: 0.43,
     bevelEnabled: false,
-    curveSegments: 7,
+    curveSegments: n,
   }).translate(0, 0, -0.215);
 }
 function hall(b, root, block) {
   const { box, stamp, orb, ring, flush } = b;
   // Caps on the stepped shafts are buried in their bases and capitals.
+  const roofRoll = new T.CylinderGeometry(1, 1, 1, 7, 1, true);
+  const axial = new T.Vector3(0, 1, 0),
+    direct = new T.Vector3(),
+    turn = new T.Quaternion();
   const shaft = new T.CylinderGeometry(1, 1, 1, 12, 1, true);
   const pin = (...a) => stamp(shaft, ...a);
   const arc = arch(1.65),
@@ -145,8 +157,97 @@ function hall(b, root, block) {
   box(cream, 5, 0, 5, 0, 42, 0.21, 24);
   // Interlocking terracotta hip roofs. Their longer eaves project beyond the walls.
   const hip = new T.ConeGeometry(1, 1, 4).rotateY(Math.PI / 4);
+  // Keep a genuine ridge on the longer roofs. Each facet has its own
+  // normal, allowing the barrel-tile grain to follow the slope.
+  const slopes = new T.BufferGeometry();
+  const ridge = [];
   function roof(x, y, z, w, h, d) {
-    stamp(hip, clay, 1, x, y + h / 2, z, w * 0.7072, h, d * 0.7072);
+    if (w === d)
+      stamp(hip, clay, 1, x, y + h / 2, z, w * 0.7072, h, d * 0.7072);
+    else {
+      const hw = w * 0.5,
+        hd = d * 0.5,
+        m = Math.max(0, hw - hd),
+        n = Math.max(0, hd - hw);
+      const a = [-hw, 0, -hd],
+        b1 = [hw, 0, -hd],
+        c = [hw, 0, hd],
+        e = [-hw, 0, hd],
+        f = [-m, h, -n],
+        g = [m, h, n];
+      ridge.length = 0;
+      if (n)
+        ridge.push(
+          ...a,
+          ...f,
+          ...b1,
+          ...b1,
+          ...f,
+          ...g,
+          ...g,
+          ...c,
+          ...b1,
+          ...c,
+          ...g,
+          ...e,
+          ...e,
+          ...g,
+          ...f,
+          ...f,
+          ...a,
+          ...e,
+        );
+      else
+        ridge.push(
+          ...a,
+          ...f,
+          ...g,
+          ...g,
+          ...b1,
+          ...a,
+          ...b1,
+          ...g,
+          ...c,
+          ...c,
+          ...g,
+          ...f,
+          ...f,
+          ...e,
+          ...c,
+          ...e,
+          ...f,
+          ...a,
+        );
+      slopes.setAttribute("position", new T.Float32BufferAttribute(ridge, 3));
+      slopes.computeVertexNormals();
+      stamp(slopes, x === 0 ? clay : 0xb45132, 1, x, y, z);
+      const at = ([u, v, k]) => [x + u, y + v + 0.02, z + k];
+      for (const [from, to] of [
+        [a, f],
+        [b1, n ? f : g],
+        [c, g],
+        [e, n ? g : f],
+        [f, g],
+      ]) {
+        const [u, v, r] = at(from),
+          [u1, v1, r1] = at(to);
+        direct.set(u1 - u, v1 - v, r1 - r);
+        const length = direct.length();
+        turn.setFromUnitVectors(axial, direct.normalize());
+        stamp(
+          roofRoll,
+          0xc96243,
+          1,
+          (u + u1) / 2,
+          (v + v1) / 2,
+          (r + r1) / 2,
+          0.103,
+          length,
+          0.103,
+          turn,
+        );
+      }
+    }
     box(clay, 1, x, y - 0.1, z, w, 0.23, d);
     box(stone, 4, x, y - 0.37, z, w - 0.65, 0.32, d - 0.65);
     box(cream, 4, x, y - 0.63, z, w - 1.12, 0.22, d - 1.12);
@@ -176,11 +277,21 @@ function hall(b, root, block) {
     box(stone, 4, 0, y, -3, 6.85, 0.32, 6.85);
     box(maple, 7, 0, y - 0.24, -3, 6.48, 0.19, 6.48);
   }
-  const bell = arch(0.79);
+  const bell = arch(0.79, 5);
   for (const sign of [-1, 1]) {
     for (const dx of [-2.77, 2.77]) {
       box(stone, 4, dx, 11.2, -3 + sign * 2.77, 0.68, 6.46, 0.7);
-      orb(gold, 8, dx, 18.22, -3 + sign * 2.77, 0.31, 0.55, 0.31);
+      stamp(
+        roofRoll,
+        stone,
+        20,
+        dx,
+        18.28,
+        -3 + sign * 2.77,
+        0.194,
+        0.87,
+        0.194,
+      );
     }
     for (let i = -1; i <= 1; i++) {
       const u = i * 1.68;
@@ -218,7 +329,7 @@ function hall(b, root, block) {
       box(green, 7, x + a * 1.35, 2.46, z, 0.54, 3.3, 0.2);
     box(cream, 4, x, 0.57, z + 0.34 * sign, 2.56, 0.16, 0.89);
     for (let i = -5; i <= 5; i++)
-      box(ink, 0, x + 0.238 * i, 1.03, z + 0.7 * sign, 0.038, 0.84, 0.046);
+      b.post(ink, 0, x + 0.238 * i, 1.03, z + 0.7 * sign, 0.038, 0.84, 0.046);
     for (const y of [0.78, 1.37])
       box(ink, 0, x, y, z + 0.7 * sign, 2.57, 0.065, 0.068);
   }
@@ -234,12 +345,14 @@ function hall(b, root, block) {
       box(stone, 4, 21.37 * side, 2.52, z, 0.1, 3.22, 0.06);
       box(stone, 4, 21.37 * side, 0.84, z, 0.27, 0.22, 2.8);
     }
+  bellTower(b);
+  terrace(b);
   for (const side of [-1, 1]) {
     box(stone, 4, side * 3.44, 13.49, -3, 0.95, 0.14, 6);
     box(stone, 4, 0, 13.49, -3 + side * 3.44, 6, 0.14, 0.95);
     for (let i = -10; i <= 10; i++) {
-      box(ink, 0, i * 0.3, 14.03, -3 + side * 3.86, 0.046, 1.06, 0.046);
-      box(ink, 0, side * 3.86, 14.03, -3 + i * 0.3, 0.046, 1.06, 0.046);
+      b.post(ink, 0, i * 0.3, 14.03, -3 + side * 3.86, 0.046, 1.06, 0.046);
+      b.post(ink, 0, side * 3.86, 14.03, -3 + i * 0.3, 0.046, 1.06, 0.046);
     }
     box(ink, 0, 0, 14.5, -3 + side * 3.86, 6.1, 0.09, 0.09);
     box(ink, 0, side * 3.86, 14.5, -3, 0.09, 0.09, 6.1);
@@ -368,7 +481,9 @@ function interiors(b, root, block) {
   const { box, pin, orb, ring, taper, stamp, flush } = b;
   const dish = new T.CylinderGeometry(1, 1, 1, 12),
     collar = new T.TorusGeometry(1, 0.067, 3, 14),
-    neck = new T.CylinderGeometry(1, 1, 1, 7);
+    neck = new T.CylinderGeometry(1, 1, 1, 8, 1, true),
+    stop = new T.CylinderGeometry(1, 1, 1, 7),
+    shoulder = new T.CylinderGeometry(0.435, 1, 1, 8, 1, true);
   const disk = (...a) => stamp(dish, ...a);
   const room = group(root, "The Palm Beach Club");
   signs(room);
@@ -405,6 +520,7 @@ function interiors(b, root, block) {
     }
   }
   ballroom(b);
+  arches(b);
   flush(room, "Gilded arcade and chandeliers", false);
   function desk(x, z, w, d = 1, h = 0.97) {
     block(x, z, w, d, h);
@@ -412,21 +528,94 @@ function interiors(b, root, block) {
     box(gold, 8, x, h - 0.09, z, w, 0.075, d);
     box(stone, 2, x, h, z, w + 0.06, 0.115, d + 0.06);
     for (const j of [-0.39, -0.13, 0.13, 0.39])
-      box(gold, 8, x + j * w, h * 0.48, z + d * 0.5, 0.07, h * 0.74, 0.043);
+      b.panel(gold, 8, x + j * w, h * 0.48, z + d * 0.5, 0.058, h * 0.74);
+    // Walnut stringing and stepped fielded drawer fronts.
+    for (const s of [-1, 1]) {
+      const vz = z + s * d * 0.506;
+      for (const u of [-0.247, 0.247]) {
+        b.panel(
+          0x422016,
+          7,
+          x + w * u,
+          h * 0.49,
+          vz,
+          w * 0.426,
+          h * 0.6,
+          1,
+          0,
+          s < 0 ? Math.PI : 0,
+        );
+        b.panel(
+          0x965537,
+          18,
+          x + w * u,
+          h * 0.49,
+          vz + s * 0.005,
+          w * 0.401,
+          h * 0.55,
+          1,
+          0,
+          s < 0 ? Math.PI : 0,
+        );
+        stamp(
+          stud,
+          gold,
+          8,
+          x + w * u,
+          h * 0.63,
+          vz + s * 0.041,
+          0.057,
+          0.054,
+          0.063,
+        );
+      }
+    }
   }
   const stud = new T.OctahedronGeometry(1);
   function seats(x, z, w, shade = red) {
     block(x, z, w, 0.88, 1.08);
     box(maple, 18, x, 0.234, z, w - 0.09, 0.336, 0.752);
     box(gold, 8, x, 0.395, z, w, 0.047, 0.76);
-    const count = Math.round(w / 1.32);
+    const count = Math.round(w / 1.32),
+      dir = z < 0 ? 1 : -1;
     for (let i = 0; i < count; i++) {
       const u = x + ((0.5 + i - count * 0.5) * (w - 0.202)) / count;
-      box(shade, 14, u, 0.504, z, (w - 0.219) / count, 0.206, 0.834);
+      stamp(
+        upholstered,
+        shade,
+        14,
+        u,
+        0.504,
+        z,
+        (w - 0.219) / count,
+        0.206,
+        0.834,
+      );
       for (const k of [-1, 1])
-        stamp(stud, gold, 8, u + 0.22 * k, 0.957, z - 0.27, 0.025, 0.025, 0.02);
+        stamp(
+          stud,
+          gold,
+          8,
+          u + 0.22 * k,
+          0.957,
+          z - dir * 0.27,
+          0.025,
+          0.025,
+          0.02,
+        );
     }
-    box(shade, 22, x, 0.77, z - 0.39, w, 0.91, 0.21);
+    stamp(
+      upholstered,
+      shade,
+      22,
+      x,
+      0.77,
+      z - dir * 0.39,
+      w,
+      0.91,
+      0.21,
+      -0.102 * dir,
+    );
     for (const j of [-1, 1]) {
       const u = x + j * (w * 0.5 - 0.079);
       box(maple, 7, u, 0.52, z, 0.168, 0.6, 0.895);
@@ -435,9 +624,12 @@ function interiors(b, root, block) {
     }
   }
   function bottle(x, y, z, j) {
-    stamp(neck, j % 2 ? green : red, 3, x, y + 0.18, z, 0.082, 0.37, 0.082);
-    stamp(neck, gold, 8, x, y + 0.42, z, 0.038, 0.12, 0.038);
-    stamp(neck, stone, 4, x, y + 0.19, z, 0.085, 0.12, 0.085);
+    const shade = j % 2 ? 0x18371c : 0x571633;
+    stamp(neck, shade, 3, x, y + 0.148, z, 0.083, 0.296, 0.083);
+    stamp(shoulder, shade, 3, x, y + 0.337, z, 0.083, 0.082, 0.083);
+    stamp(neck, shade, 3, x, y + 0.424, z, 0.036, 0.094, 0.036);
+    stamp(stop, gold, 8, x, y + 0.473, z, 0.042, 0.036, 0.042);
+    stamp(neck, stone, 4, x, y + 0.154, z, 0.086, 0.121, 0.086);
   }
   // Gilded reception, boutique, and on-site souvenir concession.
   desk(10.49, 6, 4.11);
@@ -497,7 +689,7 @@ function interiors(b, root, block) {
   box(maple, 7, -17.5, 2.35, -11.43, 3.84, 0.13, 0.302);
   box(gold, 8, -17.5, 2.282, -11.291, 3.76, 0.037, 0.049);
   for (const s of [-1, 1])
-    box(gold, 8, -17.5 + 1.73*s, 1.64, -11.299, 0.038, 1.26, 0.052);
+    box(gold, 8, -17.5 + 1.73 * s, 1.64, -11.299, 0.038, 1.26, 0.052);
   box(pearl, 0, -17.5, 0.83, -9.93, 3.71, 0.32, 3.35);
   box(red, 6, -17.5, 1, -9.28, 3.74, 0.12, 1.97);
   for (const s of [-1, 1]) {
@@ -528,6 +720,8 @@ function interiors(b, root, block) {
     }
   }
   salonDetail(b);
+  clubCeilings(b);
+  clubFurnishing(b);
   const salons = flush(room, "Twelve salons • gallery floor", false);
   for (const s of [-1, 1]) {
     box(gold, 8, s * 6.28, 4.46, 0, 0.25, 0.55, 23.58);
@@ -574,6 +768,7 @@ function treasury(root, walls) {
     }
   }
   safeFace(b, -9.8);
+  vaultDetail(b);
   flush(root, "Federal reserve • private branch", false);
   const stock = [];
   for (const x of [-9, 9])
@@ -761,33 +956,28 @@ export function estate(scene, instrument, hero, camera) {
 function palmLeaf(nLeaves = 14) {
   const positions = [],
     indices = [];
-  const point = (u, v) => [v, 0.63 * u - 1.09 * u * u - Math.abs(v) * 0.49, u];
+  // Fold around one continuous midrib. Its ends are shared by all four
+  // neighbouring pinnae, so we keep the narrow splits without duplicate tips.
+  const point = (u, v) => [v, 0.83 * u - 1.27 * u * u - Math.abs(v) * 0.66, u];
+  for (let i = 0; i <= nLeaves; i++) positions.push(...point(i / nLeaves, 0));
   for (let i = 0; i < nLeaves; i++) {
-    const a = i / nLeaves,
-      b = (i + 1) / nLeaves;
-    for (const s of [-1, 1]) {
-      const outer = s * (0.025 + 0.134 * Math.sin(Math.PI * b) ** 0.71);
-      const id = positions.length / 3;
+    const t = i / nLeaves,
+      t1 = (i + 1) / nLeaves;
+    for (const side of [-1, 1]) {
+      const outer = side * (0.021 + 0.155 * Math.sin(Math.PI * t1) ** 0.73);
+      const id = positions.length / 3,
+        shift = 0.089 + 0.029 * Math.sin(i * 0.85 + side * 0.61);
       positions.push(
-        ...point(a, 0),
-        ...point(b, 0),
-        ...point(a + 0.099, outer),
-        ...point(b + 0.074, outer * 0.92),
+        ...point(t + shift, outer),
+        ...point(t1 + shift - 0.026, outer * 0.93),
       );
-      for (const k of [0, 1, 2, 2, 1, 3]) indices.push(id + k);
+      if (side > 0) indices.push(i, i + 1, id, id, i + 1, id + 1);
+      else indices.push(i, id, i + 1, id, id + 1, i + 1);
     }
   }
   const leaf = new T.BufferGeometry();
   leaf.setIndex(indices);
   leaf.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  // Align the two halves of every frond. Back-face normals are flipped by
-  // the double-sided material instead of duplicating all the leaf vertices.
-  const f = leaf.index.array;
-  for (let i = 0; i < f.length; i += 12)
-    for (let j = 0; j < 6; j += 3) {
-      const k = i + j;
-      [f[k + 1], f[k + 2]] = [f[k + 2], f[k + 1]];
-    }
   leaf.computeVertexNormals();
   return leaf;
 }
@@ -798,20 +988,48 @@ function landscape(root, b, block, hero, instrument) {
     leaf = palmLeaf(12),
     silhouettes = [];
   const nut = new T.IcosahedronGeometry(1);
+  const shape = new T.LatheGeometry(
+    [
+      [0.38, 0],
+      [0.265, 0.06],
+      [0.231, 0.23],
+      [0.182, 0.56],
+      [0.165, 0.87],
+      [0.227, 0.96],
+      [0.175, 1],
+    ].map((v) => new T.Vector2(...v)),
+    9,
+  );
+  const trunk = shape.clone();
   function palm(x, z, h) {
     const angle = random() * tau,
       lean = Math.cos(angle) * 0.93;
-    for (let i = 0; i < 5; i++) {
-      const start = lean * (i / 5) ** 1.6,
-        stop = lean * ((i + 1) / 5) ** 1.6;
-      rod(
-        0x795034,
-        7,
-        [x + start, (h * i) / 5 - 0.09, z],
-        [x + stop, (h * (i + 1)) / 5, z],
-        0.234 - 0.013 * i,
+    // One continuous trunk with a swollen root and tapering crown.
+    // Previously five overlapping closed cylinders with exposed seams.
+    const stem = trunk.attributes.position,
+      axis = shape.attributes.position;
+    for (let k = 0; k < axis.count; k++) {
+      const v = axis.getY(k);
+      stem.setXYZ(
+        k,
+        axis.getX(k) + lean * v ** 1.6,
+        h * v - 0.062,
+        axis.getZ(k),
       );
     }
+    trunk.computeVertexNormals();
+    const normals = trunk.attributes.normal;
+    // The duplicated longitude at u=0 and u=1 must shade identically.
+    for (let j = 0; j < 7; j++) {
+      const k = j + 63;
+      const x = normals.getX(j) + normals.getX(k),
+        y = normals.getY(j) + normals.getY(k),
+        z = normals.getZ(j) + normals.getZ(k);
+      const mag = Math.hypot(x, y, z);
+      normals.setXYZ(j, x / mag, y / mag, z / mag);
+      normals.setXYZ(k, x / mag, y / mag, z / mag);
+    }
+    stamp(trunk, 0x906346, 7, x, 0, z);
     for (let i = 0; i < 10; i++) {
       const a = angle + i * 2.4,
         r = h * (0.31 + random() * 0.13);
@@ -825,8 +1043,9 @@ function landscape(root, b, block, hero, instrument) {
         r,
         r,
         r,
-        -0.65 + (i % 5) * 0.27,
+        -0.71 + (i % 5) * 0.276 + 0.124 * Math.sin(i + angle),
         a,
+        0.197 * Math.cos(a * 2),
       );
     }
     for (let j = 0; j < 3; j++)
@@ -895,7 +1114,7 @@ function landscape(root, b, block, hero, instrument) {
       box(ink, 0, 12.7 * s, y, 31.4, 18, 0.072, 0.08);
     for (let i = 0; i < 38; i++) {
       const x = (4.11 + i * 0.46) * s;
-      box(ink, 0, x, 1.55, 31.4, 0.052, 1.9, 0.06);
+      b.post(ink, 0, x, 1.55, 31.4, 0.052, 1.9, 0.06);
       box(gold, 8, x, 2.44, 31.4, 0.117, 0.117, 0.117, 0, 0, 0.784);
     }
   }
@@ -910,13 +1129,11 @@ function landscape(root, b, block, hero, instrument) {
   const horizon = new T.PlaneGeometry(77.34, 62.2, 10, 9).rotateX(-rad);
   stamp(horizon, 0x0c6e88, 10, 72.3, -0.093, 4);
   const seaFar = flush(root, "Distant Atlantic", false);
-  box(stone, 2, 26.9, 0.097, 0, 7.26, 0.255, 13.68);
-  box(0x47b0c7, 10, 26.9, 0.224, 0, 6.79, 0.11, 13.17);
-  for (const s of [-1, 1]) {
-    box(gold, 8, 26.9 + s * 3.54, 0.273, 0, 0.14, 0.1, 13.61);
-    box(pearl, 2, 26.9, 0.26, 6.7 * s, 0.23, 0.053, 0.13);
-  }
+  poolDeck(b);
   const pool = flush(root, "Presidential pool", false);
+  const canopies = [-1, 1].map((side) =>
+    block(32.09, side * 4.27, 0.122, 0.122, 2.26),
+  );
   const poolFloor = {
     x: cx + 26.9,
     z: cz,
@@ -1036,6 +1253,7 @@ function landscape(root, b, block, hero, instrument) {
     gardens.visible = d < 88;
     pool.visible = bank >= 1e7;
     poolFloor.disabled = !pool.visible;
+    canopies[0].disabled = canopies[1].disabled = !pool.visible;
     pad.visible = bank >= 5e7;
     yacht.visible = bank >= 5e8;
     yacht.position.set(

@@ -4,7 +4,7 @@ import { loadFleet } from "./fleet.js";
 import { loadGardens } from "./gardenMaterials.js";
 import {loadArchitecture} from "./architecture.js";
 import {resolveWorld} from "./contact.js";
-import {adventure} from "./adventure.js";
+import {adventure, prepareResidences} from "./adventure.js";
 import {river} from "./river.js";
 import {bridge} from "./bridge.js";
 import { airship } from "./airship.js";
@@ -210,7 +210,7 @@ async function start() {
     texLoad("aerial_grass_rock_color.jpg", true, true),
     loader.loadAsync("assets/thomas.glb"),
     texLoad("trump-coin.webp",true),
-    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),loadArchitecture(texLoad),loadGardens(texLoad),loadFleet(texLoad),loadPeople(texLoad),loadPlacards(texLoad),
+    texLoad("amanita.webp",true),texLoad("amanita-surface.webp"),loadArchitecture(texLoad,renderer),loadGardens(texLoad),loadFleet(texLoad),loadPeople(texLoad),loadPlacards(texLoad),
   ]);
   shared.macro.value = macro;
   transmission.flipY = false;
@@ -329,7 +329,7 @@ async function start() {
   }
   addEventListener("resize", () => {
     resize();
-    if (mobile && paused && !blocked()) render();
+    if (story && mobile && paused && !blocked()) render();
   });
   resize();
   showQuality();
@@ -341,11 +341,12 @@ async function start() {
     drag = false,
     sens = Number(preference("astra-sensitivity")) || 1;
   const joints = jointOverlay(avatar.root);
+  const prepared = await prepareResidences(scene,instrument,hero,camera);
   story=adventure(scene,instrument,csm,camera,hero,coinFace,avatar,coins,{
     pause(){paused=true;drag=false;pressedAt=null;updateTouch?.clear?.()},
     resume(){canvas.focus();paused=false;last=performance.now();if(!mobile)canvas.requestPointerLock?.()?.catch?.(()=>{})},
     clear(){updateTouch?.clear?.()}
-  });
+  },prepared);
   const {s}=story.game;
   const ignore=(e)=>paused||blocked()||story.frozen();
   const moveOnly=(dt,actor,v,obs)=>{resolveWorld(actor,v,obs);actor.settle(dt);return false};
@@ -531,6 +532,7 @@ async function start() {
   $("load-text").textContent = "Lighting the landscape";
   $("progress").style.width = "98%";
   story.prepare();
+  await post.prepareRooms(scene);
   terrain(avatar.root.position.x,avatar.root.position.z);
   trees.update(avatar.root.position.x,avatar.root.position.z);
   meadowSystem.update(avatar.root.position.x,avatar.root.position.z);

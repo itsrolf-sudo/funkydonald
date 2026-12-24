@@ -1,0 +1,23 @@
+Presidential portraits in the White House interior
+==================================================
+
+These historical paintings are in the public domain in the United States.
+The game uses unaltered thumbnail files of the paintings made available
+through Wikimedia Commons. Their only runtime use is as framed works on
+the walls of the residence.
+
+lansdowne.jpg — Gilbert Stuart, George Washington (Lansdowne portrait), 1796
+https://commons.wikimedia.org/wiki/File:Gilbert_Stuart_-_George_Washington_%28Lansdowne_Portrait%29_-_Google_Art_Project.jpg
+https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Gilbert_Stuart_-_George_Washington_%28Lansdowne_Portrait%29_-_Google_Art_Project.jpg/330px-Gilbert_Stuart_-_George_Washington_%28Lansdowne_Portrait%29_-_Google_Art_Project.jpg
+
+lincoln.jpg — George Henry Story, Abraham Lincoln, c. 1915
+https://commons.wikimedia.org/wiki/File:Lincoln_by_George_H_Story_c1915.jpg
+https://upload.wikimedia.org/wikipedia/commons/thumb/7/78/Lincoln_by_George_H_Story_c1915.jpg/330px-Lincoln_by_George_H_Story_c1915.jpg
+
+jefferson.jpg — Rembrandt Peale, Thomas Jefferson, 1800
+https://commons.wikimedia.org/wiki/File:Official_Presidential_portrait_of_Thomas_Jefferson_%28by_Rembrandt_Peale%2C_1800%29.jpg
+https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/Official_Presidential_portrait_of_Thomas_Jefferson_%28by_Rembrandt_Peale%2C_1800%29.jpg/250px-Official_Presidential_portrait_of_Thomas_Jefferson_%28by_Rembrandt_Peale%2C_1800%29.jpg
+
+adams.jpg — Gilbert Stuart, John Adams, c. 1800–1815
+https://commons.wikimedia.org/wiki/File:Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg
+https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg/250px-Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg

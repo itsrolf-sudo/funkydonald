@@ -40,27 +40,45 @@ dust = noise(220)
 rock = .038*cloud()+.034*noise(74)+.05*dust
 pits = np.maximum(noise(120)-1.22,0)**1.8
 # 0 sand-cast lime plaster
-emit(1+rock-.095*pits,.92*rock-.11*pits)
+# Lime bloom and pinholes in the render, burnished at the high spots.
+mineral=cloud(5)
+patina=np.maximum(0,-mineral-.85)
+emit(1+rock*.87-.11*pits-.058*patina+.016*mineral,.88*rock-.15*pits+.05*patina)
 # 1 overlapping clay half-round barrel tiles, with a scalloped lip
 x=6*u
 roll=np.cos(tau*x)
 y=v*4+roll*.069
+y+=.006*mineral+.002*noise(65)
 edge=joint(y,.028)
+underlap=joint(x-.5,.054)
+clay=joint(y-.055,.009)*(roll+.54)
+oxide=.94+.044*cloud(2)-.047*patina
 tile=rng.normal(size=(4,6))[np.floor(y).astype(int)%4,np.floor(x+.5).astype(int)%6]
-emit(.9+rock+.115*tile+.19*roll-.54*edge+.12*joint(y-.05,.023),
-     roll*2.7-edge*.62+.39*rock+.56*(y%1))
+emit((.96+rock+.089*tile+.174*roll-.46*edge-.22*underlap+.15*joint(y-.05,.023)+.1*clay)*oxide,
+     roll*2.55-edge*.63-.56*underlap+.32*rock+.78*(y%1)+.105*clay)
 # 2 book-matched marble with warped mineral veins
 delta=cloud(3)
 streak=np.sin(tau*(u+v*2)+.91*delta)
-marble=.99+.056*delta+.026*noise(57)-.185*ridge(streak,.19)-.22*ridge(streak,.046)
+# A branching mineral seam follows the principal fault and then forks
+# into thinner veins across clouded polished limestone.
+branch=np.sin(tau*(u+v*2)+.91*delta+.32*mineral+.2)
+fork=ridge(branch,.044)*np.maximum(0,.59+.3*delta)
+marble=1.014+.057*delta+.024*noise(57)-.16*ridge(streak,.23)-.27*ridge(streak,.052)-.24*fork
+marble+=.075*ridge(branch-.13,.123)-.11*ridge(streak+.28,.03)
 seam=joint(u*2,.008)+joint(v*2,.008)
-emit(marble-.49*seam,-.39*seam+.052*rock,joint(u*2-.026,.004)+joint(v*2-.026,.004))
+keystone=(abs((u*2+.5)%1-.5)+abs((v*2+.5)%1-.5))
+star=np.clip((.087-keystone)*90,0,1)
+filigree=ridge(keystone-.112,.008)+ridge(keystone-.135,.005)
+emit(marble-.42*seam-.42*star,-.37*seam+.045*rock+.078*filigree,
+     .63*(joint(u*2-.026,.005)+joint(v*2-.026,.005))+.68*filigree+.4*star)
 # 3 hand-rubbed walnut, dark summerwood stripes and open grain
 curl=cloud(3)*.015+noise(2,11)*.004
 a=tau*(v*19+curl*12+.25*np.sin(tau*2*u+noise(2)))
 fibres=noise(14,215)
 wood=.99+.11*noise(3,9)+.052*noise(8,90)+.075*fibres-.22*ridge(np.cos(a),.26)+.059*np.sin(a*5)
-emit(wood,.154*wood+.027*fibres)
+pore=ridge(np.cos(a*3.+.8*noise(13,34)),.08)*np.maximum(noise(4,70),0)
+wood+=.052*np.tanh(1.43*mineral)-.095*pore
+emit(wood,.157*wood+.044*fibres-.056*pore)
 # 4 interlaced gilt rosettes in stepped octagonal coffers
 x,y=u-.5,v-.5
 r,theta=np.hypot(x,y),np.arctan2(y,x)
@@ -71,8 +89,13 @@ petal=np.cos(theta*8)
 fillet=bands(octagon,[.38,.40,.47],.005)+bands(r,[.095,.32,.333],.005)
 lotus=ridge(r-.20-.086*petal,.009)+ridge(r-.195+.095*petal,.007)
 bead=ridge(r-.356,.012)*np.maximum(0,np.cos(theta*48))
-emit(.86+.38*(octagon>.399)+rock*.6-.31*ridge(octagon-.372,.017),
-     .64*fillet+.3*lotus+.46*bead+np.tanh((octagon-.394)*68),fillet+lotus+bead)
+# Repousse leaf ribs and a tiered quatrefoil boss inside each coffer.
+leaf=(r<.305)*(.5+.5*np.cos(theta*16+np.sin(r*38)))**6
+rose=np.maximum(0,1-r/.092)*(.65+.35*np.cos(theta*12))
+cove=ridge(octagon-.438,.015)
+emit(.82+.32*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
+     .64*fillet+.33*lotus+.46*bead+np.tanh((octagon-.394)*68)+.44*leaf+.84*rose-.51*cove,
+     fillet+lotus+bead+.58*leaf+.9*rose+.82*ridge(octagon-.455,.004))
 # 5 damask runner: interlocking palmettes, trellis, woven edges
 x,y=u-.5,v-.5
 a=np.cos(2*tau*x);b=np.cos(2*tau*y)
@@ -80,17 +103,22 @@ lace=ridge(a+b,.092)+ridge(a+b+.23,.078)*.68
 bloom=ridge(r-.192-.059*petal,.011)+ridge(r-.174+.056*petal,.008)
 petals=(r<.11)*(.54+.43*np.cos(theta*10))
 leaf=ridge(np.hypot(abs(x)-.346,abs(y)-.35)-.052,.018)
-emit(.93+.15*a*b+.086*dust+.066*noise(140,80),.11*lace+.049*dust,
-     .25*lace+.47*bloom+.65*leaf+petals)
+trefoil=ridge(abs(np.sin(2*tau*u)*np.sin(2*tau*v))-.285,.059)
+fringe=ridge(r-.286,.015)*(.5+.5*np.cos(theta*40))
+emit(.87+.17*a*b+.086*dust+.06*noise(140,80)+.11*trefoil-.17*fringe,.16*lace+.066*dust+.071*bloom,
+     .31*lace+.59*bloom+.67*leaf+petals+.17*trefoil+.68*fringe)
 # 6 brushed brass, burnished highlights and faint hairline scratches
 scratches=noise(4,265)
-emit(1+rock*.45+.036*scratches,.013*scratches+.18*rock)
+emit(1+rock*.42+.041*scratches-.046*patina,.023*scratches+.18*rock)
 # 7 running bond limestone with individual block offsets
 x=u*2+.5*(np.floor(4*v)%2)
 seam=joint(x,.011)+joint(4*v,.022)
 tint=rng.normal(size=(4,2))[np.floor(4*v).astype(int),np.floor(x).astype(int)%2]
-emit(.995-.42*seam+.034*tint+.65*rock-.038*pits+.026*noise(7,33),
-     -.36*seam+.46*rock-.026*pits)
+chips=np.maximum(0,pits+mineral*.29-1.28)
+bevel=(joint(x-.016,.01)+joint(4*v-.036,.019))*(.67+.19*mineral)
+shell=joint(4*v,.099)*np.maximum(0,noise(135)-.14)
+emit(.985-.41*seam+.036*tint+.56*rock-.052*pits+.021*noise(7,33)+.117*bevel-.061*shell-.08*chips,
+     -.38*seam+.42*rock-.026*pits+.115*bevel-.08*shell-.091*chips)
 # 8 bias-cut velvet with ribbed nap
 warp=noise(169,21)
 emit(.96+.12*dust+.051*warp+.056*delta,.061*dust+.036*warp)
@@ -118,8 +146,10 @@ curl=2*tau*v+.91*np.sin(2*tau*u)
 scroll=ridge(silk+np.cos(curl),.135)*(.5+.5*np.sin(4*tau*v)**2)
 floret=ridge(r-.117-.045*np.cos(6*theta),.011)
 stripe=joint(u*2,.011)+joint(u*2+.055,.006)
-emit(.995-.092*(silk<0)+.027*dust,.11*stripe+.04*scroll+.017*dust,
-     .54*stripe+.26*scroll+.52*floret)
+tendril=ridge(r-.197-.117*np.cos(4*theta),.011)
+damask=(r<.316)*(.5+.5*np.cos(12*theta+np.sin(30*r)))**3
+emit(.997-.092*(silk<0)+.027*dust+.075*damask,.11*stripe+.06*scroll+.017*dust+.081*tendril,
+     .47*stripe+.24*scroll+.51*floret+.5*tendril+.13*damask)
 # 13 sawn trim
 emit(1+rock*.74+.038*noise(4,68),rock*.55)
 # 14 leaded glazing with a soft reflection of sky over trees

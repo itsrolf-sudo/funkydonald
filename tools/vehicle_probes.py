@@ -5,7 +5,8 @@ from PIL import Image
 import json,numpy as np,moderngl as G,gzip
 c=G.create_standalone_context(backend='egl')
 from pathlib import Path
-import subprocess,tempfile,os
+import subprocess,tempfile,os,sys
+rooms="--interiors" in sys.argv
 os.chdir(Path(__file__).resolve().parents[1])
 src=open('src/architecture.js').read()
 def glsl(s):return src.split("const "+s+"GLSL = `")[1].split('`')[0].replace('varying ','in ')
@@ -62,7 +63,7 @@ vec3 spec=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
 vec3 x=.95*residenceLight(vSite,normal,lit,diffuseColor.rgb,spec,max(0.,1.-roughnessFactor*1.32));
 Frag=vec4(x,1.);
 }""")
-N=384
+N=144 if rooms else 384
 f=c.framebuffer([c.texture((N,N),4,dtype='f2')],c.depth_renderbuffer((N,N)))
 f.use();c.enable(G.DEPTH_TEST)
 img=Image.open('dist/assets/architecture-lite.webp').convert('RGBA')
@@ -81,7 +82,7 @@ p["exterior"].value=1
 
 # Decode the Y-up octahedron used by the clear coat. Render a six-sided
 # panorama and reproject with a mirrored gutter for the last three mip levels.
-S=368
+S=N-16
 v,u=(np.mgrid[:S,:S]+.5)*2/S-1
 y=1-np.abs(u)-np.abs(v)
 x=np.where(y>=0,u,(1-np.abs(v))*np.sign(u))
@@ -129,19 +130,25 @@ def capture(vao,eye):
     patch[:,-8:]=patch[::-1,-8:]
     return Image.fromarray(patch)
 
-out=Image.new('RGB',(3*N,2*N))
+out=Image.new('RGB',(7*N,4*N) if rooms else (3*N,2*N))
+namebase='galleries' if rooms else 'motor-paint'
 with tempfile.TemporaryDirectory() as folder:
-    subprocess.run(['node','tools/vehicle-probes.mjs',folder],check=True)
+    subprocess.run(['node','tools/vehicle-probes.mjs',folder]+(['--interiors'] if rooms else []),check=True)
     positions=json.loads((Path(folder)/"positions.json").read_text())
     for j,name in enumerate(["capital","resort"]):
         buf=c.buffer((Path(folder)/name).read_bytes())
         vao=c.vertex_array(p,[(buf,'3f 3f 3f 3f 1f','wp','lp','norm','clr','id')])
-        for i in range(3):
-            out.paste(capture(vao,positions[3*j+i]),(i*N,j*N))
+        if rooms:
+            for i in (range(12) if j==0 else range(12,28)):
+                p['exterior'].value=1 if i in [10,11,25,26,27] else .035
+                out.paste(capture(vao,positions[i]),((i%7)*N,(i//7)*N))
+        else:
+            for i in range(3):
+                out.paste(capture(vao,positions[3*j+i]),(i*N,j*N))
         vao.release()
         buf.release()
     png=Path(folder)/'reflection.png'
     out.save(png)
     subprocess.run(['basisu','-file',str(png),'-ktx2','-uastc','-uastc_level','2','-uastc_rdo_l','0.9','-linear','-mipmap',
-        '-output_file','dist/assets/motor-paint.ktx2'],check=True)
-out.save('dist/assets/motor-paint-lite.webp',quality=93,method=6)
+        '-output_file',f'dist/assets/{namebase}.ktx2'],check=True)
+out.save(f'dist/assets/{namebase}-lite.webp',quality=93,method=6)

@@ -59,9 +59,39 @@ export function gardenLight(shader, kind) {
         float turf=smoothstep(.009,.061,coat.g-coat.r);
         vec3 detail=clamp(diffuseColor.rgb*vec3(1.82,1.51,1.69)+.63,.74,1.36);
         vec3 tint=coat.rgb*mix(vec3(1.),detail,.18+.59*turf);
+        // Resolve the narrow raked joints lost to the distant paving bake.
+        // Follow the exact course spacing and the radial fountain paving
+        // in garden_ground.py. Reuse the terrain normal for stone pores.
+        float course=(1.-turf)*smoothstep(.061,.24,coat.r)*(1.-pasture);
+        vec2 relief=vec2(0.);
+        if(course>.001){
+          bool cap=vSite.z<0.;
+          vec2 p=vSite.xz-(cap?vec2(56.,-108.):vec2(54.,64.));
+          vec2 island=cap?(p.y>0.?vec2(0.,20.98):vec2(18.,-31.)):
+            (p.x<-21.?vec2(-27.,-.4):vec2(sign(p.x)*15.,24.08));
+          vec2 delta=p-island;
+          float radius=length(delta);
+          float apron=cap?4.09:(p.x<-21.?4.8:3.19);
+          bool roundPaving=radius<apron;
+          if(!cap && abs(p.x)<3.62){
+            delta=p-vec2(0.,p.y>0.?19.14:-16.54);
+            radius=length(delta);
+            roundPaving=radius<(p.y>0.?3.62:2.4);
+          }
+          vec2 index=p/vec2(.78,.47);
+          index.x+=mod(floor(index.y),2.)*.5;
+          vec2 seam=(fract(index+.5)-.5)*vec2(.78,.47);
+          if(roundPaving)seam=vec2((fract(radius*2.4+.5)-.5)/2.4,.1);
+          float pixel=clamp(dot(vViewPosition,vViewPosition)*.000052,.002,.019);
+          vec2 cut=1.-smoothstep(vec2(.001),vec2(.014+pixel),abs(seam));
+          tint*=1.-course*.26*max(cut.x,cut.y)*(.003/(.003+pixel));
+          relief=seam*cut;
+          if(roundPaving)relief=delta*relief.x/max(radius,.1);
+          relief*=course*(.27/(.003+pixel));
+        }
         diffuseColor.rgb=mix(diffuseColor.rgb,tint,location.z);
-        normal=normalize(mix(normal,nonPerturbedNormal,location.z*(.81-.5*turf)));
-        roughnessFactor=mix(roughnessFactor,.65+.27*turf,location.z);
+        normal=normalize(mix(normal,nonPerturbedNormal,location.z*(.75-.46*turf))-mat3(viewMatrix)*vec3(relief.x,0.,relief.y));
+        roughnessFactor=mix(roughnessFactor,.68+.24*turf-course*clamp(.36*detail.g-.201,.05,.21),location.z);
         totalEmissiveRadiance+=lampGlow(coat.a)*location.z*(tint+.047);
         gardenWarmth=location.z*max(0.,coat.a-.15)*.81;
       }
@@ -100,7 +130,7 @@ export function plantedMaterial(instrument) {
   m.onBeforeCompile = (s, r) => {
     original(s, r);
     s.uniforms.botany = botanical;
-    const vary = "varying vec4 vBed; varying float vEnergy;\n";
+    const vary = "varying vec4 vBed; varying vec3 vEnergy;\n";
     s.vertexShader =
       "attribute vec2 finish;\n" +
       vary +
@@ -111,9 +141,11 @@ export function plantedMaterial(instrument) {
       float tile=floor(finish.x+.5);
       float u=uv.x*.986+.007, v=1.-(uv.y*.986+.007);
       vBed=vec4((vec2(mod(tile,4.),floor(tile*.25))+vec2(u,v))*.25,uv);
-      vEnergy=finish.y;
       vec3 anchor=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;
-      transformed.x+=.036*wave(anchor.xz)*uv.y*uv.y;
+      float patchTint=fract(dot(anchor.xz,vec2(.744,.561)))-.5;
+      vEnergy=finish.y*(vec3(1.)+patchTint*vec3(.18,-.06,-.14));
+      if(tile==14.)vEnergy*=vec3(1.,1.1,1.17);
+      transformed.x+=(tile>12.?.025:.039)*wave(anchor.xz+anchor.y*.7)*uv.y*uv.y;
     `,
       );
     s.fragmentShader =
@@ -124,6 +156,8 @@ export function plantedMaterial(instrument) {
           "#include <map_fragment>",
           `
       vec4 petals=texture2D(botany,vBed.xy);
+      float vein=dot(petals.rgb,vec3(.26,.59,.15));
+      vec2 contour=vec2(dFdx(vein),dFdy(vein));
       vec2 margin=min(vBed.zw,vec2(1.)-vBed.zw);
       if(petals.a*min(1.,min(margin.x,margin.y)*27.)<.285)discard;
       diffuseColor.rgb*=petals.rgb*vEnergy*mix(.54,1.12,vBed.w);
@@ -134,9 +168,9 @@ export function plantedMaterial(instrument) {
           `
       #include <normal_fragment_maps>
       vec3 upView=mat3(viewMatrix)*vec3(0.,1.,0.);
-      normal=normalize(normal*.57+upView*.82);
+      normal=normalize(normal*.53+upView*.82-vec3(clamp(contour,vec2(-.15),vec2(.15)),0.));
       float edge=1.-max(.0,dot(normal,normalize(vViewPosition)));
-      totalEmissiveRadiance+=diffuseColor.rgb*(.105+.12*vBed.w+.085*edge);
+      totalEmissiveRadiance+=diffuseColor.rgb*(.056+.133*vBed.w+.11*edge);
     `,
         );
   };
@@ -175,11 +209,14 @@ export function gardenTrim(instrument) {
         vec2 b=q*.84;
         vec2 u=.752+fract(b)*.246;
         vec3 hedge=textureGrad(botany,u,dFdx(b)*.246,dFdy(b)*.246).rgb;
-        diffuseColor.rgb*=hedge*(.88+max(0.,n.y)*.43);
+        float h=dot(hedge,vec3(.33,.59,.08));
+        normal=normalize(normal-vec3(dFdx(h),dFdy(h),0.)*.72);
+        diffuseColor.rgb*=hedge*(.71+max(0.,n.y)*.52+min(.14,h));
         totalEmissiveRadiance+=diffuseColor.rgb*.09;
         roughnessFactor=.89;
       }else if(abs(vTrim-5.)<.45){
-        totalEmissiveRadiance+=vec3(1.,.59,.178)*(1.64+gardenEvening*6.);
+        float core=.49+.51*abs(dot(normal,normalize(vViewPosition)));
+        totalEmissiveRadiance+=vec3(1.,.59,.178)*core*core*(1.36+gardenEvening*6.);
         roughnessFactor=.15;
       }else if(vTrim>2.5 && vTrim<4.5){
         metalnessFactor=.69;
@@ -188,8 +225,9 @@ export function gardenTrim(instrument) {
       }else{
         vec2 grain=vTrim<.5?q*.42:(vTrim>5.?q.yx:q)*vec2(.53,.061);
         float tex=texture2D(meadowMacro,grain).g;
-        diffuseColor.rgb*=.83+min(.43,tex*1.21);
-        roughnessFactor=vTrim<.5?.63:.79;
+        diffuseColor.rgb*=.8+min(.43,tex*1.21);
+        normal=normalize(normal-vec3(dFdx(tex),dFdy(tex),0.)*.48);
+        roughnessFactor=(vTrim<.5?.61:.79)-min(.19,tex*.31);
       }
     `,
       );

@@ -3,10 +3,17 @@ import * as T from "three";
 import { estate } from "../src/estate.js";
 import { washington } from "../src/dc.js";
 import fs from "node:fs";
+import { galleries } from "../src/roomReflections.js";
 import { berths } from "../src/fleet.js";
 import { join } from "node:path";
 const temp = process.argv[2];
-fs.writeFileSync(join(temp, "positions.json"), JSON.stringify(berths));
+const interiors = process.argv.includes("--interiors");
+const locations = interiors
+  ? galleries.map(([x, y, z], i) =>
+      i < 12 ? [56 + x, 2 + y, -108 + z] : [54 + x, 1 + y, 64 + z],
+    )
+  : berths;
+fs.writeFileSync(join(temp, "positions.json"), JSON.stringify(locations));
 
 for (const dc of [true, false]) {
   const scene = new T.Scene();
@@ -21,6 +28,16 @@ for (const dc of [true, false]) {
     guests: 0,
     scrutiny: 0,
   });
+  if (interiors && !dc) {
+    // Both the room furniture and the high-detail loggia are visible on
+    // approach. Exclude campaign-only seal upgrades and mobile actors.
+    building.update(0, 12, new T.Vector3(54, 2, 53), {
+      bank: 5e7,
+      chapter: 2,
+      guests: 0,
+      scrutiny: 0,
+    });
+  }
   scene.updateMatrixWorld(true);
   let arrays = [],
     mat = new T.Matrix4(),
@@ -30,7 +47,8 @@ for (const dc of [true, false]) {
     pos = new T.Vector3(),
     norm = new T.Vector3();
   scene.traverseVisible((m) => {
-    if (!m.isMesh || m.userData.crowd || m.geometry.attributes.fleetFlags) return;
+    if (!m.isMesh || m.userData.crowd || m.geometry.attributes.fleetFlags)
+      return;
     let g = m.geometry,
       a = g.attributes;
     if (!a.normal) return;
@@ -87,6 +105,17 @@ for (const dc of [true, false]) {
           m.name === "Garden lanterns and furniture"
         )
           d[step + 12] += 60;
+        if (
+          interiors &&
+          a.uv &&
+          !a.finish &&
+          a.uv.getY(j) < 0.25 &&
+          a.uv.getX(j) > 0.5
+        ) {
+          d[step + 9] = 0.127;
+          d[step + 10] = 0.071;
+          d[step + 11] = 0.035;
+        }
         if (a.flow) d[step + 12] = 31;
         step += 13;
       }
