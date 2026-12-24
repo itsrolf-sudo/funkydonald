@@ -62,6 +62,21 @@ for (const [name, x, z, X, Z, inside] of shots) {
   }
 }
 assert.equal(detail.size, 5);
+// --audio includes the game's spatial mixer with a controllable Web Audio
+// graph. This measures JS scheduling only, not decoding or the audio thread.
+const withSound = process.argv.includes("--audio");
+const mock = withSound ? await import("./mock-audio.mjs") : null;
+const sound = withSound
+  ? (await import("../src/civicAudio.js")).civicAudio(staff, () => mock.ctx)
+  : null;
+let peakSources = 0;
+if (sound) {
+  mock.ctx.state = "running";
+  viewer.set(99, 2, -97);
+  sound.update(0, viewer, camera, state);
+  await mock.flush();
+  assert.equal(mock.requests.length, 2);
+}
 const samples = [];
 for (let batch = 0; batch < 14; batch++) {
   const start = process.cpuUsage();
@@ -73,6 +88,12 @@ for (let batch = 0; batch < 14; batch++) {
       viewer.copy(pos).y = 2;
       t += 1 / 60;
       staff.update(t, viewer, state, false, inside);
+      if (sound) {
+        mock.advance(t, 1 / 60);
+        camera.matrixWorld.copy(inv).invert();
+        sound.update(t, viewer, camera, state);
+        peakSources = Math.max(peakSources, mock.live.size);
+      }
     }
   }
   const { user, system } = process.cpuUsage(start);
@@ -86,5 +107,12 @@ console.log(
     triangles,
     casters,
     medianMicroseconds: samples[4],
+    ...(sound
+      ? {
+          peakSources,
+          starts: mock.played.length,
+          fetches: mock.requests.length,
+        }
+      : {}),
   }),
 );

@@ -1246,3 +1246,57 @@ each run's 95th percentile in the last column.
 The district update took less CPU time in both view sets, with 471 fewer
 interior triangles. The tests exclude GPU execution and the remainder
 of the game loop. Device frame rates still require hardware testing.
+
+## Capitol and Wall Street spatial sound
+
+At the Capitol, stand between the two people talking near the steps.
+Listen for the centre of the murmur to move between them. At either
+building, a guard's radio opens as the hand reaches the earpiece. At
+the Exchange, walk between the two trading posts and turn to hear
+the keyboards switch sides. During the market event, traders break
+from typing, reach for their headsets and resume work with more urgency.
+
+The chatter, radio and terminal recordings were created with Sound.
+The 15-second stereo conversation loop uses an equal-power overlap
+and quarter-second handles. The two districts share the recording.
+The gallery, street and two trading posts have separate offsets,
+rates and spatial envelopes. The desk layers build up as operators
+turn to one another or react to the market. These are indistinct crowd
+voices, with level and stereo position driven by the speakers' gestures.
+The 32 kHz mono effects file packs three edited radio bursts, nine
+keyboard strikes and two headset switches. Both files together take
+526,344 bytes. They load by proximity after audio unlock. The mixer
+releases its decoded buffers after 12–13 seconds out of range during play.
+
+The rig and sound use the same [gesture timeline](../src/civicCues.js).
+The mixer follows the player for distance and the camera for stereo
+direction. The wall test follows the openings of both buildings. It
+reduces volume and high frequencies through masonry. A control tick at
+most 25 times per second drives smooth parameter ramps. A single radio
+channel and three short effects at a time limit overlapping transients.
+Leaving range, pausing or entering a cutaway clears pending gesture
+crossings so they cannot fire late.
+
+### Verification against v92
+
+Run `node tools/check-civic-audio.mjs` for 24 and 60 Hz timing,
+distance, wall, stereo, pause and loading checks. The isolated timing
+cases covered three radio calls and 146 keystrokes. The market stress
+test stayed within eight sources. A separate 36-second stereo Web Audio
+render of a walk between sites peaked at −10.55 dBFS for these layers
+alone. Sampling 64,800 joint palettes across all three model levels
+gave identical poses to v92.
+
+Run `node tools/profile-civic-staff.mjs --audio` for the nine close
+views, or omit `--audio` on v92 (a4b3e20). Five alternating Node runs
+gave the following median CPU time per frame. The audio measurement
+includes scheduling, a mock graph, its bookkeeping and camera inversion.
+It excludes hardware playback and decoding.
+
+| Build | Staff update | Draw calls | Visible triangles | Shadow casters |
+| --- | ---: | ---: | ---: | ---: |
+| v92 | 0.01361 ms | 31 | 70,880 | 11 |
+| v93 with audio | 0.02111 ms | 31 | 70,880 | 11 |
+
+The nine-view sweep peaked at five sources and fetched the two files once
+each. These measurements do not establish a device frame rate.

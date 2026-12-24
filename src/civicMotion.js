@@ -1,7 +1,8 @@
 // The civic cast shares the fourteen-joint reception skeleton. Local +Z
 // faces the visitor, +X is the hand that operates an earpiece.
 import * as T from "three";
-import { actorClock, envelope } from "./protestCues.js";
+import { envelope } from "./protestCues.js";
+import { advanceCivic, keyLift } from "./civicCues.js";
 
 const { sin, cos, max, sqrt } = Math;
 const { smoothstep: step } = T.MathUtils;
@@ -113,7 +114,7 @@ function keyStroke(
   const s = j ? 1 : -1;
   const tall = actor.scale?.y ?? 1;
   const wide = actor.scale?.x ?? 1;
-  const click = 0.5 + 0.5 * sin(keyBeat + 2.8 * j);
+  const click = keyLift(keyBeat, j);
   const up = 0.034 * rest + 0.018 * click * (1 - rest);
   shoulder.set(s * 0.218, 1.36, 0).applyMatrix4(m[0]);
   start.set(s * 0.261, 1.08, -0.015).applyMatrix4(m[5 + j]);
@@ -155,12 +156,28 @@ function keyStroke(
 }
 
 export function civicRig(m, pivot, aim, monitor, write) {
+  const cue = {};
   return function civicPose(data, first, actor, t, lod) {
     const { role, seed } = actor;
     const guard = role === "security";
     const floor = role === "trader" || role === "broker";
     const desk = floor && actor.atDesk;
-    const clock = actorClock(seed, t);
+    const {
+      clock,
+      period,
+      debate,
+      line,
+      speak,
+      check,
+      rush,
+      jolt,
+      talk,
+      confer,
+      watch,
+      rest,
+      keys,
+      keyBeat,
+    } = advanceCivic(actor, t, cue);
     const walk = actor.walk || 0,
       phase = actor.phase || 0;
     const stride = walk ? sin(phase) : 0;
@@ -168,23 +185,6 @@ export function civicRig(m, pivot, aim, monitor, write) {
     const breath = sin(clock * 1.51 + 0.31 * sin(clock * 0.72));
     const dominant = actor.lead ?? seed % 2;
     const side = dominant ? 1 : -1;
-    const period = (clock + 19) % 11.3;
-    // Dialogue uses a pair clock for turn-taking but individual clocks for
-    // syllables, blinks and hand rhythms. Neither partner has to be on screen.
-    const pair = actor.pair ?? seed;
-    const debate = guard || desk || actor.mobile ? 0 : 1 - walk;
-    const line =
-      debate &&
-      (t * ((floor ? 1.16 : 0.97) + 0.127 * sin(pair * 1.4)) +
-        pair * 3.29 +
-        (actor.reply ? 5.3 : 0)) %
-        10.6;
-    const speak =
-      debate &&
-      max(
-        envelope(line, 0.21, 0.49, 2.09, 2.31),
-        envelope(line, 2.34, 2.62, 4.04, 4.48),
-      );
     const reply =
       debate &&
       envelope(line, 6.06, 6.34, 6.43, 6.71) +
@@ -195,47 +195,11 @@ export function civicRig(m, pivot, aim, monitor, write) {
       envelope(line, 0.38, 0.87, 1.08, 1.83) +
         0.87 * envelope(line, 2.3, 2.74, 2.97, 3.64) +
         0.46 * envelope(line, 3.57, 3.85, 3.92, 4.28);
-    // A staggered startle gives way to a sustained, brisker trading rhythm.
-    let rush = 0,
-      jolt = 0;
-    if (
-      floor &&
-      (actor.crash || actor.alarm || actor.urgency || actor.ring != null)
-    ) {
-      if (actor.crash && !actor.alarm) actor.ring = t + (seed % 6) * 0.081;
-      const dt = Math.min(1, max(0, t - (actor.last ?? t)));
-      actor.alarm = actor.crash;
-      const elapsed = t - (actor.ring ?? t);
-      const target = actor.crash && elapsed > 0 ? 1 : 0;
-      rush = actor.urgency = T.MathUtils.damp(
-        actor.urgency || 0,
-        target,
-        4,
-        dt,
-      );
-      jolt = envelope(elapsed, 0, 0.49, 0.64, 1.73);
-      if (!actor.crash && elapsed > 1.73 && rush < 0.003) {
-        actor.ring = null;
-        actor.urgency = 0;
-      }
-    }
-    // Blend a market alert into an ongoing headset check without a
-    // reversal of wrist velocity as the two signals cross.
-    let check = 0;
-    if (guard) check = envelope(period, 6.89, 7.73, 9.06, 9.87);
-    else if (role === "trader") {
-      check = envelope(period, 3.38, 4.24, 5.96, 6.82);
-      if (actor.ring != null)
-        check += (1 - check) * envelope(t - actor.ring, 0.08, 0.78, 1.31, 2.14);
-    }
-    check *= 1 - walk;
     // Eyes acquire a new point before the chin and shoulders follow. Keep
     // each scan as a held fixation, with quiet periods between actions.
     let glance = 0,
       focus = 0,
       address = 0,
-      watch = 0,
-      confer = 0,
       listen = 0;
     if (guard) {
       const left = envelope(period, 0.65, 1.33, 2.79, 3.66);
@@ -253,8 +217,6 @@ export function civicRig(m, pivot, aim, monitor, write) {
       // find the keys again. The hands hover while attention is elsewhere.
       const neighbor = actor.deskSide ?? side;
       const read = envelope(period, 0.76, 1.14, 1.62, 2.14);
-      confer = envelope(period, 6.97, 7.44, 7.97, 8.49);
-      watch = envelope(period, 8.31, 8.92, 10.17, 10.68);
       glance = neighbor * (0.73 * confer - 0.29 * read - 0.18 * watch);
       if (!lod)
         focus = neighbor * (envelope(period, 6.84, 6.95, 7.97, 8.14) - confer);
@@ -276,7 +238,6 @@ export function civicRig(m, pivot, aim, monitor, write) {
       0.64 * turn +
       0.044 * sin(clock * 1.1) -
       0.089 * check;
-    const talk = max(speak, guard || desk ? 0.8 * check : 0, jolt);
     const beat = speak ? sin(clock * 5.2 + 0.69 * sin(clock * 2.8)) : 0;
     // Settle onto a supporting leg, letting the shoulder and neck oppose
     // the hip. Stick to distance-based sway during the walking cycle.
@@ -391,10 +352,6 @@ export function civicRig(m, pivot, aim, monitor, write) {
     const lift = desk
       ? check
       : check + 1.42 * check * (1 - check) * (0.6 - check);
-    const rest = desk && 1 - (1 - check) * (1 - watch) * (1 - confer);
-    const keys =
-      desk && (rush ? clock + 0.032 * rush * sin(12 * clock) : clock);
-    const keyBeat = desk && keys * 18.3 + 1.6 * sin(keys * 3.14);
     for (let j = 0; j < 2; j++) {
       leg(m, j, phase, walk);
       const s = j ? 1 : -1;

@@ -319,12 +319,17 @@ export function civicCast(parent, instrument, camera, blockers) {
       a.active =
         (!inside || (a.inside && (a.pos.z < -120 ? 1 : 2) === inside)) &&
         (!a.inside || (a.pos.z < -120 ? hill : market));
-      if (!a.active) continue;
+      // A patrol near an entrance may still be audible behind the player.
       a.crash = s.crash > 0 ? 1 : 0;
-      if (a.route) patrol(a, t, p, offset);
+      if (
+        a.route &&
+        (a.active ||
+          (a.role === "security" && a.pos.distanceToSquared(p) < 23 ** 2))
+      )
+        patrol(a, t, p, offset);
     }
     draw(t, p, hidden);
     ground();
   }
-  return { root, people, update };
+  return { root, people, walls, update };
 }

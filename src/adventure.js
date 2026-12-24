@@ -8,6 +8,7 @@ import { gameUI } from "./interface.js";
 import { trail } from "./trail.js";
 import { fountainAudio } from "./fountainAudio.js";
 import { fleetAudio } from "./fleetAudio.js";
+import { civicAudio } from "./civicAudio.js";
 import { receptionAudio } from "./receptionAudio.js";
 import { protestAudio } from "./protestAudio.js";
 import { pursuit } from "./pursuit.js";
@@ -77,6 +78,7 @@ export function adventure(
   const water = fountainAudio(city, home);
   const motors = fleetAudio(city, home);
   const crowd = protestAudio();
+  const districtSound = civicAudio(city.civic.staff);
   const events = receptionAudio(city.arrivals, home.arrivals);
   const running = pursuit(scene, instrument, game, camera, events.snapshot),
     special = trail(scene, face, game, P);
@@ -111,6 +113,7 @@ export function adventure(
     }
     world.update(dt, t, p, s);
     city.update(dt, t, p, s);
+    districtSound.update(t, p, camera, s);
     crowd.update(t, p, camera, s);
     home.update(dt, t, p, s);
     events.update(t, p, camera, s);
@@ -144,6 +147,7 @@ export function adventure(
       motors.stop();
       crowd.stop();
       events.stop();
+      districtSound.stop();
     },
     weather: atmosphere.weather,
     canChase: () => !s.stun && !s.underground && !refuge(p.x, p.z) && !s.decoy,
