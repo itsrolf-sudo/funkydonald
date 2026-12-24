@@ -64,7 +64,7 @@ const districtStem = lathe(
   [
     [0.211, 0],
     [0.149, 0.177],
-    [0.133, 0.478],
+    [0.157, 0.493],
     [0.083, 0.57],
     [0.047, 2.146],
     [0.137, 2.243],
@@ -87,8 +87,8 @@ const federalStem = lathe(
     [0.208, 0.939],
     [0.139, 1.03],
     [0.091, 1.784],
-    [0.12, 1.843],
-    [0.054, 1.973],
+    [0.131, 1.843],
+    [0.06, 1.946],
     [0.043, 2.174],
     [0.18, 2.295],
   ],
@@ -96,11 +96,20 @@ const federalStem = lathe(
 );
 const collar = lathe(
   [
-    [0.131, -0.027],
-    [0.15, 0.017],
-    [0.108, 0.062],
+    [0.16, -0.027],
+    [0.12, 0.062],
   ],
   6,
+);
+// A spun bronze cup flares up from the post. The sockets are left
+// open to receive the shaft below and trailing foliage above.
+const cup = lathe(
+  [
+    [0.081, -0.149],
+    [0.191, -0.068],
+    [0.208, 0.018],
+  ],
+  7,
 );
 const navel = lathe(
   [
@@ -111,9 +120,26 @@ const navel = lathe(
   5,
 );
 const finial = new T.OctahedronGeometry(1);
-const centerStamp = new T.CircleGeometry(0.5, 22),
-  streetSeal = new T.CircleGeometry(0.5, 8),
-  grate = new T.CircleGeometry(0.372, 16);
+finial.setAttribute("normal", finial.attributes.position);
+// A flat enamel badge can be triangulated across the rim. Retain
+// the full outline and planar UVs without the centre and its spokes.
+function plate(r, n) {
+  const geo = new T.CircleGeometry(r, n);
+  for (const k of ["position", "normal", "uv"]) {
+    const attr = geo.attributes[k],
+      d = attr.itemSize;
+    geo.setAttribute(
+      k,
+      new T.Float32BufferAttribute(attr.array.slice(d, (n + 1) * d), d),
+    );
+  }
+  const indices = [];
+  for (let i = 1; i < n - 1; i++) indices.push(0, i, i + 1);
+  return geo.setIndex(indices);
+}
+const centerStamp = plate(0.5, 22),
+  streetSeal = plate(0.5, 8),
+  grate = plate(0.372, 16);
 const ring = new T.RingGeometry(0.291, 0.327, 16);
 const banner = new T.PlaneGeometry(1, 1, 6, 1),
   sign = new T.PlaneGeometry();
@@ -176,7 +202,17 @@ const rosebud = lathe(
   ],
   4,
 );
-const foot = new T.CircleGeometry(0.228, 8);
+// A V folded steel channel follows each joint between the panes.
+// Running the folded edge towards the street puts the dark return
+// against the glass; both ends seat in the lantern caps.
+const stile = lathe(
+  [
+    [0.62, -0.5],
+    [0.62, 0.5],
+  ],
+  3,
+);
+const foot = plate(0.228, 8);
 const rim = new T.RingGeometry(0.228, 0.274, 8);
 // Long edges are visible from both sides. The lower surface of the
 // seat plank faces the paving, beneath every gameplay camera.
@@ -191,6 +227,14 @@ for (const key of ["normal", "position"]) {
 seatFaces.setIndex(
   [0, 1, 2, 3, 4].flatMap((i) => [0, 2, 1, 2, 3, 1].map((id) => id + i * 4)),
 );
+// Blend the polished arris of the seat into its long faces.
+// Preserve square-cut end grain. The merged normals let the plank
+// share the same top corners along the full length of each slat.
+const sp = seatFaces.attributes.position,
+  sn = seatFaces.attributes.normal;
+for (let i = 8; i < sp.count; i++) {
+  if (sp.getY(i) > 0) sn.setXYZ(i, 0, 1, sp.getZ(i) * 0.75);
+}
 const bollard = lathe(
   [
     [0.141, 0],
@@ -278,6 +322,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
 
   const botany = rng(market ? 33145 : 7963);
   const bud = rng(market ? 1314 : 691);
+  const branch = rng(market ? 3145 : 1932);
   // Printed enamel street blades and the folds of the Capitol pennants
   // share UV-packed vertex colours with the civic art material.
   function print(name, x, y, z, w, h, yaw, shape = sign, pitch = 0) {
@@ -303,7 +348,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         h = y - 0.515 - k * 0.301;
       const tx = x + (k ? 0 : s * 0.661),
         tz = z + (k ? (z < -100 ? 0.661 : -0.661) : 0);
-      b.box(iron, 8, tx, h, tz, 1.253, 0.285, 0.053, 0, yaw);
+      b.box(0x1f3432, 8, tx, h, tz, 1.253, 0.285, 0.053, 0, yaw);
       for (const side of [-1, 1])
         print(
           k ? "broadSt" : "wallSt",
@@ -360,7 +405,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   function rose(x, z, r, y) {
     // Separate the Hill’s blue seal from the compass on Broad Street.
     b.stamp(
-      new T.CircleGeometry(r, market ? 36 : 28),
+      plate(r, market ? 36 : 28),
       market ? 0x3a4248 : 0x283951,
       20,
       x,
@@ -689,6 +734,33 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       ]) {
         pave(0xcbbea3, 15, x, z, 2.428, d, 0.018);
         frame(x, z, 2.416, d - 0.012, 0.073, 0x8e806e, 20, 0.023);
+        for (const side of [-1, 1]) {
+          const u = x + side * 1.024;
+          b.panel(
+            0x414f53,
+            20,
+            u,
+            0.024,
+            z,
+            0.166,
+            0.166,
+            1,
+            -Math.PI * 0.5,
+            Math.PI * 0.25,
+          );
+          b.panel(
+            0xca9b58,
+            8,
+            u,
+            0.028,
+            z,
+            0.073,
+            0.073,
+            1,
+            -Math.PI * 0.5,
+            Math.PI * 0.25,
+          );
+        }
       }
     }
     rose(99, -123.92, 1.41, 0.03);
@@ -697,26 +769,28 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   function spray(x, y, z, w, h, tile, n = 2, tilt = 0.24, power = 1) {
     const yaw = seed() * Math.PI;
     for (let k = 0; k < n; k++) {
+      const a = yaw + (k * Math.PI) / n + 0.213 * branch();
+      const bias = k === 0 ? 1 : -1;
       plants.push([
-        x,
+        x + 0.068 * Math.sin(a) * bias,
         y,
-        z,
-        yaw + (k * Math.PI) / n,
-        (seed() - 0.5) * tilt * 2,
-        w,
-        h,
+        z + 0.068 * Math.cos(a) * bias,
+        a,
+        (seed() - 0.37) * tilt * 2,
+        w * (k ? 0.837 : 1),
+        h * (k ? 0.771 : 1),
         tile,
-        power,
+        power * (k ? 0.784 : 0.949 + 0.107 * branch()),
       ]);
     }
   }
   // Reach along the branch, lateral offset, turn, lean, width, height,
   // drop and sky exposure for the four overlapping leaf fans.
   const fans = [
-    [0.746, -0.265, 0.635, 0.377, 1.565, 0.884, 0.422, 0.737],
-    [0.876, 0.25, -0.814, 0.624, 1.293, 0.816, 0.293, 1.014],
-    [0.614, 0.079, 1.445, 0.115, 1.395, 1.01, 0.236, 0.95],
-    [1.015, -0.131, -0.198, 1.013, 0.943, 0.587, 0.33, 0.916],
+    [0.401, -0.156, 0.572, 0.392, 1.282, 0.901, 0.432, 0.694],
+    [0.703, 0.171, -0.896, 0.749, 1.264, 0.926, 0.266, 1.053],
+    [0.845, 0.135, 1.318, 0.188, 1.193, 1.042, 0.249, 0.907],
+    [0.962, -0.087, -0.211, 1.699, 0.849, 0.573, 0.065, 0.843],
   ];
   const up = new T.Vector3(0, 1, 0),
     axis = new T.Vector3(),
@@ -766,7 +840,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     );
     for (let k = 0; k < 4; k++) {
       const u = angle + k * 1.507 + 0.348 * botany(),
-        reach = r * (0.713 + botany() * 0.376);
+        reach = r * (0.704 + botany() * 0.387);
       const dx = Math.cos(u) * reach,
         dz = Math.sin(u) * reach;
       // Arched dogwoods carry a broad low fan. Sidewalk trees keep
@@ -779,7 +853,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           botany() * 0.048);
       const ax = x + lean + dx * 0.49 - dz * 0.082,
         az = z + dz * 0.49 + dx * 0.082,
-        ay = y * (market ? 0.851 : flowering ? 0.903 : 0.828);
+        ay = y * (market ? 0.887 : flowering ? 0.927 : 0.878);
       const cx = x + lean + dx,
         cz = z + dz;
       limb(x + lean * fork, split * fork, z, ax, ay, az, 0.103);
@@ -798,23 +872,46 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       // Heavier, cooler leaves sit below the twigs. The outermost
       // spray rolls forward into a hanging skirt, while slimmer sprays
       // rise at the ends of the windward branches.
+      const curl = branch() - 0.5;
       for (let j = 0; j < 4; j++) {
         const [f, offset, turn, pitch, width, height, drop, light] = fans[j];
         const lateral = offset + (bud() - 0.5) * 0.131;
         const h0 = height * (0.858 + 0.217 * botany());
-        const tilt = pitch + 0.143 * (bud() - 0.5);
+        // Separate the windward fans, curl the outside tips below
+        // the wood and overlap the innermost foliage across the trunk.
+        const tilt =
+          pitch + 0.316 * (bud() - 0.5) + curl * (j === 3 ? 0.813 : 0.226);
+        const petal =
+          flowering && (j === 1 || j === 2 || (j === 3 && k % 2 === 0));
         plants.push([
           x + lean + dx * f + dz * lateral,
           y - r * drop,
           z + dz * f - dx * lateral,
-          Math.PI * 0.5 - u + turn,
+          Math.PI * 0.5 - u + turn + 0.337 * curl,
           tilt,
-          r * width,
+          r * width * (0.982 + 0.205 * curl),
           r * h0 * (flowering ? 0.953 : 1.055),
-          flowering && j > 0 ? 14 : j === 1 ? 13 : 12,
+          petal ? 14 : j === 1 || j === 3 ? 13 : 12,
           light * (0.917 + 0.212 * bud()),
         ]);
       }
+    }
+    // The lower, shaded boughs bridge the trunk and the great fans.
+    // Narrow sprays lean downwards to break the line of the canopy.
+    for (let j = 0; j < 4; j++) {
+      const a = angle + j * 1.571 + branch() * 0.346;
+      const reach = 0.299 + 0.175 * branch();
+      plants.push([
+        x + lean + Math.cos(a) * r * reach,
+        h * (market ? 0.73 : 0.629) + branch() * 0.192,
+        z + Math.sin(a) * r * reach,
+        Math.PI * 0.5 - a + 0.529 * (branch() - 0.5),
+        1.852 + branch() * 0.487,
+        r * (0.7 + branch() * 0.282),
+        r * (0.441 + branch() * 0.181),
+        j === 1 && flowering ? 14 : j === 2 ? 13 : 12,
+        0.623 + branch() * 0.225,
+      ]);
     }
     // Splay the upper branches separately so the crown is irregular
     // from the portico as well as street level.
@@ -825,8 +922,8 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         h * (flowering ? 0.647 : 0.697),
         z + 0.18 * r * Math.cos(a),
         a,
-        0.225 + bud() * 0.364,
-        r * (1.473 + 0.287 * bud()),
+        0.126 + bud() * 0.503,
+        r * (1.372 + 0.239 * bud()),
         h * (flowering ? 0.247 : 0.309) + r * bud() * 0.122,
         i === 0 ? tile : 12,
         1.074 + 0.107 * bud(),
@@ -1028,20 +1125,20 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     const accents = raised
       ? tile === 10
         ? [11, 5, 10, 5]
-        : [10, 5, 2, 11]
+        : [10, 4, 5, 11]
       : tile === 0
         ? [14, 1, 0, 0]
         : tile === 1
-          ? [1, 2, 11, 0]
-          : [0, 1, 2, 2];
+          ? [2, 2, 11, 0]
+          : [0, 0, 3, 2];
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n - 0.5;
-      const a = x + u * w;
+      const a = x + u * w + 0.109 * (branch() - 0.5);
       const wave = phase + u * (raised ? 6.2 : 13.4);
       const lift = 0.5 + 0.5 * Math.sin(wave);
-      const height = 0.373 + 0.147 * botany() + (raised ? 0.333 : 0.306) * lift;
+      const height = 0.336 + 0.176 * botany() + (raised ? 0.421 : 0.405) * lift;
       const flower = accents[Math.min(3, Math.floor(lift * 4))];
-      const drift = 0.231 * d * Math.cos(wave);
+      const drift = 0.235 * d * Math.cos(wave);
       spray(a, y + 0.054, z + drift, 0.834, height, flower, 2, 0.227, 1.073);
       if (i % 2 === 0) {
         // Smaller groups offset the mass of the main drifts.
@@ -1088,10 +1185,10 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           a + 0.124 * (botany() - 0.5),
           y + 0.061,
           z + s * (d * 0.5 - 0.134),
-          (sunny ? 0 : Math.PI) + 0.762 * (botany() - 0.5),
-          0.487 + 0.429 * botany(),
-          0.634 + 0.237 * botany(),
-          0.231 + 0.216 * botany(),
+          (sunny ? 0 : Math.PI) + 1.036 * (botany() - 0.5),
+          0.418 + (outer ? 0.828 : 0.647) * botany(),
+          0.661 + 0.221 * botany(),
+          0.261 + 0.194 * botany(),
           t,
           (sunny ? 1.139 : 0.984) * (outer ? 1.043 : 0.873),
         ]);
@@ -1263,6 +1360,30 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     // The back is the first face seen from the approach. Trace a
     // pair of brass diamond stops into the top rail at either side.
     const rear = turn + Math.PI;
+    b.panel(
+      0x996839,
+      8,
+      x,
+      0.878,
+      z - direction * 0.241,
+      0.196,
+      0.097,
+      1,
+      0.182,
+      rear,
+    );
+    b.panel(
+      0x23373f,
+      8,
+      x,
+      0.878,
+      z - direction * 0.244,
+      0.172,
+      0.082,
+      1,
+      0.182,
+      rear,
+    );
     for (const s of [-1, 1]) {
       b.panel(
         market ? 0xd8ae75 : 0xc7a86b,
@@ -1294,9 +1415,9 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       market ? "rose" : "eagle",
       x,
       0.878,
-      z - direction * 0.243,
-      0.083,
-      0.083,
+      z - direction * 0.248,
+      0.077,
+      0.077,
       rear,
       streetSeal,
       0.182,
@@ -1369,6 +1490,39 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       );
     }
   }
+  // A cast collar supports a bowl of geraniums. Stagger the leaf sprays
+  // around the rim so the trailing growth falls away from the spindle.
+  function basket(x, y, z) {
+    b.stamp(cup, market ? 0x594531 : 0x465445, 8, x, y, z);
+    const spin = branch() * tau;
+    for (let j = 0; j < 5; j++) {
+      const a = spin + (j * tau) / 5;
+      plants.push([
+        x + 0.103 * Math.sin(a),
+        y - 0.039,
+        z + 0.103 * Math.cos(a),
+        a,
+        0.323 + branch() * 0.742,
+        0.406 + 0.169 * branch(),
+        0.243 + 0.148 * branch(),
+        j === 0 ? 3 : j === 3 ? (market ? 5 : 1) : market ? 4 : 0,
+        0.974 + 0.186 * branch(),
+      ]);
+      if (j % 2 === 0) {
+        plants.push([
+          x + 0.174 * Math.sin(a),
+          y + 0.018,
+          z + 0.174 * Math.cos(a),
+          a + 0.114,
+          2.008 + branch() * 0.409,
+          0.276,
+          0.226 + branch() * 0.157,
+          j === 0 ? 8 : 12,
+          0.847,
+        ]);
+      }
+    }
+  }
   for (const [x, y, z] of market ? exchangeLamps : hillLamps) {
     const foot = market ? 0.033 : 0.014;
     if (market) {
@@ -1383,17 +1537,34 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         (y - 0.239 - foot) / 2.243,
         1,
       );
-      b.stamp(collar, bronze, 8, x, 0.54, z, 0.914, 0.94, 0.914);
+
       if (z === -89.35 || z === -107.55) blades(x, y, z);
+      else basket(x, 2.092, z);
       b.stamp(lantern, 0xffdba8, 9, x, y, z);
       // Slim gaslight transom between the inclined corner rails.
       b.stamp(glassBand, 0x41362a, 8, x, y + 0.117, z);
       b.stamp(collar, bronze, 8, x, y - 0.247, z, 1.138, 0.59, 1.138);
+      for (const d of [-1, 1]) {
+        // Narrow brass stops are let into the flared base.
+        b.panel(
+          0xb39056,
+          8,
+          x,
+          0.389,
+          z + d * 0.155,
+          0.03,
+          0.177,
+          1,
+          0.022,
+          d < 0 ? Math.PI : 0,
+        );
+      }
       b.stamp(finial, gold, 8, x, y + 0.52, z, 0.057, 0.113, 0.057);
       b.stamp(streetCap, iron, 8, x, y + 0.217, z);
       for (let i = 0; i < 6; i++) {
         const u = (i * tau) / 6;
-        b.post(
+        b.stamp(
+          stile,
           iron,
           8,
           x + 0.196 * Math.sin(u),
@@ -1408,7 +1579,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       }
     } else {
       const founding = x === 93.5 || x === 104.5;
-      b.stamp(plinth, 0xbc9879, 15, x, foot, z);
+      b.stamp(plinth, 0xc1ac8b, 15, x, foot, z);
       b.stamp(
         federalStem,
         0x4b4641,
@@ -1420,8 +1591,8 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         (y - 0.259 - foot) / 2.295,
         1,
       );
-      b.stamp(collar, bronze, 8, x, foot + 0.814, z, 1.479, 0.8, 1.479);
-      b.stamp(collar, gold, 8, x, 1.98, z, 0.774, 0.584, 0.774);
+      b.stamp(collar, bronze, 8, x, foot + 0.814, z, 1.529, 0.949, 1.529);
+
       b.stamp(globe, 0xffdfa9, 9, x, y, z);
       b.stamp(navel, bronze, 8, x, y + 0.207, z);
       for (const d of [-1, 1]) {
@@ -1482,6 +1653,8 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           b.stamp(rosebud, bronze, 8, x, y + 0.047, u, 0.547, 0.738, 0.547);
         }
       }
+      // Keep the approach pennants and eagle medallions unobstructed.
+      if (!founding && z === -125.85) basket(x, 0.954, z);
       standard(x, y, z);
     }
     wall(x, z, 0.292, 0.292, y + 0.236);
@@ -1489,7 +1662,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   if (market) {
     for (const x of [93.6, 95.65, 97.7, 99.75, 104.25, 106.3, 108.35, 110.4]) {
       b.stamp(bollard, iron, 8, x, 0.032, -89.34);
-      b.stamp(collar, bronze, 8, x, 0.594, -89.34, 0.826, 0.53, 0.826);
+      b.stamp(collar, 0xbc8e4e, 8, x, 0.599, -89.34, 0.899, 0.651, 0.899);
       wall(x, -89.34, 0.19, 0.19, 0.68);
     }
     for (const side of [-1, 1]) {
@@ -1535,7 +1708,9 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     [fittings, foliage, woody, paving],
     blockers,
     market ? 0.483 : 0.451,
-    [2.77, 3.32, 2.75],
+    // The short axis splits the long planting beds from the walkway.
+    // The vertical bins still keep the tree crowns above the seating.
+    [2.68, 3.32, 2.576],
     true,
   );
   return (p, s, hide) => {

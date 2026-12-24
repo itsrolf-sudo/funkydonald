@@ -87,20 +87,22 @@ void main(){
      vec3 glow=vec3(0.);
      // Follow the same local arrival directions as the baked daylight,
      // including the west and east chamber windows on the Hill.
-     vec3 axis=hill && abs(start.x)>10.?vec3(sign(start.x)*.82,.478,-.299):vec3(.276,.812,-.514);
+     vec3 axis=hill && abs(start.x)>10.?vec3(sign(start.x)*.82,.478,-.299):hill?vec3(.273,.828,-.489):vec3(.301,.875,-.381);
      float towards=max(0.,dot(rd,axis));
      towards*=towards;
      vec3 shaft=(hill?vec3(1.,.827,.597):vec3(.797,.919,1.))*
-       (.00451+.0224*towards*towards*towards)*(1.-evening);
+       (.00397+.0287*towards*towards*towards)*(1.-evening);
      vec3 lamps=vec3(.0026,.00136,.00062)*(1.+.38*evening);
      vec3 fill=vec3(.0007,.00093,.00115)*(1.-evening);
      for(int i=0;i<6;i++){
        vec3 coord=(eye+segment*((float(i)+jitter)/6.)-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
+       // Match civicLighting's vertical grid and exclude the floor panels.
+       coord.z=min(25.5/36.,coord.z-.5*max(coord.z-16./36.,0.));
        vec4 probe=texture(civicGrid,coord);
        // Fade out of corners blocked from the upper hemisphere.
        // Keep a soft aureole around the brighter shafts while allowing
        // deep shade to separate their projected bars in the trading pit.
-       float scatter=probe.a*(.681+.728*probe.a);
+       float scatter=probe.a*(.583+.917*probe.a);
        glow+=(lamps*probe.g*probe.g+shaft*scatter+fill*probe.b*probe.b)*(.337+.663*probe.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00245*end));

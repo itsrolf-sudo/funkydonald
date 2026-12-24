@@ -1084,3 +1084,84 @@ The CPU measurements cover the landmark update alone. The changes in
 p95 are under 0.004 ms in both directions and smaller than run-to-run
 variation. Device GPU times, display frame rates and thermal limits still
 require testing on physical desktop and mobile hardware.
+
+## Capitol and Wall Street daylight and materials
+
+[View 18 architectural studies](./civic-v91.webp). The Capitol is on
+the left, Wall Street on the right. The offline EGL views use the game
+meshes, materials, static light field and reflection captures. They omit
+characters, shadow cascades, the sky, atmospheric effects and final
+post-processing. See the [public references](#capitol-hill-and-wall-street)
+for the architecture and the artwork. The levels keep the game's scale,
+fictional trading data and playable layouts.
+
+### Inside and outside
+
+- **Capitol.** The portico has new bronze pendant lanterns, shaped
+  capitals and a threshold of green stone, brass and an eagle inlay.
+  Look for the dark window hoods under the dome, carved coffer centres,
+  gilded picture lights and arched glazing in the Rotunda. In the wings
+  the long windows cast light over the carpet, framed stone panels,
+  walnut joinery and draped rostrum.
+- **Wall Street.** The stone relief, bronze lettering, storefronts,
+  flag folds and tower crowns have new detail. Inside, the opening
+  bell hangs beneath an engraved dial. The trading posts have new
+  task lights, display housings, raised keycaps and fittings. A brass
+  and green marble compass marks the floor below the skylight.
+- **Grounds.** The dogwoods and elms have more layered silhouettes,
+  and flowering branches drop over the planted beds. Look for lavender,
+  hydrangeas, hanging flower cups, ironwork, bench medallions and inlaid
+  paving. The 75 Capitol, 28 Exchange and 48 grounds collision records
+  match version 90.
+
+### Lighting and materials
+
+The [floor projector](./floor-depth.mjs) is shared with the two
+residences. An offline pass rasterizes the architecture and furniture
+at nine samples per floor texel. A vertical projection supplies separate
+contact, low and broad shadow terms. Four additional projections follow
+the two sets of chamber windows, the Rotunda clerestory and the Exchange
+skylight. They account for desks and other obstructions between the
+floor and the openings. The steel grid uses the lengths and pitch of
+the actual rafters. The direction of the light in the haze follows the
+same projection as the sun patches. Daylight fades as the lamps come on.
+
+The 112 × 152 × 36 texture now holds a continuous volume in 26 layers
+and two floor maps across the remaining ten. The lower 16 layers retain
+their previous spacing. Above them, pairs of layers are averaged. This
+trades some vertical light detail high above the accessible floors for
+330 × 300 samples on the Hill and 220 × 300 on Wall Street. The shader
+selects one lookup, with a two-texel overlap matching across tile edges.
+The six atmospheric samples stay inside the continuous volume. There
+are no extra live lights, shadow maps, samplers or reflection passes.
+
+All 12 district reflection captures were rebuilt. The new artwork and
+relief share the original atlas and mip chain. The changed assets add
+72,864 bytes with KTX2 or 68,591 bytes with WebP, including the lighting
+field. The bundled script grew by 6,810 bytes before HTTP compression.
+The refactored projector reproduced the previous residence export
+byte for byte.
+
+### Matched civic views against v90
+
+Five alternating Node 24 runs of each build compare 14 approaches and
+seven interiors. Run `node tools/profile-landmarks.mjs --civic --motion --json`
+and repeat with `--inside` in place of `--civic`. Counts are summed across
+the views and include both cascades in the shadow columns. CPU values
+are the median across five runs, in milliseconds. The final column gives
+the median of the within-run 95th percentiles.
+
+| Cameras | Build | Calls | Triangles | Shadow calls | Shadow triangles | Static CPU | Moving CPU | Moving p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exterior | v90 (8fbbd2d) | 325 | 233,537 | 299 | 220,130 | 0.02878 | 0.02460 | 0.42060 |
+| Exterior | v91 | 325 | 230,440 | 299 | 219,254 | 0.03383 | 0.02272 | 0.33381 |
+| Interior | v90 (8fbbd2d) | 65 | 49,171 | 98 | 69,462 | 0.02246 | 0.01681 | 0.18916 |
+| Interior | v91 | 65 | 48,791 | 98 | 68,994 | 0.01681 | 0.01531 | 0.12613 |
+
+The 21 views submitted 3,477 fewer main-pass triangles and 1,344 fewer
+shadow triangles in the same number of calls. The measured geometry and
+instance buffers used 5,231,018 bytes, down 20,545 bytes. Some views
+have more detail than before. Median and 95th-percentile moving-camera
+updates were lower in both sets. Static exterior updates increased by
+0.00505 ms. CPU timings vary between runs and cover the district update
+alone. They do not establish GPU cost or frame rate on desktop or mobile.

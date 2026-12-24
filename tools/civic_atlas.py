@@ -53,7 +53,16 @@ d=ImageDraw.Draw(ring)
 for k,c in [(4,"#c99651"),(8,"#ffe1a0"),(11,"#795638"),(14,"#283745"),
             (34,"#634b31"),(37,"#f5cb7a"),(40,"#442e23")]:
     d.ellipse((k,k,1151-k,1151-k),fill=c)
+# Turned beads and chased leaves in the gaps between the 36 stars.
 for j in range(36):
+    a=2*pi*(j+.5)/36
+    x,y=576+552*cos(a),576+552*sin(a)
+    for side in (-1,1):
+        path=[(x+side*r*sin(a)+w*cos(a),y-side*r*cos(a)+w*sin(a))
+              for r,w in [(3,0),(14,6),(30,1),(18,-4)]]
+        d.polygon(path,"#deb373")
+        d.line([path[0],path[2]],"#805e3d",2)
+    d.ellipse((x-6,y-6,x+6,y+6),"#edc384","#8e6646",2)
     t=2*pi*j/36
     x,y=576+552*cos(t),576+552*sin(t)
     d.polygon([(x+(10 if k%2==0 else 4)*cos(t+k*pi/5),
@@ -102,6 +111,12 @@ def sign(name,x,y,w,h,s,bg,ink,f="Serif-Bold"):
         brass=(np.array([114,75,39])+np.sin(.091*yy+.0028*xx)[...,None]*[14,9,5]
                +np.maximum(gleam,0)[...,None]*[158,150,121]
                +np.minimum(gleam,0)[...,None]*[73,62,42])
+        # A polished lip, verdigris beneath the overhang, and chisel
+        # marks in the limestone around the recessed name bands.
+        lip=np.exp(-((edge-2.4)/1.17)**2)
+        brass+=lip[...,None]*[41,36,26]
+        patina=gaussian_filter(np.roll(alpha,(9,0),(0,1)),5.1)
+        brass-=np.maximum(0,patina-.47)[...,None]*[45,21,3]
         cast=gaussian_filter(np.roll(alpha,(4,3),(0,1)),2.2)
         relief=np.asarray(i)*(1.-cast*.341)[...,None]
         i=Image.fromarray(np.uint8(np.clip(relief*(1.-alpha[...,None])+brass*alpha[...,None],0,255)))
@@ -125,6 +140,10 @@ drape=.937+.07*np.sin(.045*u+.9*np.sin(.011*v))+.035*np.cos(.078*u+.004*v)+.047*
 seam=np.minimum(v%40,40-v%40)
 drape+=.063*np.exp(-((seam-3)/1.1)**2)-.093*np.exp(-(seam/1.25)**2)
 drape+=.062*np.cos(.118*u+.013*v)*np.cos(.008*v)
+# Deeper gathering at the hanging edge and soft valleys down the fabric.
+fold=.023*u+1.03*np.sin(.012*v)+.000011*v*u
+drape+=.108*np.sin(fold)-.094*np.maximum(0,np.cos(fold*1.96))**5
+drape-=.064*np.exp(-seam/5.1)*(.64+.33*np.cos(.52*u))
 drape-=.14*(np.minimum(u,987-u)<7)
 flag=Image.fromarray((np.clip(np.array(flag)*drape[...,None],0,255)).astype("uint8"))
 add("flag",440,260,404,212,flag)
@@ -134,6 +153,12 @@ a,radius=np.arctan2(y,x),np.hypot(x,y)
 turn=np.sin(radius*1.34+.87*np.sin(72*a))*.038
 glaze=1.-(x+y)*.00022+np.where(radius<119,turn-.05,0)
 glaze+=.038*np.sin(a*120)*(radius>204)
+# Two interlaced guilloché cuts under the pinion and an enamel bevel.
+for sign in [-1,1]:
+    score=radius-88.-sign*12.*np.sin(16*a)
+    glaze-=.175*np.exp(-(score/1.32)**2)
+    glaze+=.094*np.exp(-((score+2.41)/1.6)**2)
+glaze-=.16*np.exp(-((radius-181)/4.4)**2)
 dial=np.array([250,237,206])[None,None,:]*glaze[...,None]
 i=Image.fromarray(np.clip(dial,0,255).astype("u1"))
 d=ImageDraw.Draw(i)
@@ -152,6 +177,11 @@ for n in range(60):
     if n%5==0:label(d,*tip(153),str(n//5 or 12),39,"#152737","Serif-Bold","mm")
     # The shader draws all three hands on this dial at game time.
 d.ellipse((209,209,239,239),"#866535")
+for t in range(4):
+    x=224+80*cos(t*pi/2+pi/4)
+    y=224+80*sin(t*pi/2+pi/4)
+    d.ellipse((x-5,y-5,x+5,y+5),"#735235","#e0bb7c",2)
+    d.line((x-3,y+3,x+3,y-3),"#241a16",2)
 add("clock",440,488,208,208,i)
 blue,white,green,red,amber="#49bbfd","#e0f1fd","#42e8ae","#ff5744","#ffbb4a"
 syms="DJT FNKY COIN WHSE BANK BULL MARA GOLD EAGL DUCK PALM CASH".split()
@@ -242,7 +272,9 @@ for row,s in enumerate(["•1234567890-+","QWERTYUIOP[]","ASDFGHJKL:","ZXCVBNM,.
         x,y=16+j*46+(0,17,30,54,36)[row],27+row*62
         if k==" ": continue
         d.rounded_rectangle((x,y,x+40,y+51),5,"#354451","#70818e",2)
-        label(d,x+20,y+24,k,24,white,"SansMono","mm")
+        d.line((x+4,y+5,x+36,y+5),"#768797",3)
+        d.line((x+3,y+43,x+38,y+43),"#111b24",6)
+        label(d,x+20,y+23,k,24,white,"SansMono","mm")
     for j in range(2):
         x=610+j*47
         d.rounded_rectangle((x,y,x+40,y+51),5,("#266655" if row==2 else "#455054"),"#6a8290",2)
@@ -328,6 +360,12 @@ leaf=phi*16+1.186*rad
 height+=.72*np.exp(-((rad-.555)/.184)**4)*np.maximum(0,np.cos(leaf))**8
 height-=.64*np.exp(-((rad-.66)/.093)**4)*np.maximum(0,-np.cos(leaf))**3
 height+=.45*np.exp(-((rad-.19)/.018)**2)
+# Overlapping inner florets and bronze shell fluting. Cut a fine
+# channel at each petal shoulder before deriving the engraved shading.
+shoulder=rad-.382-.079*np.cos(8*phi)
+height+=.87*np.exp(-(shoulder/.045)**2)-.58*np.exp(-((shoulder-.054)/.021)**2)
+height+=.59*(.5+.5*np.cos(24*phi))*np.exp(-((rad-.982)/.049)**2)
+height+=.56*np.exp(-((rad-.115)/.015)**2)
 dy,dx=np.gradient(height)
 relief=np.clip(.86+.121*height+(dx+dy)*1.75+.024*np.cos(126*u+33*v),.39,1.44)
 stone=np.where((rad<.872)[...,None],[208.,151.,66.],[212.,191.,151.])

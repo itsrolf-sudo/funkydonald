@@ -38,8 +38,26 @@ uniform highp sampler3D civicGrid;
 vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss){
   vec3 uv=(p+.176*n-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
   if(any(lessThan(uv,vec3(0.)))||any(greaterThan(uv,vec3(1.))))return radiance;
-  vec4 f=texture(civicGrid,uv);
   vec3 edge=smoothstep(vec3(.44,.46,.438),vec3(.5),abs(uv-.5));
+  // Reserve the last ten layers for the high-resolution ground solve.
+  // Reduce vertical frequency above the storeys accessible to players.
+  uv.z=min(25.5/36.,uv.z-.5*max(uv.z-16./36.,0.));
+  bool deck=n.y>.86 && p.y>1.972 && p.y<2.096;
+  if(deck){
+    bool north=p.z< -115.;
+    vec2 plan=north?(p.xz-vec2(77.,-146.))*vec2(3./44.,2./28.):
+                    (p.xz-vec2(85.,-111.))*vec2(2./34.,2./28.);
+    float nx=north?3.:2.;
+    if(all(greaterThanEqual(plan,vec2(0.)))&&all(lessThan(plan,vec2(nx,2.)))){
+      vec2 tile=floor(plan);
+      uv.xy=(vec2(1.)+fract(plan)*vec2(110.,150.))/vec2(112.,152.);
+      uv.z=((north?26.5:32.5)+tile.x+nx*tile.y)/36.;
+      // Rejoin the street volume at the far ends of the paved sections.
+      vec2 border=min(plan,vec2(nx,2.)-plan);
+      edge.z*=1.-smoothstep(.0,.075,min(border.x,border.y));
+    }else deck=false;
+  }
+  vec4 f=texture(civicGrid,uv);
   float strength=1.-max(max(edge.x,edge.y),edge.z);
   bool hill=p.z< -124.;
   vec3 o=p-(hill?vec3(99.,2.,-137.):vec3(102.,2.,-104.));
@@ -63,13 +81,13 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
   vec3 low=hill?vec3(.556,.445,.31):vec3(.401,.423,.476);
   vec3 sky=mix(low,high,clamp(.678+.476*n.y,0.,1.))*fill;
   // Side light on the colonnades, warm concentrated skylight on the floor.
-  vec3 sunDir=hill && abs(o.x)>10.?vec3(sign(o.x)*.82,.478,-.299):vec3(.276,.812,-.514);
-  vec3 pool=(hill?vec3(2.84,2.14,1.31):vec3(2.11,2.19,2.24))*key*(.132+max(0.,dot(n,sunDir)));
+  vec3 sunDir=hill && abs(o.x)>10.?vec3(sign(o.x)*.82,.478,-.299):hill?vec3(.273,.828,-.489):vec3(.301,.875,-.381);
+  vec3 pool=(hill?vec3(2.84,2.14,1.31):vec3(2.11,2.19,2.24))*key*(.128+max(0.,dot(n,sunDir)))*(deck?1.24:1.);
   // Shadow-side bounce is strongest on the underside of mouldings.
   // Use the baked sky visibility and irradiance, including the side bays.
   float wash=(1.-f.r)*fill;
   vec3 returnLight=ground*(1.-n.y)*(.37+.84*wash);
-  vec3 lit=mix(radiance,.481*radiance+base*(up+sky+pool+returnLight),inside);
+  vec3 lit=mix(radiance,.451*radiance+base*(up+sky+pool+returnLight),inside);
   // Brass wall lamps warm the outward faces of the stone at dusk.
   float facet=.928+.126*max(n.y,0.)+.074*abs(n.z);
   lit+=base*lamp*(strength*facet);
@@ -88,7 +106,7 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
         if(abs(o.x)<6.){
           float R=length(q);
           float rim=abs(R-4.28);
-          float rib=.76+.24*cos(24.*atan(q.y,q.x+.0001));
+          float rib=.685+.315*cos(24.*atan(q.y,q.x+.0001));
           float glass=1.-smoothstep(.06,.32,abs(R-4.18));
           image=vec3(1.15,1.,.77)*(rib+glass*sheen*.98)/(1.+rim*rim*3.2);
         }else{
@@ -96,7 +114,7 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
           image=vec3(1.54,.91,.32)/(1.+dot(away,away)*1.37);
         }
       }else{
-        vec2 lattice=abs(fract(q*vec2(.735,.93))-.5);
+        vec2 lattice=abs(fract(q*vec2(1./.991,1./.668))-.5);
         vec2 board=smoothstep(vec2(3.55,1.54),vec2(5.25,2.8),abs(q));
         float reveal=1.-smoothstep(.16,.43,max(lattice.x,lattice.y));
         image=vec3(.68,1.,1.31)*(1.-max(board.x,board.y))*(.69+(.43+.58*sheen)*reveal);

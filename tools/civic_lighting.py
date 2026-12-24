@@ -5,6 +5,11 @@ data=subprocess.check_output(["node","tools/civic-light.mjs"])
 shape=(36,152,112)
 n=np.prod(shape)
 solid=np.frombuffer(data[:n],np.uint8).reshape(shape)
+def depths(offset, count, columns):
+    size=(110*columns+2)*3*906*count
+    return np.frombuffer(data,np.uint8,size,offset).reshape(count,906,-1).astype("f")/28,offset+size
+capitol,n=depths(n,4,3)
+exchangeHall,n=depths(n,2,2)
 lamps=json.loads(data[n:])
 y,z,x=np.ogrid[0:36,0:152,0:112]
 x,z,y=76+(x+.5)*48/112,-148+(z+.5)*66/152,-.25+(y+.5)*20/36
@@ -152,10 +157,10 @@ for s in [-1,1]:
 # The exchange skylight is divided into glazed lights by the deep ribs.
 reach=6.6-y
 u=x-102+.344*reach
-v=z+104-.633*reach
-bars=(1.-.47*g(panes(u,1.36,4),.159))*(1.-.48*g(panes(v,1.075,2),.18))
+v=z+104-.435*reach
+bars=(1.-.47*g(panes(u,.991,4),.132))*(1.-.48*g(panes(v,.668,2),.106))
 opening=np.clip((4.62-abs(u))*2.2,0,1)*np.clip((2.16-abs(v))*2.12,0,1)
-sun+=transmit(.92*bars*opening*(reach>.12),.344,1.,-.633,reach)
+sun+=transmit(.92*bars*opening*(reach>.12),.344,1.,-.435,reach)
 # Light fans from the inward-facing ring at the base of the dome.
 reach=10.94-y
 u=x-99+.33*reach
@@ -208,14 +213,92 @@ for X,Z,span in ((99,-127.92,8.5),(102,-97.89,7.2)):
     wash=g((x-X)/span,.945)*g(z-Z,1.58)
     cool+=.157*wash*g(y-1.6,2.15)*(1.-horizon)
     warm+=.22*wash*g(y-5.98,1.55)*(1.-mid)
+# A shallow wash below the cut stone ledges. Fit the footprint to
+# each projecting base so the flutes stay legible between light pools.
+for center,pitch,pairs,front in [(99,2.,4,-127.92),(102,2.38,3,-97.89)]:
+    nearest=np.clip(np.floor((x-center)/pitch),-pairs,pairs-1)+.5
+    column=g(x-center-nearest*pitch,.49)*g(z-front,.57)
+    warm+=.253*column*g(y-1.92,2.23)
+    cool+=.122*g(x-center,pitch*pairs)*g(z-front-.28,1.38)*g(y-5.55,1.1)
 # A single shoulder protects the bright ceiling wells from clipping.
 def compress(v):
     peak=np.maximum(0,v-.76)
     return np.minimum(v,.76)+.24*peak/(peak+.24)
 warm,cool,sun=map(compress,(warm,cool,sun))
 grid=np.stack([cavity,np.sqrt(warm),np.sqrt(cool),sun],-1)
+# Reuse ten of 36 slices for detailed floor lighting. The diffuse field
+# above the ground storey changes slowly, so store it at half vertical
+# density. The wings and broker desks still have the full 55.6 cm pitch.
+def paving(hill, heights, cx, cz, width, depth, columns):
+    h,w=heights.shape[1:]
+    Z,X=np.ogrid[:h,:w]
+    Z=cz+(Z.astype("f")+.5-h/2)*depth/(h-6)
+    X=cx+(X.astype("f")+.5-w/2)*width/(w-6)
+    def reduce(field):return field.reshape(h//3,3,w//3,3).mean((1,3))
+    over=heights[0]
+    # Integrate nine subpixels. Penumbrae grow with clearance.
+    foot=blur(reduce(np.exp(-np.maximum(0.,over-.12)*6.15)),.45)
+    low=blur(reduce(np.exp(-over*1.52)),1.42)
+    shade=blur(reduce(np.exp(-over*.53)),3.18)
+    if hill:
+        # Project the 24 clerestory windows and their central bars.
+        u=X-99+.33*10.90
+        v=Z+137-.59*10.90
+        r=np.hypot(u,v)
+        angle=(np.arctan2(v,u)*12/np.pi+.5)%1-.5
+        opening=np.clip((.322-abs(angle))*22,0,1)*(.28+.72*np.clip(abs(angle)*27,0,1))
+        radius=np.hypot(X-99,Z+137)
+        penumbra=g(r-4.295,.695)
+        key=1.34*penumbra*(.14+.86*opening)*(radius<5.8)*(v<.53)
+        key*=np.where(heights[1]<6.69,.085,1.)
+        # The two sets of seven side windows cast different shadows
+        # according to the furniture and figures in the respective halls.
+        for sign,hit in zip([-1,1],heights[2:]):
+            reach=18.51-(X-99)*sign
+            u=panes(Z+136-.35*reach,1.914,3)
+            y=.04+.54*reach
+            aperture=(abs(u)<.517)&(abs(y-3.612)<1.789)&(reach>0)&(reach<9.46)
+            bars=(abs(u)<.044)|(abs(y-2.799)<.04)|(abs(y-3.72)<.04)|(abs(y-4.54)<.04)
+            key+=aperture*(1.-.88*bars)*np.where(hit<y-.21,.072,1.)*g(reach,12.8)
+        inside=(np.abs(X-99)<18.74)&(np.abs(Z+136)<7.29)
+    else:
+        # The nine long and five transverse steel ribs share the exact
+        # spacing of the trading hall mesh. Resolve the thinner centre bars.
+        u=X-102+.344*6.52
+        v=Z+104-.435*6.52
+        aperture=(abs(u)<4.49)&(abs(v)<2.01)
+        bars=(abs(panes(u,.991,4))<.044)|(abs(panes(v,.668,2))<.04)
+        key=aperture*(1.-.87*bars)*np.where(heights[1]<6.29,.077,1.)
+        inside=(abs(X-102)<7.38)&(abs(Z+104)<3.83)
+    sun=reduce(key)
+    sun=.77*blur(sun,.44)+.23*blur(sun,1.14)
+    # At doorways and out on the street retain the original ambient
+    # colour and the light scattered by the street lamps.
+    coords=np.array(np.broadcast_arrays((Z[1::3]+148)*152/66-.5,(X[:,1::3]-76)*112/48-.5))
+    result=np.stack([map_coordinates(layer,coords,order=1,mode='nearest')
+                     for layer in np.moveaxis(grid[0]*.72+grid[1]*.28,-1,0)],-1)
+    zone=blur(reduce(inside.astype('f')),1.1)
+    result[...,0]=np.clip(.347+.653*result[...,0]-.459*foot-.21*low-.188*shade,.094,1.)
+    result[...,1]*=1.-.158*low
+    result[...,2]=result[...,2]*(1.-.18*shade)+.097*blur(sun,2.4)
+    result[...,3]+=zone*(compress(sun)-result[...,3])
+    # Avoid a cut where the pavement meets the district's coarser volume.
+    pad=np.minimum(1.-abs((X[:,1::3]-cx)/(width*.5)),1.-abs((Z[1::3]-cz)/(depth*.5)))
+    weight=np.clip(pad*14.,0,1)[...,None]
+    rim=np.stack([map_coordinates(layer,coords,order=1,mode='nearest')
+                  for layer in np.moveaxis(grid[0]*.666+grid[1]*.334,-1,0)],-1)
+    result=rim+weight*(result-rim)
+    return np.stack([result[a:a+152,b:b+112] for a in (0,150) for b in range(0,110*columns,110)])
+
+grid=np.concatenate([grid[:16],.5*(grid[16::2]+grid[17::2]),
+                     paving(True,capitol,99,-132,44,28,3),
+                     paving(False,exchangeHall,102,-97,34,28,2)])
+assert grid.shape==(36,152,112,4) and np.isfinite(grid).all()
 with open("dist/assets/civic.bin.gz","wb") as dst:
     # Seven bits in the square-root encoded fields remain below a
     # perceptible step at this lattice resolution after trilinear filtering.
     encoded=(np.clip(grid,0,1)*127.+.5).astype("u1")
+    # Six-bit floor panels have the same precision as the residences.
+    # Keep the continuous volume above them at seven bits.
+    encoded[26:] = ((encoded[26:] >> 1) << 1) | (encoded[26:] >> 6)
     dst.write(gzip.compress(((encoded<<1)|(encoded>>6)).tobytes(),mtime=0))

@@ -88,17 +88,35 @@ function profile(...faces) {
 const cornice = profile(2, 3, 4),
   engaged = profile(0, 1, 4),
   reveal = profile(0, 1, 3, 4);
+// Stone bells have a flared abacus and curved reflected normals. The
+// spring of the foot is cut into the edges between the bottom drums.
 const columnTop = lathe(8, [
   [0.84, 0],
-  [1.13, 0.55],
   [1.39, 0.8],
   [1.3, 1],
 ]);
 const columnFoot = lathe(8, [
-  [1.37, 0],
-  [1.19, 0.49],
+  [1.348, 0],
   [1, 1],
 ]);
+// Keep the smooth roll of the Corinthian bell, even at grazing angles.
+// The two bottom rings turn from a shallow sweep to a flared shoulder.
+for (const form of [columnTop, columnFoot]) {
+  const normals = form.attributes.normal,
+    p = form.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const slope =
+      form === columnFoot ? 0.47 - 0.34 * p.getY(i) : -0.146 - 0.54 * p.getY(i);
+    const scale = 1 / Math.sqrt(1 + slope * slope);
+    const length = Math.hypot(p.getX(i), p.getZ(i));
+    normals.setXYZ(
+      i,
+      (p.getX(i) * scale) / length,
+      slope * scale,
+      (p.getZ(i) * scale) / length,
+    );
+  }
+}
 const skin = [
   [4.53, 14.08],
   [4.54, 14.62],
@@ -124,12 +142,21 @@ for (let i = 0; i < rib.attributes.position.count; i++) {
   a.setXYZ(i, n.x, n.y, n.z);
 }
 const dome = lathe(32, skin);
-const metalShell = 0xd2d2c9;
+const metalShell = 0xc4cbd0;
 const octant = pi / 4;
 const ring = (ri, ro, segments = 32) =>
   new T.RingGeometry(ri, ro, segments).rotateX(-half);
 const disc = new T.CircleGeometry(1, 32).rotateX(-half);
-const clerestory = new T.CircleGeometry(1, 5, 0, pi);
+const clerestory = (() => {
+  // The fan root is coplanar with the sill. Triangulate from the
+  // spring line to keep the same arched edge with fewer vertices.
+  const s = new T.Shape();
+  s.moveTo(1, 0);
+  for (let j = 1; j <= 5; j++)
+    s.lineTo(Math.cos((j * pi) / 5), Math.sin((j * pi) / 5));
+  s.closePath();
+  return new T.ShapeGeometry(s);
+})();
 // Stepped, inlaid plaques and cut stone, with clipped corners.
 function lozenge(inset) {
   const s = new T.Shape();
@@ -147,7 +174,7 @@ function lozenge(inset) {
 }
 const octagon = lozenge(0.119);
 const archCap = new T.CircleGeometry(1, 8, 0, pi);
-const socket = tube(5, 0.412);
+const socket = tube(4, 0.412);
 const caseCap = profile(0, 1, 2, 4),
   capMould = profile(3, 4);
 const deskBody = profile(0, 1, 4, 5),
@@ -300,7 +327,7 @@ export function capitol({ b, wall, batch, art, flag }) {
     shell(5.42 * s, 6.36, 7.24, 0.4, 7.31);
     box(ivory, 20, 14 * s, 8.56, 1, 10.57, 0.51, 15.08);
     box(stone, 20, 14 * s, 8.97, 1, 10.83, 0.34, 15.46);
-    box(stone, 20, 14 * s, 7.42, 1, 9.98, 0.42, 14.35);
+    put(deskBody, stone, 20, 14 * s, 7.42, 1, 9.98, 0.42, 14.35);
     box(stone, 15, 9.14 * s, 6.39, 1, 0.36, 4.05, 14.56);
     hit(9.14 * s, 1, 0.36, 14.56, 4.05, 4.365);
     flag(X + 14 * s, 12.88, Z + 2, 1.8);
@@ -341,7 +368,6 @@ export function capitol({ b, wall, batch, art, flag }) {
     lathe(32, [
       [6.322, 7.12],
       [6.322, 7.787],
-      [5.89, 8.136],
       [5.44, 8.5],
       [5.43, 9.67],
       [4.638, 9.75],
@@ -446,7 +472,7 @@ export function capitol({ b, wall, batch, art, flag }) {
       const [tx, tz] = proj(0.104),
         [ux, uz] = proj(0.12);
       put(hood, ivory, 20, tx, 6.754, tz, 1.576, 0.164, 0.194, 0, a);
-      trim(shadow, 20, u, 6.56, 0.052, 1.125, 0.088);
+      trim(0x807767, 20, u, 6.601, 0.052, 1.356, 0.14);
       if (i % 2 === 0) {
         put(triangle, ivory, 20, tx, 6.822, tz, 1.655, 0.266, 1, 0, a);
         put(triangle, shadow, 20, ux, 6.823, uz, 1.155, 0.156, 1, 0, a);
@@ -455,20 +481,24 @@ export function capitol({ b, wall, batch, art, flag }) {
         put(clerestory, warm, 20, tx, 6.826, tz, 0.72, 0.222, 1, 0, a);
         picture("rose", ux, 6.934, uz, 0.168, 0.168, a);
       }
-      trim(stone, 20, u, 6.636, 0.063, 1.352, 0.078);
+      // A darker throat casts a convincing shadow beneath the drip.
+      if (count === 5 && a === 0) {
+        trim(stone, 20, u, 2.834, 0.12, 1.285, 0.1);
+        trim(warm, 20, u, 2.789, 0.178, 1.39, 0.059);
+      }
       if (count === 3) continue; // Central portico conceals the smaller wings' attic.
       trim(shadow, 20, u, 7.57, 0.023, 1.22, 0.56);
       trim(ink, 3, u, 7.57, 0.041, 1.088, 0.445);
       // Venetian top sash and carved stone modillion above its lintel.
       trim(stone, 20, u, 7.57, 0.052, 0.055, 0.45);
-      trim(ivory, 20, u, 8.141, 0.063, 0.396, 0.201);
+      if (count === 5 || i % 2 === 0)
+        trim(ivory, 20, u, 8.141, 0.063, 0.396, 0.201);
     }
     for (const [y, h, t] of [
       [0.28, 0.32, 0.25],
       [2.44, 0.22, 0.34],
       [2.67, 0.074, 0.22],
       [7.073, 0.24, 0.35],
-      [7.251, 0.073, 0.18],
       [7.957, 0.08, 0.2],
     ])
       if (count !== 3 || y < 7.2)
@@ -698,6 +728,30 @@ export function capitol({ b, wall, batch, art, flag }) {
     for (const y of [1.022, 1.562])
       picture("rose", d * 2.231, y, 6.804, 0.133, 0.133);
   }
+  // The bronze door opens over a verde-antique threshold with brass
+  // pinstripes and diamond-set pieces of red-veined marble.
+  for (const sign of [-1, 1]) {
+    floor(jade, 2, sign * 1.61, 0.045, 8.254, 0.214, 3.26);
+    floor(honey, 8, sign * 1.418, 0.048, 8.254, 0.039, 3.26);
+    floor(jade, 2, sign * 4.21, 0.045, 7.872, 4.983, 0.113);
+    for (let i = 0; i < 4; i++) {
+      floor(stone, 20, sign * (2.523 + i * 1.5), 0.045, 8.454, 0.038, 2.84);
+      panel(
+        0x8c5946,
+        2,
+        sign * (2.523 + i * 1.5),
+        0.051,
+        7.872,
+        0.211,
+        0.211,
+        -half,
+        octant,
+      );
+    }
+  }
+  put(octagon, jade, 2, 0, 0.049, 8.202, 1.237, 1.237, 1, -half);
+  put(octagon, warm, 2, 0, 0.053, 8.202, 1.128, 1.128, 1, -half);
+  picture("eagle", 0, 0.057, 8.202, 0.937, 0.937, 0, -half);
   // Raised jamb relief and long stiles on the folded bronze doors.
   for (const d of [-1, 1]) {
     for (const u of [2.168, 2.636]) {
@@ -709,7 +763,7 @@ export function capitol({ b, wall, batch, art, flag }) {
   for (let i = -7; i <= 7; i += 2) {
     put(seatBack, stone, 20, i, 0.187, 9.08, 1.046, 0.32, 1.046);
     put(columnFoot, ivory, 20, i, 0.346, 9.08, 0.366, 0.318, 0.366);
-    // Deep necking beneath the acanthus encircles each shaft.
+    // A narrow undercut separates the bell from its fluted shaft.
     put(round8, shadow, 20, i, 6.461, 9.08, 0.342, 0.069, 0.342);
     put(columnTop, ivory, 20, i, 6.47, 9.08, 0.363, 0.575, 0.363);
     put(seatBack, ivory, 20, i, 7.009, 9.08, 1.051, 0.159, 1.051, pi);
@@ -734,6 +788,28 @@ export function capitol({ b, wall, batch, art, flag }) {
       put(glint, stone, 20, i + d * 0.284, 6.814, 9.353, 0.196, 0.213, 0.196);
       picture("rose", i + d * 0.271, 6.847, 9.553, 0.244, 0.244);
     }
+  }
+  // Bronze pendant lamps suspended behind the portico, visible through
+  // the column pairs on approach. Individual glass facets catch dusk.
+  for (const sign of [-1, 1]) {
+    const x = 4 * sign;
+    put(limbRod, bronze, 8, x, 6.188, 8.306, 0.029, 1.489, 0.029);
+    put(glint, bronze, 8, x, 5.411, 8.306, 0.348, 0.168, 0.348);
+    put(lanternSpindle, milk, 9, x, 5.071, 8.306, 0.257, 0.526, 0.257);
+    put(glint, bronze, 8, x, 4.791, 8.306, 0.301, 0.236, 0.301);
+    for (const d of [-1, 1])
+      panel(
+        bronze,
+        8,
+        x + d * 0.126,
+        5.076,
+        8.552,
+        0.028,
+        0.574,
+        0,
+        0,
+        d * 0.088,
+      );
   }
   // Double fillet and raised relief medallions mark the portico
   // entablature, with a deep return below the name tablet.
@@ -854,7 +930,7 @@ export function capitol({ b, wall, batch, art, flag }) {
     [6.392, 7.69, 0.212, ivory],
     [5.79, 8.39, 0.164, ivory],
     [5.61, 9.37, 0.337, ivory],
-    [5.57, 9.72, 0.123, shadow],
+    [5.57, 9.72, 0.123, 0x918780],
     [5.477, 12.531, 0.223, stone],
     [5.566, 12.771, 0.279, ivory],
     [4.91, 13.015, 0.139, shadow],
@@ -871,11 +947,19 @@ export function capitol({ b, wall, batch, art, flag }) {
   for (let i = 0; i < 28; i++) {
     const a = (turn * (i + 0.5)) / 28,
       f = face(0, 0, a);
-    f(shadow, 20, 0, 11.077, 4.649, 0.853, 2.446);
+    f(0x736b65, 20, 0, 11.077, 4.649, 0.853, 2.446);
     f(glass, 3, 0, 11.083, 4.658, 0.66, 2.24);
     f(warm, 20, 0, 11.884, 4.684, 0.674, 0.075);
     f(ivory, 20, 0, 11.083, 4.697, 0.048, 2.262);
-    f(ink, 3, 0, 13.58, 4.766, 0.5, 0.659);
+    f(
+      i % 2 === 0 ? brass : ink,
+      i % 2 === 0 ? 8 : 3,
+      0,
+      13.58,
+      4.766,
+      0.5,
+      0.659,
+    );
     if (i % 2 === 0)
       picture(
         "rose",
@@ -887,9 +971,23 @@ export function capitol({ b, wall, batch, art, flag }) {
         a,
       );
     f(ink, 3, 0, 8.871, 5.46, 0.883, 0.644);
-    f(ivory, 20, 0.556, 12.329, 5.208, 0.476, 0.232);
+    f(ivory, 20, 0, 8.871, 5.48, 0.057, 0.667);
+    // Crown the high colonnade with a returned capital above each shaft.
+    const cap = (turn * (i + 1)) / 28;
+    put(
+      hood,
+      ivory,
+      20,
+      5.107 * Math.sin(cap),
+      12.328,
+      5.107 * Math.cos(cap),
+      0.539,
+      0.222,
+      0.401,
+      0,
+      cap,
+    );
     f(ivory, 20, 0, 12.277, 4.698, 1.034, 0.121);
-    f(stone, 20, 0, 9.977, 4.697, 1.031, 0.168);
   }
   for (let i = 0; i < 32; i++) {
     put(rib, ivory, 20, 0, 0, 0, 1, 1, 1, 0, (turn * i) / 32);
@@ -1083,6 +1181,12 @@ export function capitol({ b, wall, batch, art, flag }) {
   }
   picture("eagle", 0, 0.057, 0, 0.612, 0.612, 0, -half);
 
+  // Each return sits in the inner angle between two thick sections
+  // of masonry. Clip the back quarter of the shaft and the collars.
+  const niche = (n, taper = 1) =>
+    new T.CylinderGeometry(taper, 1, 1, n, 1, true, -pi * 0.75, pi * 1.5);
+  const scape = niche(6),
+    neck = niche(5, 0.867);
   // Chamfer-wall canvases and their layered gilt frames.
   const paintings = ["trumbull", "surrender", "embarkation", "baptism"];
   function frame(name, x, z, a, y, w, h) {
@@ -1145,8 +1249,26 @@ export function capitol({ b, wall, batch, art, flag }) {
       for (const d of [-1, 1]) {
         const x = d * 2.109;
         f(stone, 20, x, 2.79, 0.054, 0.215, 3.669);
+        // Pinstriped marble pilasters flank the gilded frames.
+        f(0xd3ba87, 8, x, 2.863, 0.067, 0.035, 3.227);
         f(warm, 20, x, 4.602, 0.066, 0.338, 0.18);
       }
+      // Gilt picture lights and lower incandescent apertures.
+      const lampRadius = 5.505;
+      put(
+        hood,
+        brass,
+        8,
+        s * lampRadius,
+        4.018,
+        c * lampRadius,
+        1.063,
+        0.086,
+        0.303,
+        0,
+        a + pi,
+      );
+      f(milk, 9, 0, 3.991, 0.431, 0.978, 0.036);
       for (const t of [-1, 1]) {
         f(brass, 8, t * 0.604, 1.192, 0.169, 0.075, 0.364);
         f(honey, 8, t * 0.604, 1.276, 0.191, 0.124, 0.117);
@@ -1298,6 +1420,11 @@ export function capitol({ b, wall, batch, art, flag }) {
         put(archCap, walnut, 7, 0, 2.967, -5.664, 0.649, 0.636, 1);
         picture("eagle", 0, 3.246, -5.624, 0.539, 0.513);
         for (const d of [-1, 1]) {
+          // Hand-worn grip with octagonal backplate at each end.
+          for (const y of [0.853, 1.496]) {
+            put(octagon, brass, 8, d * 0.114, y, -5.54, 0.146, 0.184, 1);
+            f(honey, 8, d * 0.114, y, 0.255, 0.084, 0.066);
+          }
           f(gold, 8, d * 0.114, 1.179, 0.19, 0.071, 0.61, 0.132);
           for (const y of [0.751, 2.146]) {
             f(brass, 8, d * 0.915, y, 0.118, 1.397, 1.147);
@@ -1310,25 +1437,29 @@ export function capitol({ b, wall, batch, art, flag }) {
       }
     }
     if (j % 2 === 1) {
-      f(stone, 20, 0, 0.499, -0.01, 4.821, 0.969, 0.201);
-      f(jade, 2, 0, 0.121, 0.049, 4.836, 0.154, 0.209);
+      f(stone, 20, 0, 0.499, 0.085, 4.821, 0.969);
+      f(jade, 2, 0, 0.121, 0.151, 4.836, 0.154);
       f(ivory, 2, 0, 1.033, 0.088, 4.843, 0.124, 0.19);
     }
     f(warm, 20, 0, 5.203, 0.041, 4.82, 0.177, 0.423);
     f(ivory, 20, 0, 5.38, 0.083, 4.854, 0.125, 0.556);
-    f(stone, 5, 0, 5.947, 0.023, 4.761, 0.825);
-    f(gold, 8, 0, 6.473, 0.08, 4.783, 0.092, 0.221);
-    f(warm, 20, 0, 7.201, -0.125, 4.867, 1.454, 0.311);
+    // Gilt bosses over a recessed, blue-grey grisaille band.
+    f(0xa39984, 5, 0, 5.947, 0.023, 4.761, 0.825);
+    f(honey, 8, 0, 5.573, 0.053, 4.754, 0.045);
+    f(0xffecce, 20, 0, 6.311, 0.053, 4.749, 0.06);
+    picture("rose", 5.71 * s, 5.947, 5.71 * c, 0.681, 0.681, pi + a);
+    f(gold, 8, 0, 6.473, 0.193, 4.783, 0.092);
+    f(0xe9e1d2, 20, 0, 7.201, 0.031, 4.867, 1.454);
     picture("frieze", 5.72 * s, 7.195, 5.72 * c, 4.71, 1.068, pi + a);
-    f(shadow, 20, 0, 7.837, 0.029, 4.83, 0.137, 0.223);
+    f(shadow, 20, 0, 7.837, 0.134, 4.83, 0.137);
     for (let i = -3; i <= 3; i++) {
       const axle = 0.637 * i;
       f(ivory, 20, axle, 5.092, 0.205, 0.223, 0.113);
     }
     // Brass visitor gallery below the upper rotunda drum.
     f(jade, 20, 0, 8.009, 0.199, 4.773, 0.038);
-    for (let k = -3; k <= 3; k++)
-      f(k % 2 ? brass : jade, 8, 0.664 * k, 7.934, 0.191, 0.057, 0.181);
+    for (let k = -2; k <= 2; k++)
+      f(k % 2 ? brass : jade, 8, 0.91 * k, 7.934, 0.191, 0.082, 0.181);
     for (const d of [-1, 1]) {
       const t = d * 1.321;
       picture(
@@ -1343,9 +1474,22 @@ export function capitol({ b, wall, batch, art, flag }) {
     }
     const u = Math.sin(a + pi / 8),
       v = Math.cos(a + pi / 8);
-    put(round8, ivory, 2, 5.986 * u, 2.679, 5.986 * v, 0.207, 4.95, 0.207);
+    const corner = pi + a + pi / 8;
     put(
-      drumColumn,
+      scape,
+      ivory,
+      2,
+      5.986 * u,
+      2.679,
+      5.986 * v,
+      0.207,
+      4.95,
+      0.207,
+      0,
+      corner,
+    );
+    put(
+      neck,
       stone,
       20,
       5.986 * u,
@@ -1354,9 +1498,11 @@ export function capitol({ b, wall, batch, art, flag }) {
       0.293,
       0.251,
       0.293,
+      0,
+      corner,
     );
     put(
-      drumColumn,
+      neck,
       shadow,
       20,
       5.986 * u,
@@ -1365,6 +1511,8 @@ export function capitol({ b, wall, batch, art, flag }) {
       0.267,
       0.421,
       0.267,
+      0,
+      corner,
     );
   }
 
@@ -1383,11 +1531,10 @@ export function capitol({ b, wall, batch, art, flag }) {
     lathe(24, [
       ...vault,
 
-      [4.046, 13.395],
+      [4.074, 13.348],
       [4.384, 13.23],
       [4.366, 9.51],
-      [4.11, 9.366],
-      [4.11, 9.161],
+      [4.11, 9.21],
       [4.857, 8.963],
       [5.188, 8.43],
       [5.742, 8.313],
@@ -1410,7 +1557,6 @@ export function capitol({ b, wall, batch, art, flag }) {
     put(
       lathe(24, [
         // Trim high in the lantern exposes just the lower bevel to the floor.
-        ...(y < 9 ? [[r + 0.05, y + h]] : []),
         [r - 0.046, y],
         [r + 0.025, y - h],
       ]),
@@ -1443,12 +1589,12 @@ export function capitol({ b, wall, batch, art, flag }) {
       0,
       a + pi,
     );
-    f(warm, 20, 0, 11.021, -4.291, 0.041, 2.325);
-    f(warm, 20, 0, 11.21, -4.281, 0.683, 0.056);
+    f(0xa38b63, 20, 0, 11.021, -4.291, 0.041, 2.325);
+    f(0xa38b63, 20, 0, 11.21, -4.281, 0.683, 0.056);
     f(gold, 8, 0.504, 10.974, -4.207, 0.045, 2.478);
     f(ivory, 20, 0.504, 11.024, -4.225, 0.203, 2.66);
     f(ivory, 20, 0.504, 12.292, -4.198, 0.326, 0.178);
-    f(0x745335, 8, 0, 12.986, -4.18, 0.753, 0.364);
+    f(0x416264, 2, 0, 12.986, -4.18, 0.847, 0.423);
     picture("rose", s * 4.165, 12.982, c * 4.165, 0.288, 0.288, a + pi);
     for (let j = 1; j < vault.length; j++) {
       const [r, y] = vault[j],
@@ -1464,8 +1610,8 @@ export function capitol({ b, wall, batch, art, flag }) {
         s * (rho - 0.018),
         alt - 0.018,
         c * (rho - 0.018),
-        w - 0.062,
-        h - 0.058,
+        w - 0.027,
+        h - 0.015,
         a + pi,
         pitch,
       );
@@ -1533,6 +1679,8 @@ export function capitol({ b, wall, batch, art, flag }) {
   const drops = [drop(-1), drop(1)];
   const valance = swag(false),
     braid = swag(true);
+  // Hand-cut crystal pendants terminate in a single downward point.
+  const facet = new T.ConeGeometry(1, 1, 4, 1, true).rotateX(pi);
   // Shared wing joinery and bowed chandeliers. All panes, fillets and
   // suspension rods are stamped into the same visibility batch.
   for (const s of [-1, 1]) {
@@ -1702,6 +1850,22 @@ export function capitol({ b, wall, batch, art, flag }) {
       );
       put(braid, honey, 8, s * 18.421, 5.559, z, 1.812, 1, 1, 0, -s * half);
     }
+    // The walnut benches face a richly veined wall dado. Pair the
+    // interior gold valance braid with a stippled highlight below.
+    side(gold, 8, 0, 5.761, 0.253, 13.811, 0.043);
+    for (let j = -3; j <= 3; j++) {
+      const u = 1.914 * j;
+      side(s === 1 ? elm : jade, s === 1 ? 18 : 2, u, 0.766, 0.045, 1.65, 0.79);
+      side(
+        s === 1 ? walnut : ivory,
+        s === 1 ? 18 : 2,
+        u,
+        0.766,
+        0.054,
+        1.58,
+        0.717,
+      );
+    }
     // A recessed gilt sunburst at the centre of the ceiling.
     picture("rose", x, 7.169, 1, 2.231, 2.231, 0, half);
     // Radial coffers and the brass chain mount pick up the skylight.
@@ -1744,15 +1908,15 @@ export function capitol({ b, wall, batch, art, flag }) {
         0.091,
       );
       put(
-        glint,
+        facet,
         honey,
         8,
         x + 0.805 * u,
-        5.063,
+        5.047,
         1 + 0.805 * v,
-        0.051,
-        0.144,
-        0.051,
+        0.072,
+        0.248,
+        0.072,
       );
     }
     put(glint, milk, 9, x, 4.951, 1, 0.143, 0.237, 0.143);
@@ -1923,6 +2087,15 @@ export function capitol({ b, wall, batch, art, flag }) {
       if (i !== 1)
         panel(ivory, 0, x, 1.15, -3.071, 0.292, 0.425, -half, 0.117 * i);
     }
+  }
+  // Gilt-edged silk bunting and raised marble courses across the rostrum.
+  for (const hand of [-1, 1]) {
+    const x = 14 + hand * 0.832;
+    put(valance, navy, 14, x, 6.075, -5.562, 1.638, 0.632, 1);
+    put(braid, honey, 8, x, 6.075, -5.562, 1.638, 0.632, 1);
+    panel(honey, 8, 14 + hand * 1.318, 4.38, -5.762, 0.056, 3.294);
+    panel(brass, 8, 14 + hand * 3.107, 1.397, -5.802, 1.278, 0.582);
+    panel(walnut, 18, 14 + hand * 3.107, 1.397, -5.789, 1.176, 0.493);
   }
   // Stepped walnut backing and polished gavel on the speaker's desk.
   for (const d of [-1, 1]) {

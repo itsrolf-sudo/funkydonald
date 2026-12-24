@@ -1,9 +1,38 @@
 // Geometry, atlas, streaming ranges and campaign states with no GPU.
 import assert from "node:assert/strict";
 import * as T from "three";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { createCivic, readCivicInk } from "../src/civic.js";
 import { arcadeEyes, marketCrash } from "../src/civicLight.js";
 import { tiles } from "../src/civicTiles.js";
+// Keep the moving actors and haze out of the last ten layers, which
+// form two tiled, filtered paving maps. Verify the paired edge texels
+// along each seam, including the four-way corners.
+{
+  const grid = gunzipSync(readFileSync("dist/assets/civic.bin.gz"));
+  assert.equal(grid.length, 112 * 152 * 36 * 4);
+  const offset = (layer, x, z) => ((layer * 152 + z) * 112 + x) * 4;
+  const same = (a, b, length) =>
+    assert.deepEqual(grid.subarray(a, a + length), grid.subarray(b, b + length));
+  for (const [base, columns] of [[26, 3], [32, 2]]) {
+    let bright = 0, shadow = 255, shafts = 0;
+    for (let cell = 0; cell < 2 * columns; cell++) {
+      const k = base + cell;
+      if (cell < columns)
+        same(offset(k, 0, 150), offset(k + columns, 0, 0), 2 * 112 * 4);
+      if ((cell + 1) % columns !== 0)
+        for (let z = 0; z < 152; z++)
+          same(offset(k, 110, z), offset(k + 1, 0, z), 8);
+      for (let p = offset(k, 0, 0); p < offset(k + 1, 0, 0); p += 4) {
+        bright = Math.max(bright, grid[p]);
+        shadow = Math.min(shadow, grid[p]);
+        if (grid[p + 3] > 120) shafts++;
+      }
+    }
+    assert(bright - shadow > 100 && shafts > 500, "Missing floor lighting");
+  }
+}
 const root = new T.Group(),
   camera = new T.PerspectiveCamera(38, 16 / 9, 0.065, 3500);
 root.position.y = 2;
