@@ -48,7 +48,7 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
                   max(abs(o.x)-7.46,abs(o.z)-3.94);
   float height=hill?mix(7.41,18.,1.-smoothstep(4.4,5.35,radius)):6.91;
   float inside=1.-smoothstep(-.38,.08,max(wall,o.y-height));
-  float fill=f.b*f.b*(1.-.77*evening);
+  float fill=f.b*f.b*(1.-.82*evening);
   float key=f.a*(1.-evening);
   float warm=f.g*f.g*(.76+evening*.94);
   float cavity=mix(1.,.112+.888*f.r,strength);
@@ -57,10 +57,14 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
   vec3 lamp=(hill?vec3(1.43,.891,.474):vec3(1.39,.821,.388))*warm;
   vec3 ground=hill?vec3(.139,.093,.067):vec3(.124,.072,.042);
   vec3 up=mix(ground,vec3(.086,.127,.17),.5+.5*n.y);
-  vec3 sky=(hill?vec3(.916,1.05,1.25):vec3(.735,1.043,1.42))*fill*(.79+.29*n.y);
+  // Upward faces see the light well, downward faces catch the warm
+  // reflection of the pavement. The cool office fill stays more neutral.
+  vec3 high=hill?vec3(.927,1.04,1.22):vec3(.749,1.036,1.362);
+  vec3 low=hill?vec3(.556,.445,.31):vec3(.401,.423,.476);
+  vec3 sky=mix(low,high,clamp(.678+.476*n.y,0.,1.))*fill;
   // Side light on the colonnades, warm concentrated skylight on the floor.
   vec3 sunDir=hill && abs(o.x)>10.?vec3(sign(o.x)*.82,.478,-.299):vec3(.276,.812,-.514);
-  vec3 pool=vec3(2.46,1.83,1.16)*key*(.156+max(0.,dot(n,sunDir)));
+  vec3 pool=(hill?vec3(2.84,2.14,1.31):vec3(2.11,2.19,2.24))*key*(.132+max(0.,dot(n,sunDir)));
   vec3 lit=mix(radiance,.55*radiance+base*(up+sky+pool),inside);
   lit+=base*lamp*strength;
   // Polish picks up a parallax-correct image of the opening above it.
@@ -91,7 +95,15 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
         image=vec3(.68,1.,1.31)*(1.-max(board.x,board.y))*(.69+(.43+.58*sheen)*reveal);
       }
     }
-    lit+=metal*gloss*(image*(1.-.56*evening)+sky*(.47+.69*sheen)+lamp*(.26+.52*sheen));
+    // Reflected pools of the picture lamps and terminal banks. Use the
+    // existing reflection ray to project a band at the height of the trim.
+    vec2 edge=hill?vec2(5.58):vec2(6.98,3.37);
+    vec2 run=(edge-sign(ray.xz)*o.xz)/max(abs(ray.xz),vec2(.002));
+    float t=min(run.x,run.y);
+    float dy=o.y+ray.y*t-(hill?4.11:2.87);
+    float band=clamp(1.-abs(dy)*(hill?3.7:2.5),0.,1.)*step(0.,t);
+    vec3 trim=hill?vec3(1.16,.56,.184)*warm:vec3(.074,.207,.382);
+    lit+=metal*gloss*(image*(1.-.56*evening)+sky*(.47+.69*sheen)+lamp*(.26+.52*sheen)+trim*band*band);
   }
   return lit*cavity+vec3(.074,.057,.038)*key*inside;
 }
@@ -160,6 +172,19 @@ export const civicSurface = `
       diffuseColor.rgb=mix(grain,vec3(.056,.119,.09)*tone,border);
       diffuseColor.rgb=mix(diffuseColor.rgb,grain*vec3(.796,.442,.132),wire*.9);
       roughnessFactor+=.044*border;
+    }else if(fP.y<.086 && abs(fP.z+104.)<3.86 && abs(fP.x-102.)<7.36){
+      // Verde marble, brass keys and ivory radials beneath the bell.
+      // Only the pavement is evaluated, using the existing marble relief.
+      vec2 d=fP.xz-vec2(102.,-104.);
+      float r=length(d);
+      float aa=clamp(length(fwidth(d)),.002,.084);
+      float band=min(abs(r-1.384),abs(max(abs(d.x)-6.61,abs(d.y)-3.146)));
+      float verde=1.-smoothstep(.066-aa,.066+aa,band);
+      float key=1.-smoothstep(.014-aa,.014+aa,abs(band-.104));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.034,.092,.071)*tone,verde);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.448,.115)*tone,key);
+      metalnessFactor+=.457*key;
+      roughnessFactor+=.04*verde;
     }
   }
   if(fKind>22.5){
@@ -250,11 +275,14 @@ export const civicSurface = `
       if(canvas){
         float wash=1.-smoothstep(.012,.219,uv.y);
         float u=fract(4.*uv.x);
-        float shade=1.-.31*smoothstep(.411,.496,abs(u-.5));
+        float shade=1.-.183*smoothstep(.411,.496,abs(u-.5));
         ink*=shade;
         diffuseColor.rgb=ink*.892;
         totalEmissiveRadiance=ink*(vec3(.171,.153,.131)+vec3(.46,.29,.149)*wash);
-        roughnessFactor=.47;
+        vec2 distanceToEdge=vec2(184.,118.)-abs(vec2(384.*(u-.5),1024.*uv.y-126.));
+        float liner=1.-smoothstep(6.,10.,min(distanceToEdge.x,distanceToEdge.y));
+        roughnessFactor=.472-.195*liner;
+        metalnessFactor=.64*liner;
       }else if(lit){
         // Quote rows acknowledge a fresh bid in sequence. Retain the
         // global market event's red ticker and dim the live boards.
@@ -263,6 +291,14 @@ export const civicSurface = `
         float phase=fract(worldTime*.53+row*.381);
         float flash=board?(1.-smoothstep(0.,.14,phase)):0.;
         totalEmissiveRadiance=ink*(1.37+.37*flash)*(board?1.-crash*.22:1.);
+        if(board){
+          // Recessed LCD behind anti-glare glass with a dark edge seal.
+          vec2 s=vec2((1536.*uv.x-860.)/668.,fract((1024.*uv.y-260.)/226.)*1.07619);
+          vec2 border=min(s,1.-s)*vec2(2.81,1.);
+          float bevel=smoothstep(.002,.027,min(border.x,border.y));
+          totalEmissiveRadiance*=.215+.785*bevel;
+          roughnessFactor=.315-.097*bevel;
+        }
       }else{
         totalEmissiveRadiance=ink*.086;
       }
@@ -322,10 +358,11 @@ vec3 arcadeLight(vec3 p,vec3 ray,float rough){
 
 export const civicSpecular = `
   bool brass=ft==8;
+  bool display=fKind>24.5 && fKind<25.5 && dot(vViewPosition,vViewPosition)<196.;
   bool glass=ft==3||ft==17;
   bool polished=ft==2 || (floorPlane && (ft==7 || ft==16));
   bool tower=fKind>22.5&&fKind<23.5 && metalnessFactor>.23;
-  if(((fKind<22.5 && (brass || glass || polished)) || tower) && dot(vViewPosition,vViewPosition)<40.*40.){
+  if(((fKind<22.5 && (brass || glass || polished)) || tower || display) && dot(vViewPosition,vViewPosition)<40.*40.){
     vec3 viewDir=normalize(vViewPosition);
     vec3 reflRay=inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
     float fres=1.-clamp(dot(normal,viewDir),0.,1.);
@@ -367,8 +404,9 @@ export const civicSpecular = `
         }
       }
       vec3 R=arcadeLight(vSite,reflRay,roughnessFactor);
-      vec3 f0=brass?diffuseColor.rgb*.88:vec3(glass?.199:ft==2?.119:.078);
+      vec3 f0=brass?diffuseColor.rgb*.88:vec3(glass?.199:ft==2?.119:display?.036:.078);
       vec3 f=mix(f0,vec3(brass?.97:glass?.76:.629),fres)*near;
+      if(display)f*=.575*(1.-smoothstep(7.,14.,length(vViewPosition)));
       outgoingLight=outgoingLight*(1.-f*(brass?.18:.68))+R*f;
     }
   }

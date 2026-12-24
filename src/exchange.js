@@ -39,6 +39,8 @@ function folded(trim) {
   g.setIndex(trim.flatMap((_, i) => [0, 2, 1, 2, 3, 1].map((v) => v + 4 * i)));
   return g;
 }
+const crest = folded([3, 4]);
+const sill = folded([2, 4]);
 const vertical = folded([0, 1, 4]),
   horizontal = folded([2, 3, 4]),
   underside = folded([0, 1, 3, 4]);
@@ -49,6 +51,7 @@ const laptop = folded([0, 1, 4, 5, 2]);
 const lower = folded([0, 1, 4, 5, 3]);
 const caps = folded([0, 1, 4, 5]);
 const buttons = folded([0, 1, 2, 4]);
+
 const guides = folded([0, 1, 3]);
 const strut = folded([4, 5]);
 const web = folded([3, 4, 5]);
@@ -86,7 +89,7 @@ const lots = [
 // Recessed bays and trim lie in the plane of each high-rise. The primary
 // shaft material supplies the individual recessed glass panes.
 function skyline({ b, wall, batch }, far) {
-  const { post, box, stamp } = b,
+  const { box, stamp } = b,
     panel = plane(b);
   const spire = new T.CylinderGeometry(0.04, 0.57, 3.5, 6, 1, true);
   for (const [x, z, w, d, h, tint, edge] of lots) {
@@ -124,14 +127,15 @@ function skyline({ b, wall, batch }, far) {
       if (peak) {
         box(edge, 20, x, h + 4.25, z, w - 2.55, 0.25, d - 2.55);
         stamp(spire, verde, 8, x, h + 6.12, z);
-        post(amber, 8, x, h + 8.35, z, 0.042, 1.1, 0.042);
+        stamp(strut, amber, 8, x, h + 8.35, z, 0.042, 1.1, 0.042);
       }
     }
   }
   if (far) return;
   batch("towers", "Wall Street · setback skyline");
   for (const [x, z, w, d, h, tint, edge] of lots) {
-    const tall = h > 20;
+    const tall = h > 20,
+      beauxArts = h === 12 || h === 17 || h === 19;
     for (let j = 0; j < 4; j++) {
       const yaw = j * half,
         u = Math.cos(yaw),
@@ -155,8 +159,48 @@ function skyline({ b, wall, batch }, far) {
       // of doors. Service elevations have a simpler tripartite rhythm.
       const show =
         (x < 95 ? j === 1 : j === 3) || (z < -109 ? j === 0 : j === 2);
+      // The older office blocks have a rusticated two-storey base and
+      // a piano nobile behind a continuous sill. The taller towers have
+      // patinated stepped fins, inlaid with brass at the crowns.
+      const belt = beauxArts ? 5.027 : 6.198;
+      if (!show) {
+        face(0, 1.676, 0.028, span - 0.986, 1.72, verde, 3);
+        face(0, 0.75, 0.043, span - 0.765, 0.183, shadow, 20);
+        face(0, 2.618, 0.043, span - 0.765, 0.152, edge, 20);
+        face(0, h - 0.494, 0.061, span, 0.62, edge, 20);
+        continue;
+      }
+      stamp(
+        crest,
+        edge,
+        20,
+        x + v * (mid + 0.091),
+        belt,
+        z + u * (mid + 0.091),
+        span,
+        0.245,
+        0.226,
+        0,
+        yaw,
+      );
+      face(0, belt - 0.169, 0.146, span, 0.076, beauxArts ? shadow : verde, 8);
+      if (beauxArts) {
+        face(0, h - 2.014, 0.056, span, 0.359, edge, 20);
+        face(0, h - 2.194, 0.069, span, 0.074, shadow, 20);
+        for (const s of sides) {
+          const dx = s * (span * 0.5 - 0.436);
+          face(dx, (3.13 + belt) / 2, 0.128, 0.782, belt - 3.13, edge, 15);
+          face(dx, belt - 0.342, 0.137, 0.84, 0.148, tint, 20);
+        }
+      } else {
+        for (const s of sides) {
+          const dx = s * (span * 0.5 - 0.328);
+          face(dx, h - 0.243, 0.152, 0.41, 2.298, verde, 8);
+          face(dx, h - 0.162, 0.164, 0.182, 1.761, amber, 8);
+        }
+      }
       face(0, 1.46, 0.021, span - 0.72, 2.64, iron, 8);
-      face(0, 1.45, 0.026, span - 0.98, 2.44, show ? glass : verde, 3);
+      face(0, 1.45, 0.026, span - 0.98, 2.44, glass, 3);
       for (const s of sides) {
         const offset = s * (span * 0.25 + 0.44);
         face(offset, 1.49, 0.034, span * 0.5 - 1.66, 2.21, tint, 23);
@@ -171,7 +215,7 @@ function skyline({ b, wall, batch }, far) {
           15,
         );
       }
-      if (show) {
+      {
         // Bronze sunburst transoms, recessed frames and low shop lamps.
         for (let m = -2; m <= 2; m++) {
           const t = 0.53 * m;
@@ -193,7 +237,7 @@ function skyline({ b, wall, batch }, far) {
           const centerX = x + u * m + v * (mid + 0.103),
             centerZ = z - v * m + u * (mid + 0.103);
           stamp(
-            horizontal,
+            sill,
             iron,
             8,
             centerX,
@@ -222,8 +266,9 @@ function skyline({ b, wall, batch }, far) {
           face(s * 0.161, 1.09, 0.057, 0.036, 0.51, amber, 8);
         }
         // Canopy lies inside the lot sidewalk, well above eye level.
-        box(
-          verde,
+        stamp(
+          lower,
+          beauxArts ? 0x133347 : verde,
           8,
           x + v * (mid + 0.29),
           2.71,
@@ -238,7 +283,7 @@ function skyline({ b, wall, batch }, far) {
       }
       face(0, 2.95, 0.07, span, 0.22, shadow, 20);
       face(0, h - 0.48, 0.05, span, 0.58, edge, 20);
-      if (show) {
+      {
         // Profiled spandrels and vertical bronze ribs below the setbacks.
         for (const side of sides) {
           const dx = side * (span * 0.5 - 0.74);
@@ -252,18 +297,6 @@ function skyline({ b, wall, batch }, far) {
       // striped rhythm real silhouettes under grazing light.
       for (const s of sides) {
         const offset = s * (tall ? 0.174 : 0.243) * span;
-        if (!show) {
-          face(
-            offset,
-            h * 0.5 + 1.24,
-            0.059,
-            0.216,
-            h - 3.92,
-            edge,
-            tall ? 4 : 15,
-          );
-          continue;
-        }
         // Two-tone stepped spandrels tie the corner pilasters into the
         // copper crown. The side facing the alley needs only the reveal.
         face(offset, h - 1.04, 0.146, 0.314, 0.72, verde, 8);
@@ -275,7 +308,7 @@ function skyline({ b, wall, batch }, far) {
           x + u * offset + v * (mid + 0.058),
           h * 0.5 + 1.24,
           z - v * offset + u * (mid + 0.058),
-          0.216,
+          beauxArts ? 0.365 : 0.172,
           h - 3.92,
           0.16,
           0,
@@ -335,8 +368,7 @@ function shell({ b, wall, art }, far) {
   const capital = lathe(
     [
       [0.278, 5.762],
-      [0.341, 6.009],
-      [0.437, 6.48],
+      [0.462, 6.48],
     ],
     12,
   );
@@ -385,8 +417,32 @@ function shell({ b, wall, art }, far) {
     wall(102, -102.5, 15, 11, 0.9, 8.59);
     // Rusticated base and narrow banking windows continue around the
     // service elevation. The two side entrances open onto the same floor.
-    box(shadow, 20, 102, 0.406, -108.05, 15.09, 0.8, 0.186);
-    box(lime, 20, 102, 6.284, -108.064, 15.14, 0.163, 0.19);
+    stamp(
+      horizontal,
+      shadow,
+      20,
+      102,
+      0.406,
+      -108.05,
+      15.09,
+      0.8,
+      0.186,
+      0,
+      Math.PI,
+    );
+    stamp(
+      horizontal,
+      lime,
+      20,
+      102,
+      6.284,
+      -108.064,
+      15.14,
+      0.163,
+      0.19,
+      0,
+      Math.PI,
+    );
     for (let j = -4; j <= 4; j++) {
       const x = 102 + j * 1.611;
       panel(verde, 3, x, 3.45, -108.011, 1.237, 4.677, 0, Math.PI);
@@ -501,16 +557,16 @@ function colonnade({ b, art }) {
   // raised limbs and pose of the figures around Integrity in the centre.
   const sleeve = new T.CylinderGeometry(0.75, 1, 1, 3, 1, true, -1.81, 3.62);
   function drapery(phase) {
-    const g = new T.PlaneGeometry(1, 1, 6, 5);
+    const g = new T.PlaneGeometry(1, 1, 5, 5);
     const p = g.attributes.position;
     for (let j = 0; j < 6; j++)
-      for (let k = 0; k <= 6; k++) {
+      for (let k = 0; k <= 5; k++) {
         const w = [0.081, 0.185, 0.123, 0.16, 0.21, 0.261][j];
-        const u = (k - 3) / 3;
+        const u = (k - 2.5) / 2.5;
         const fold = Math.sin(k * 2.83 + j * 0.64 + phase);
         const pleat = (j > 1 ? 0.034 : 0.009) * fold;
         p.setXYZ(
-          j * 7 + k,
+          j * 6 + k,
           u * w + Math.sin(phase + j * 0.69) * 0.021,
           [0.85, 0.733, 0.585, 0.448, 0.221, 0.009][j] + 0.009 * fold,
           0.015 + (0.169 - 0.055 * Math.abs(u)) * (1 - u * u) + pleat,
@@ -657,10 +713,12 @@ function colonnade({ b, art }) {
       0,
       -s * slope,
     );
+    // Modillions cast a deep line under the raking cornice. The
+    // adjoining fascia closes their upper and rear faces.
     for (let k = 1; k < 22; k++) {
       const d = k * 0.348;
       stamp(
-        underside,
+        crest,
         bone,
         20,
         102 + s * d,
@@ -719,14 +777,14 @@ function colonnade({ b, art }) {
     art("rose", 102 + 1.919 * s, 2.744, -99.786, 0.223, 0.223);
     // Two banking standards mounted to the outer returns.
     const pennant = 102 + 6.99 * s;
-    stamp(underside, iron, 8, pennant, 4.91, -98.913, 0.085, 0.129, 1.37);
-    box(amber, 8, pennant, 4.857, -98.282, 1.083, 0.064, 0.083);
-    box(amber, 8, pennant, 2.757, -98.282, 0.988, 0.064, 0.079);
+    stamp(underside, iron, 8, pennant, 5.84, -98.851, 0.085, 0.129, 1.43);
+    box(amber, 8, pennant, 5.787, -98.282, 1.083, 0.064, 0.083);
+    box(amber, 8, pennant, 3.687, -98.282, 0.988, 0.064, 0.079);
     for (const side of sides) {
       art(
         "post",
         pennant,
-        3.803,
+        4.733,
         -98.282 + 0.014 * side,
         0.953,
         2.071,
@@ -802,8 +860,22 @@ function colonnade({ b, art }) {
         -s * 0.212,
       );
     }
-    stamp(caps, bone, 20, 102 + 7.16 * s, 3.41, -99.73, 0.72, 6.34, 0.61);
-    stamp(laptop, lime, 20, 102 + 7.16 * s, 0.526, -99.69, 0.875, 0.994, 0.85);
+
+    // Raised sill mouldings, rails and bright bars on the bronze doors.
+    for (const dx of [3.57, 5.788]) {
+      const x = 102 + dx * s,
+        w = dx < 4 ? 2.066 : 1.682;
+      stamp(crest, shadow, 20, x, 3.098, -99.878, w + 0.146, 0.153, 0.252);
+      stamp(crest, marble, 20, x, 3.212, -99.838, w + 0.217, 0.13, 0.345);
+      for (const d of sides) {
+        const a = x + w * 0.229 * d;
+        panel(amber, 8, a, 1.532, -99.803, 0.033, 1.851);
+        panel(bronze, 8, a, 0.583, -99.806, 0.43 * w, 0.055);
+        panel(bronze, 8, a, 2.462, -99.806, 0.43 * w, 0.06);
+        panel(bronze, 8, a, 2.058, -99.806, 0.43 * w, 0.044);
+      }
+    }
+
     stamp(caps, iron, 8, 102 + 1.658 * s, 1.555, -100.117, 0.173, 3.11, 0.479);
     stamp(caps, amber, 8, 102 + 1.624 * s, 1.532, -99.847, 0.057, 3.063, 0.097);
     post(bronze, 8, 102 + 1.868 * s, 2.043, -99.776, 0.195, 0.707, 0.24);
@@ -837,17 +909,7 @@ function colonnade({ b, art }) {
         );
     }
   }
-  // Recessed stone returns with paired flutings and a gilded patera,
-  // aligned with the bronze doors rather than the forward banner rods.
   for (const s of sides) {
-    const x = 102 + s * 7.16;
-    stamp(underside, bone, 20, x, 6.202, -99.451, 0.927, 0.24, 0.371);
-    stamp(horizontal, lime, 20, x, 1.079, -99.398, 0.851, 0.104, 0.277);
-    for (const d of sides) {
-      panel(shadow, 20, x + 0.22 * d, 3.525, -99.416, 0.031, 4.533);
-      panel(marble, 20, x + 0.195 * d, 3.525, -99.407, 0.023, 4.539);
-    }
-    art("rose", x, 5.855, -99.399, 0.326, 0.326);
     // Shallow scales of justice suspended from Integrity’s hands.
     const arm = 102 + s * 0.653;
     panel(shadow, 20, arm, 9.121, -96.44, 0.023, 0.234);
@@ -867,24 +929,54 @@ function colonnade({ b, art }) {
       0.048,
       0.197,
     );
-  for (const s of sides)
-    for (const dx of [4.77, 5.18, 5.59]) {
-      stamp(bud, shadow, 20, 102 + dx * s, 7.011, -96.899, 0.193, 0.186, 0.082);
+  for (const s of sides) {
+    // Carved rosettes, ribbon, and a pair of patterned limestone
+    // end bays frame the inscription and continue down to the curb.
+    for (const dx of [4.842, 5.421, 6.0, 6.579]) {
+      const x = 102 + s * dx;
+      art("rose", x, 7.013, -96.883, 0.392, 0.392);
+    }
+    const pier = 102 + s * 7.16;
+    stamp(underside, bone, 20, pier, 6.491, -99.783, 1.19, 0.154, 1.079);
+    stamp(caps, lime, 15, pier, 3.305, -99.739, 0.804, 6.214, 0.712);
+    stamp(laptop, bone, 20, pier, 0.354, -99.69, 0.875, 0.646, 0.85);
+    stamp(horizontal, bone, 20, pier, 0.691, -99.696, 0.954, 0.134, 0.924);
+    stamp(underside, marble, 20, pier, 6.241, -99.766, 1.051, 0.33, 0.947);
+    panel(shadow, 20, pier, 3.405, -99.371, 0.572, 4.946);
+    panel(marble, 20, pier, 3.404, -99.362, 0.515, 4.853);
+    art("rose", pier, 5.542, -99.352, 0.421, 0.421);
+    // Paired torch sconces and brass louvres at the portico ends.
+    stamp(underside, verde, 8, pier, 2.869, -99.302, 0.367, 1.164, 0.19);
+    panel(bulb, 9, pier, 2.914, -99.198, 0.276, 0.912);
+    for (const d of sides) {
+      panel(amber, 8, pier + 0.061 * d, 2.903, -99.186, 0.014, 0.936);
       stamp(
-        bud,
-        bone,
-        20,
-        102 + dx * s,
-        7.011,
-        -96.849,
-        0.152,
-        0.157,
-        0.088,
+        horizontal,
+        bronze,
+        8,
+        pier,
+        2.881 + 0.473 * d,
+        -99.232,
+        0.438,
+        0.091,
+        0.179,
+      );
+      stamp(
+        ornament,
+        bronze,
+        8,
+        pier,
+        2.877 + 0.786 * d,
+        -99.269,
+        0.243,
+        0.545,
+        0.128,
         0,
         0,
-        0.755,
+        d < 0 ? Math.PI : 0,
       );
     }
+  }
   // Thin ceiling ribs and recessed sockets set into the arcade soffit.
   for (let j = -2; j <= 2; j++) {
     const x = 102 + j * 2.38;
@@ -893,6 +985,32 @@ function colonnade({ b, art }) {
     stamp(gleam, bulb, 9, x, 6.519, -98.835, 0.157, 0.157, 1, half);
     for (const side of sides)
       panel(shadow, 20, x + side * 1.133, 6.546, -98.851, 0.073, 2.605, half);
+  }
+  // Metalwork frames the full-width flag below its suspension rail.
+  stamp(horizontal, bronze, 8, 102, 6.558, -99.57, 10.41, 0.087, 0.159);
+  for (const s of sides) {
+    stamp(
+      vertical,
+      verde,
+      8,
+      102 + 5.177 * s,
+      4.895,
+      -99.579,
+      0.106,
+      3.266,
+      0.12,
+    );
+    stamp(
+      crest,
+      bronze,
+      8,
+      102 + 5.175 * s,
+      3.262,
+      -99.557,
+      0.244,
+      0.124,
+      0.212,
+    );
   }
   panel(bulb, 9, 102, 2.932, -99.957, 3.082, 0.084, half);
   box(iron, 8, 102, 3.023, -99.964, 3.518, 0.167, 0.416);
@@ -934,7 +1052,7 @@ function colonnade({ b, art }) {
   }
   for (let j = -21; j <= 21; j++)
     stamp(
-      underside,
+      crest,
       bone,
       20,
       102 + 0.349 * j,
@@ -1000,6 +1118,26 @@ function colonnade({ b, art }) {
         0.041,
       );
     }
+    // Split volutes at the abacus and a shadow cut in the square base.
+    for (const side of sides) {
+      stamp(
+        ornament,
+        marble,
+        20,
+        x + side * 0.274,
+        6.284,
+        -97.574,
+        0.256,
+        0.362,
+        0.147,
+        0,
+        side * 0.417,
+        -side * 0.401,
+      );
+      art("rose", x + 0.295 * side, 6.408, -97.478, 0.192, 0.182);
+    }
+    panel(shadow, 20, x, 0.172, -97.421, 0.831, 0.154);
+    panel(marble, 20, x, 0.174, -97.413, 0.805, 0.126);
     panel(shadow, 20, x, 0.31, -97.419, 0.893, 0.038);
     if (Math.abs(j) < 1) continue;
     stamp(laptop, lime, 20, x, 0.493, -99.637, 0.276, 0.922, 0.767);
@@ -1015,7 +1153,7 @@ function colonnade({ b, art }) {
 // lights to follow all four work surfaces. All bezels and fittings batch
 // with the room. The screens sample the same chart atlas.
 function dealer({ b, art, wall }, x, z) {
-  const { box, stamp } = b,
+  const { stamp } = b,
     panel = plane(b);
   const chamfer = 0.318,
     w = 1.26,
@@ -1089,19 +1227,18 @@ function dealer({ b, art, wall }, x, z) {
   panel(0xc9f6f8, 9, x, 3.664, z, 1.13, 1.129, half);
   // Wireways below the quotation ring, broken up by brass clamps.
   for (const edge of sides) {
-    stamp(caps, bronze, 8, x + 0.467 * edge, 1.455, z, 0.066, 0.986, 1.489);
-    for (const i of sides)
-      panel(
-        pewter,
-        8,
-        x + i * 0.297,
-        1.721,
-        z + edge * 0.724,
-        0.133,
-        0.135,
-        0,
-        edge > 0 ? 0 : Math.PI,
-      );
+    panel(bronze, 8, x + 0.475 * edge, 1.455, z, 1.439, 0.09, 0, edge * half);
+    panel(
+      pewter,
+      8,
+      x,
+      1.721,
+      z + edge * 0.724,
+      0.821,
+      0.064,
+      0,
+      edge > 0 ? 0 : Math.PI,
+    );
   }
   for (let j = 0; j < 4; j++) {
     const yaw = j * half,
@@ -1110,20 +1247,8 @@ function dealer({ b, art, wall }, x, z) {
       reach = j % 2 ? w : d;
     const X = (du, a) => x + du * u + a * v,
       Z = (du, a) => z - du * v + a * u;
-    function part(tint, k, du, h, a, W, H, D, tilt = 0) {
-      stamp(
-        h > 2 ? underside : h > 1.35 ? laptop : buttons,
-        tint,
-        k,
-        X(du, a),
-        h,
-        Z(du, a),
-        W,
-        H,
-        D,
-        tilt,
-        yaw,
-      );
+    function part(tint, k, du, h, a, W, H, D, tilt = 0, profile = buttons) {
+      stamp(profile, tint, k, X(du, a), h, Z(du, a), W, H, D, tilt, yaw);
     }
     const count = j % 2 ? 3 : 2;
     art(
@@ -1145,6 +1270,46 @@ function dealer({ b, art, wall }, x, z) {
       0.046,
       0,
       yaw,
+    );
+    // Small shoulder monitors on diagonal brackets, individually
+    // angled towards the dealers. Clear of the keyboard and walkway.
+    const bracket = (j % 2 ? 1 : -1) * 0.757;
+    const turn = yaw - 0.394 * Math.sign(bracket);
+    stamp(
+      strut,
+      iron,
+      8,
+      X(bracket, 0.648),
+      2.683,
+      Z(bracket, 0.648),
+      0.641,
+      0.487,
+      0.017,
+      0.14,
+      turn,
+    );
+    art(
+      "record",
+      X(bracket, 0.648) + Math.sin(turn) * 0.018,
+      2.683,
+      Z(bracket, 0.648) + Math.cos(turn) * 0.018,
+      0.585,
+      0.431,
+      turn,
+      0.14,
+    );
+    stamp(
+      strut,
+      bronze,
+      8,
+      X(bracket, 0.677),
+      2.419,
+      Z(bracket, 0.677),
+      0.076,
+      0.209,
+      0.034,
+      0,
+      turn,
     );
     // Plinth vents and brass access plates under the keyboard ledge.
     panel(
@@ -1185,7 +1350,7 @@ function dealer({ b, art, wall }, x, z) {
     else art("nyse", X(0, edge), 2.148, Z(0, edge), 1.633, 0.385, yaw);
     // All four faces of the hood carry canted price boards.
     {
-      part(iron, 8, 0, 2.695, 0.493, 0.941, 0.479, 0.154, 0.182);
+      part(iron, 8, 0, 2.695, 0.493, 0.941, 0.479, 0.154, 0.182, underside);
       art(
         "terminal",
         X(0, 0.575),
@@ -1215,7 +1380,7 @@ function dealer({ b, art, wall }, x, z) {
         yaw,
       );
       // Overlapping slim stands, tilted displays and laptop-sized keyboards.
-      part(ink, 8, du, 1.398, a + 0.066, 0.682, 0.477, 0.087, -0.114);
+      part(ink, 8, du, 1.398, a + 0.066, 0.682, 0.477, 0.087, -0.114, laptop);
       art(
         (k + j + (x > 102 ? 1 : 0)) % 3 === 0 ? "record" : "terminal",
         X(du, a + 0.116),
@@ -1377,25 +1542,39 @@ function floor(ctx) {
     { post, box, stamp, rod } = b,
     panel = plane(b);
   stamp(horizontal, oak, 18, 102, 1.124, -107.583, 14.301, 2.199, 0.186);
-  stamp(horizontal, amber, 8, 102, 2.245, -107.517, 14.302, 0.084, 0.379);
-  stamp(horizontal, iron, 8, 102, 2.552, -107.527, 14.297, 0.514, 0.33);
+  stamp(crest, amber, 8, 102, 2.245, -107.517, 14.302, 0.084, 0.379);
+  stamp(crest, iron, 8, 102, 2.552, -107.527, 14.297, 0.514, 0.33);
   stamp(horizontal, amber, 8, 102, 2.838, -107.52, 14.287, 0.081, 0.389);
   stamp(horizontal, verde, 8, 102, 4.648, -107.564, 4.17, 3.528, 0.22);
   panel(0x103a40, 8, 102, 4.655, -107.448, 3.897, 3.28);
-  // Raised field, lines of brass beading and an ivory fan behind the bell.
+  // Framed verde-antique stone and brass grille behind the rostrum.
+  // The radial lines sit under the raised clock case.
+  for (const s of sides) {
+    const x = 102 + s * 1.357;
+    panel(bronze, 8, x, 5.369, -107.444, 1.037, 1.573);
+    panel(0x102c32, 8, x, 5.369, -107.438, 0.986, 1.518);
+    for (const d of sides) {
+      panel(amber, 8, x, 5.372 + d * 0.552, -107.417, 0.885, 0.029);
+      panel(
+        amber,
+        8,
+        x + d * 0.173,
+        5.368,
+        -107.41,
+        0.025,
+        1.204,
+        0,
+        0,
+        d * 0.264,
+      );
+    }
+    art("rose", x, 5.366, -107.406, 0.283, 0.283);
+    stamp(crest, bronze, 8, x, 4.504, -107.362, 1.222, 0.074, 0.194);
+  }
+  // Brass beading around the grille.
   for (const s of sides) {
     panel(amber, 8, 102 + s * 1.923, 4.664, -107.428, 0.034, 3.162);
     panel(amber, 8, 102, 4.665 + s * 1.551, -107.426, 3.852, 0.035);
-    for (let i = 0; i < 3; i++)
-      panel(
-        bronze,
-        8,
-        102 + s * (0.948 + 0.31 * i),
-        5.368,
-        -107.431,
-        0.024,
-        1.319 - 0.273 * i,
-      );
   }
   const dial = new T.RingGeometry(0.657, 0.701, 20);
   stamp(dial, bronze, 8, 102, 5.389, -107.295);
@@ -1416,9 +1595,9 @@ function floor(ctx) {
       -a,
     );
   }
-  box(oak, 18, 102, 1.2, -107.102, 4.21, 2.338, 1.107);
-  box(bronze, 8, 102, 2.386, -107.096, 4.318, 0.101, 1.22);
-  box(navy, 8, 102, 2.739, -106.599, 4.157, 0.842, 0.141);
+  stamp(vertical, oak, 18, 102, 1.2, -107.102, 4.21, 2.338, 1.107);
+  stamp(laptop, bronze, 8, 102, 2.386, -107.096, 4.318, 0.101, 1.22);
+  stamp(caps, navy, 8, 102, 2.739, -106.599, 4.157, 0.842, 0.141);
   art("nyse", 102, 2.729, -106.518, 3.8, 0.81);
   box(amber, 8, 102, 3.195, -106.586, 4.312, 0.098, 0.227);
   wall(102, -107.1, 4.313, 1.214, 3.34);
@@ -1436,7 +1615,7 @@ function floor(ctx) {
     12,
   );
   stamp(bell, amber, 8, 102, 3.82, -107.317);
-  const rodPin = new T.CylinderGeometry(0.064, 0.064, 1, 8, 1, true);
+  const rodPin = new T.CylinderGeometry(0.064, 0.064, 1, 6, 1, true);
   stamp(rodPin, bronze, 8, 102, 4.261, -107.317, 1, 0.188, 1);
   stamp(bud, bronze, 8, 102, 3.672, -107.317, 0.078, 0.086, 0.078);
   for (const side of sides) {
@@ -1483,7 +1662,7 @@ function floor(ctx) {
   art("clock", 102, 5.389, -107.298, 1.18, 1.18);
   // Paneled apron, brass bead and recessed walnut beneath the bell.
   for (const h of [0.186, 2.094])
-    box(0x4d2c21, 7, 102, h, -106.507, 4.259, 0.193, 0.128);
+    stamp(horizontal, 0x4d2c21, 7, 102, h, -106.507, 4.259, 0.193, 0.128);
   for (let j = -2; j <= 2; j++) {
     const x = 102 + j * 0.784;
     panel(0x47251c, 7, x, 1.149, -106.531, 0.698, 1.531);
@@ -1533,7 +1712,7 @@ function floor(ctx) {
     );
   }
   // A small matching brass seal in the polished floor.
-  const plate = new T.CircleGeometry(1, 26);
+  const plate = new T.CircleGeometry(1, 20);
   stamp(plate, verde, 8, 102, 0.057, -104, 1.245, 1.245, 1, -half);
   stamp(plate, amber, 8, 102, 0.062, -104, 1.202, 1.202, 1, -half);
   stamp(plate, marble, 2, 102, 0.067, -104, 1.148, 1.148, 1, -half);
@@ -1568,6 +1747,25 @@ function floor(ctx) {
     stamp(web, verde, 8, 102, 6.49, -104 + s * 2.011, 9.13, 0.274, 0.171);
     stamp(web, bulb, 9, 102, 6.342, -104 + s * 2.011, 8.973, 0.035, 0.113);
     stamp(web, amber, 8, 102, 6.529, -104 + s * 3.466, 14.12, 0.154, 0.204);
+    // Pitched brass liners, rosette coffers and
+    // dark steel backing are all visible from the trading lane.
+    panel(
+      bronze,
+      8,
+      102,
+      6.44,
+      -104 + s * 2.201,
+      8.97,
+      0.391,
+      half - s * 0.697,
+    );
+    panel(amber, 8, 102, 6.559, -104 + s * 2.373, 8.97, 0.059, half);
+    panel(verde, 8, 102, 6.592, -104 + s * 2.941, 8.97, 0.827, half);
+    for (let j = -3; j <= 3; j++) {
+      const dx = 102 + j * 1.26;
+      panel(bone, 5, dx, 6.582, -104 + s * 2.941, 1.164, 0.701, half);
+      art("rose", dx, 6.569, -104 + s * 2.941, 0.524, 0.524, 0, half);
+    }
     // Two mirror-polished brass seams mark the central aisle.
     for (const dx of [2.103, 2.241, 6.57])
       panel(
@@ -1581,10 +1779,27 @@ function floor(ctx) {
         -half,
       );
     for (const h of [3.178, 6.248]) {
-      box(bronze, 8, 102 + 7.016 * s, h, -104, 0.124, 0.138, 2.828);
+      stamp(guides, bronze, 8, 102 + 7.016 * s, h, -104, 0.124, 0.138, 2.828);
     }
     const X = 102 + s * 4.65;
     stamp(horizontal, iron, 8, X, 4.54, -107.587, 3.855, 1.613, 0.16);
+    // Paired recessed broker stations beneath the wall boards. A deep
+    // bronze reveal and toe lights read below the ticker on approach.
+    panel(iron, 8, X, 1.364, -107.478, 3.832, 1.172);
+    panel(verde, 8, X, 1.36, -107.47, 3.738, 1.095);
+    for (const d of sides) {
+      panel(bronze, 8, X + d * 0.923, 1.364, -107.462, 1.798, 0.894);
+      art(
+        d * s < 0 ? "terminal" : "quotes",
+        X + d * 0.923,
+        1.36,
+        -107.45,
+        1.732,
+        0.836,
+      );
+    }
+    stamp(horizontal, oak, 18, X, 0.707, -107.403, 3.964, 0.141, 0.297);
+    panel(bulb, 9, X, 0.612, -107.357, 3.799, 0.024);
     // Small recessed market ribbon under the exchange gallery.
     art("ticker", X, 2.557, -107.343, 4.233, 0.312);
     panel(verde, 8, X, 5.834, -107.628, 3.629, 0.604);
@@ -1596,9 +1811,9 @@ function floor(ctx) {
     }
     art("nyse", X, 5.831, -107.583, 1.46, 0.319);
     art("quotes", X, 4.54, -107.496, 3.6, 1.4);
-    stamp(horizontal, amber, 8, X, 5.392, -107.604, 3.96, 0.116, 0.225);
-    stamp(horizontal, bronze, 8, X, 3.68, -107.579, 3.966, 0.128, 0.224);
-    stamp(horizontal, bulb, 9, X, 3.603, -107.571, 3.68, 0.029, 0.171);
+    stamp(crest, amber, 8, X, 5.392, -107.604, 3.96, 0.116, 0.225);
+    stamp(crest, bronze, 8, X, 3.68, -107.579, 3.966, 0.128, 0.224);
+    stamp(crest, bulb, 9, X, 3.603, -107.571, 3.68, 0.029, 0.171);
     stamp(
       caps,
       bronze,
@@ -1612,13 +1827,43 @@ function floor(ctx) {
     );
     for (const dx of [2.19, 6.858]) {
       post(marble, 2, 102 + s * dx, 3.341, -107.419, 0.428, 6.5, 0.361);
-      box(amber, 8, 102 + s * dx, 5.984, -107.41, 0.572, 0.286, 0.515);
-      box(iron, 8, 102 + s * dx, 3.548, -107.212, 0.24, 0.659, 0.194);
+      stamp(
+        underside,
+        amber,
+        8,
+        102 + s * dx,
+        5.984,
+        -107.41,
+        0.572,
+        0.286,
+        0.515,
+      );
+      stamp(
+        underside,
+        iron,
+        8,
+        102 + s * dx,
+        3.548,
+        -107.212,
+        0.24,
+        0.659,
+        0.194,
+      );
       post(bulb, 9, 102 + s * dx, 3.547, -107.113, 0.182, 0.575, 0.112);
     }
     for (let dx of [1.031, 1.661]) {
-      box(amber, 8, 102 + dx * s, 4.386, -107.222, 0.555, 0.036, 0.078);
-      post(amber, 8, 102 + dx * s, 3.892, -107.26, 0.042, 1.702, 0.05);
+      stamp(
+        crest,
+        amber,
+        8,
+        102 + dx * s,
+        4.386,
+        -107.222,
+        0.555,
+        0.036,
+        0.078,
+      );
+      stamp(strut, amber, 8, 102 + dx * s, 3.892, -107.26, 0.042, 1.702, 0.05);
       panel(red, 14, 102 + dx * s, 3.744, -107.211, 0.509, 1.21);
       art("flag", 102 + dx * s, 3.821, -107.192, 0.465, 1.016);
       panel(amber, 8, 102 + dx * s, 3.209, -107.181, 0.509, 0.047);
@@ -1627,7 +1872,7 @@ function floor(ctx) {
       const wing = 102 + s * 7.042,
         z = -104 + t * 2.498;
       stamp(caps, oak, 18, wing, 1.035, z, 0.247, 1.978, 2.174);
-      box(amber, 8, wing, 2.059, z, 0.337, 0.087, 2.235);
+      stamp(laptop, amber, 8, wing, 2.059, z, 0.337, 0.087, 2.235);
       panel(
         0x98b9be,
         17,
@@ -1803,8 +2048,8 @@ function floor(ctx) {
     for (const sign of sides) {
       const x = 102 + s * 5.824,
         z = -104 + sign * 1.952;
-      stamp(web, iron, 8, x, 5.881, z, 1.013, 0.067, 0.082);
-      stamp(web, pewter, 8, x, 3.781, z, 0.947, 0.042, 0.061);
+      stamp(strut, iron, 8, x, 5.881, z, 1.013, 0.067, 0.082);
+      stamp(strut, pewter, 8, x, 3.781, z, 0.947, 0.042, 0.061);
       for (const side of sides)
         art(
           "post",
@@ -1830,17 +2075,7 @@ function floor(ctx) {
       4.085,
     );
   for (let j = -2; j <= 2; j++)
-    stamp(
-      horizontal,
-      verde,
-      8,
-      102,
-      6.516,
-      -104 + j * 0.668,
-      9.051,
-      0.075,
-      0.056,
-    );
+    stamp(web, verde, 8, 102, 6.516, -104 + j * 0.668, 9.051, 0.075, 0.056);
   for (let j = -1; j <= 1; j++) {
     const z = -104 + 1.952 * j;
     stamp(web, iron, 8, 102, 5.999, z, 14.296, 0.139, 0.131);
@@ -1874,18 +2109,16 @@ function floor(ctx) {
     }
     for (const s of sides) {
       stamp(lower, iron, 8, 102 + 4.22 * s, 5.787, z, 2.876, 0.164, 0.39);
-      panel(bulb, 9, 102 + 4.22 * s, 5.685, z, 2.734, 0.282, half);
+      panel(bulb, 9, 102 + 4.22 * s, 5.697, z, 2.734, 0.282, half);
       for (const d of sides)
-        stamp(
-          gleam,
+        panel(
           bulb,
           9,
           102 + s * (5.76 + 0.624 * d),
           6.579,
           z,
-          0.119,
-          0.119,
-          1,
+          0.261,
+          0.261,
           half,
         );
     }

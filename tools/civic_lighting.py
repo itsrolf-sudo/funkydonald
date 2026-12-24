@@ -148,6 +148,26 @@ cool+=.115*blur(sun,1.57)+.21*blur(grazing,3.15)
 cool+=.137*g(np.sqrt(rot)-3.95,.77)*g(y-12.27,2.66)
 warm+=.193*g(np.sqrt(rot),3.84)*g(y-16.,3.11)
 cool+=.121*g(x-102,4.36)*g(y-5.68,1.71)*g(z+104,2.03)
+# Two diffuse transfers in free space, with a shorter vertical step for
+# non-cubic voxels. Material IDs and emitter tags come from the meshes.
+# Assign a mixed cell only one albedo so crossed trim cannot add energy.
+pearl,amber,leaves=field(32),field(16),field(64)
+albedo=(.805*pearl+.39*amber+.235*leaves)/np.maximum(1.,pearl+amber+leaves)
+def bounce(flux):
+    step=flux
+    for _ in range(4):
+        step=blur(step,(.73,.938,.938))*(.988-.627*occlusion)
+    return step
+def exchange(energy):
+    indirect=bounce(energy)
+    return 1.37*indirect+.72*bounce(indirect*albedo)
+# Keep the light from the drum and exchange skylight in the daylight
+# channel. The oil lamps, picture lights and bronze reflect at dusk too.
+cool+=exchange((cool+1.28*sun)*albedo)
+warm+=exchange(warm*albedo+.28*field(2)+.16*amber*sun)
+# A broad contact term flanked by a sharper undercut below cornices.
+lip=shift(close,(-.86,0,0),order=1,mode="nearest")
+cavity=np.clip(cavity+.15*cavity*(1.-cavity)-.108*lip*mid,.121,1.)
 # A single shoulder protects the bright ceiling wells from clipping.
 def compress(v):
     peak=np.maximum(0,v-.76)

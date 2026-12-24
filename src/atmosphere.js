@@ -85,15 +85,20 @@ void main(){
    vec3 extent=max(abs(start),abs(start+segment));
    if(all(lessThan(extent,bound)) || (hill && extent.x<5.91 && extent.z<6.06 && extent.y<14.61)){
      vec3 glow=vec3(0.);
+     // Follow the same local arrival directions as the baked daylight,
+     // including the west and east chamber windows on the Hill.
+     vec3 axis=hill && abs(start.x)>10.?vec3(sign(start.x)*.82,.478,-.299):vec3(.276,.812,-.514);
+     float towards=max(0.,dot(rd,axis));
+     towards*=towards;
      vec3 shaft=(hill?vec3(1.,.827,.597):vec3(.797,.919,1.))*
-       (.0043+.01*pow(max(0.,mu),6.))*(1.-evening);
+       (.0052+.0157*towards*towards*towards)*(1.-evening);
      vec3 lamps=vec3(.0026,.00136,.00062)*(1.+.38*evening);
      vec3 fill=vec3(.0007,.00093,.00115)*(1.-evening);
      for(int i=0;i<6;i++){
        vec3 coord=(eye+segment*((float(i)+jitter)/6.)-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
        vec4 probe=texture(civicGrid,coord);
        // Fade out of corners blocked from the upper hemisphere.
-       glow+=(lamps*probe.g*probe.g+shaft*probe.a+fill*probe.b)*(.58+.42*probe.r);
+       glow+=(lamps*probe.g*probe.g+shaft*probe.a+fill*probe.b*probe.b)*(.42+.58*probe.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00245*end));
      return;

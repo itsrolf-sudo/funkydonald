@@ -128,6 +128,31 @@ for (const [x, z, name] of [
       else if (d < 35) assert(active.geometry.drawRange.count > 0);
     }
 }
+// Looking through the inner drum at the fresco must not submit Freedom
+// or the outer ribs. A turn back outside restores the exterior and the
+// shadow silhouettes stay identical across both views.
+const crown = meshes.find((m) => m.name.startsWith("Liberty,"));
+const vault = meshes.find((m) => m.name.startsWith("Rotunda,"));
+function upperView(z, targetY) {
+  camera.position.set(99, 3.6, z);
+  camera.lookAt(99, targetY, -137);
+  camera.updateMatrixWorld();
+  const room = update(7, player.copy(camera.position), { crash: 0 }, false);
+  const g = crown.geometry;
+  let highest = 0;
+  for (let i = 0; i < g.drawRange.count; i++)
+    highest = Math.max(highest, g.attributes.position.getY(g.index.getX(i)));
+  return { room, highest };
+}
+for (let i = 0; i < 2; i++) {
+  const inside = upperView(-135, 18);
+  assert.equal(inside.room, 1);
+  assert(inside.highest < 17);
+  assert(vault.visible && vault.geometry.drawRange.count > 0);
+  const outside = upperView(-118, 17);
+  assert.equal(outside.room, 0);
+  assert(outside.highest > 22);
+}
 pose(90, -30);
 assert.equal(
   meshes.filter((m) => m.visible && m.userData.zone === "far").length,

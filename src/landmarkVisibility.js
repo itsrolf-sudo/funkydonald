@@ -440,6 +440,7 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
     cone = new T.Frustum();
   const arc = 0.048 + guard * 0.08;
   const cosHalf = Math.cos(0.5 * arc);
+  let ceiling = Infinity;
   const active = [];
   for (const w of walls) {
     w.box = new T.Box3(
@@ -450,6 +451,9 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   function visible(box) {
     const a = box.min,
       b = box.max;
+    // A separate, opaque inner shell can hide the upper outer shell.
+    // The camera limit never applies to the immutable shadow indices.
+    if (a.y > ceiling) return false;
     // Reject exterior cells before projecting them onto the interior
     // partition list. This is the support point along each plane normal.
     for (let i = 0; i < 6; i++) {
@@ -490,7 +494,7 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   // opened batch must become current even with a motionless camera.
   const gated = trackVisibility && batches.length <= 31;
   let lastMask = 0;
-  return () => {
+  return (visibleHeight = Infinity) => {
     let mask = -1;
     if (gated) {
       mask = 0;
@@ -500,6 +504,7 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
       }
     }
     if (
+      visibleHeight === ceiling &&
       !(mask & ~lastMask) &&
       eye.distanceToSquared(camera.position) < guard * guard &&
       Math.abs(rotation.dot(camera.quaternion)) > cosHalf &&
@@ -507,6 +512,7 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
     )
       return;
     lastMask = mask;
+    ceiling = visibleHeight;
     eye.copy(camera.position);
     rotation.copy(camera.quaternion);
     projection.copy(camera.projectionMatrix);

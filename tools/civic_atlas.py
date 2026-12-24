@@ -22,11 +22,46 @@ def add(name,x,y,w,h,i):
             sheet.paste(tile,(x+u,y+v))
     sheet.paste(tile,(x,y))
     tiles[name]=[x,y,w,h]
+# Repoussé inner slips in the four picture frames, evaluated at 3x.
+# The outer moulding and the projecting picture lamps are modelled in 3D.
+def gallery(image):
+    w,h=1104,708
+    y,x=np.indices((h,w))
+    a,b=np.minimum(x,w-1-x),np.minimum(y,h-1-y)
+    v=np.minimum(a,b)
+    u=np.where(a>b,a,b)
+    canvas=np.asarray(ImageOps.fit(image,(w,h),Image.Resampling.LANCZOS))
+    # A flute, a cord of burnished beads, a fillet and the dark rebate.
+    bead=((u+4)%21-10)**2+(v-10)**2
+    edge=np.clip(1.-bead/63,0.,1.)**.55
+    profile=edge*5+3*np.exp(-((v-21)/3)**2)+np.clip((30-v)/5,0.,1.)
+    dy,dx=np.gradient(profile)
+    sheen=np.clip(.86+.6*edge+.49*dx+.8*dy,.26,1.63)
+    sheen*=1-.45*np.exp(-((v-17)/2.2)**2)
+    gold=np.array([177,124,55])*sheen[...,None]
+    falloff=np.clip(1-.57*np.exp(-np.maximum(v-28,0)/9),.4,1)
+    return Image.fromarray(np.uint8(np.clip(np.where((v<28)[...,None],gold,
+                       canvas*falloff[...,None]),0,255)))
 for n,(name,key) in enumerate(zip(["trumbull","surrender","embarkation","baptism"],list(sources)[:4])):
-    add(name,n*384+8,8,368,236,art(key))
+    add(name,n*384+8,8,368,236,gallery(art(key)))
 a=art("apotheosis-washington0")
 w,h=a.size
-add("apotheosis",8,260,416,416,a.crop((.5*w-.45*h,0,.5*w+.45*h,.9*h)))
+# Gilt braid and the 36 stars around the painted eye of the dome.
+cap=a.crop((.5*w-.45*h,0,.5*w+.45*h,.9*h)).resize((1072,1072),Image.Resampling.LANCZOS)
+ring=Image.new("RGB",(1152,1152),"#574831")
+d=ImageDraw.Draw(ring)
+for k,c in [(4,"#c99651"),(8,"#ffe1a0"),(11,"#795638"),(14,"#283745"),
+            (34,"#634b31"),(37,"#f5cb7a"),(40,"#442e23")]:
+    d.ellipse((k,k,1151-k,1151-k),fill=c)
+for j in range(36):
+    t=2*pi*j/36
+    x,y=576+552*cos(t),576+552*sin(t)
+    d.polygon([(x+(10 if k%2==0 else 4)*cos(t+k*pi/5),
+                y+(10 if k%2==0 else 4)*sin(t+k*pi/5)) for k in range(10)],"#ffe4a1")
+mask=Image.new("L",cap.size)
+ImageDraw.Draw(mask).ellipse((3,3,1068,1068),255)
+ring.paste(cap,(40,40),mask)
+add("apotheosis",8,260,416,416,ring)
 strip=Image.new("RGB",(880,200))
 for n,key in enumerate(["frieze-american-history0","frieze-american-history1","frieze-american-history0"]):
     piece=ImageOps.fit(art(key),(300,200))
@@ -123,6 +158,16 @@ for terminal in [True,False]:
     sma=[]
     label(d,971,32,"●  OPEN",21,green,"Sans-Bold","rm")
     label(d,x+7,108,"DJT    15m",19,blue,"SansMono-Bold")
+    # The quote tape and bid bars are baked into the same monitor face.
+    for side in (0,1):
+        for j in range(6):
+            if terminal and side: continue
+            start=side*324+14
+            level=38+(j*23+side*53)%225
+            d.line((start,116+49*j,start+level,116+49*j),
+                   "#207b87" if j%3!=0 else "#9c434c",3)
+    for n,value in enumerate(["376.00","374.50","373.00","371.50"]):
+        label(d,979,131+54*n,value,15,blue,"SansMono","rm")
     prev=val
     for u in range(x+5,987,10):
         y=max(132,min(302,val+r.randint(-25,23)))

@@ -174,8 +174,9 @@ export function createCivic(parent, instrument, camera, wall) {
         ...(groups.highrise || []),
       ],
       blockers,
-      hill ? 0.474 : 0.58,
-      2.68,
+      hill ? 0.441 : 0.515,
+      2.57,
+      true,
     );
     // The outer façades stay active beyond the last sight lines into
     // either building. Keep the cached indoor batches asleep until then.
@@ -184,11 +185,11 @@ export function createCivic(parent, instrument, camera, wall) {
       parent.position,
       groups.room,
       blockers,
-      0.19,
+      0.195,
       2.47,
     );
     let near = true;
-    return (eye, hide) => {
+    return (eye, hide, inside) => {
       const dx = eye.x - x,
         dz = eye.z - z,
         r2 = dx * dx + dz * dz;
@@ -206,7 +207,11 @@ export function createCivic(parent, instrument, camera, wall) {
       // furnishings active out to the last sight line through a doorway.
       const room = on && r2 < 35 ** 2 && (hill ? dz >= -7 : dz >= -4.15);
       for (const m of groups.room) m.visible = room;
-      if (on) compact();
+      // The public galleries have a continuous inner vault. Once the
+      // door is out of view the upper cast-iron skin is fully behind it.
+      // Keep the lower dresswork around the internal window reveals.
+      if (on)
+        compact(hill && inside === 1 ? parent.position.y + 8.8 : Infinity);
       if (room) roomView();
     };
   }
@@ -221,8 +226,8 @@ export function createCivic(parent, instrument, camera, wall) {
     update(t, p, s, hide) {
       const eye = camera?.position || p;
       const inside = hide ? 0 : enclosure();
-      rotunda(eye, hide);
-      market(eye, hide);
+      rotunda(eye, hide, inside);
+      market(eye, hide, inside);
       marketCrash.value = s.crash > 0 ? 1 : 0;
       grounds(t, p, s, hide || inside !== 0);
       staff.update(t, p, s, hide, inside);

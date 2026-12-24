@@ -755,3 +755,83 @@ systems and mobile thermal limits. Ten daylight and ten dusk views were
 reviewed using the offline EGL scenery renderer. It omits moving crowds,
 the full sky, water animation and the live post-processing chain. A 60 FPS
 claim requires full-game measurements on target hardware.
+
+## Capitol and Wall Street lighting and finishes
+
+This pass uses the [public architectural and art references](#capitol-hill-and-wall-street)
+and keeps the campaign layouts. The furniture, interior finishes and formal
+planting are interpretations for the playable spaces.
+
+[View the ten architectural studies](./civic-v87.webp). The left column
+shows the Capitol, the right column Wall Street. These are offline EGL
+checks of the game meshes, materials, lighting and reflections. The
+standalone renderer omits actors, sky, volumetrics and dynamic shadows.
+
+- At the Capitol, look up from the new garden seal for the coffered
+  portico, lined iron window hoods and rolled ribs. Inside, the Rotunda
+  has a bronze fanlight, an eagle above the paneled doors, verde marble
+  dado panels and beaded picture liners. A ring of 36 stars surrounds
+  the fresco. The chamber and Statuary Hall have tailored drapery, new
+  trim on the furnishings, upholstery and richer carpet borders.
+- Along Broad Street, stepped bronze towers contrast with the stone
+  bases and projecting sills of the older blocks. The Exchange has
+  sculpted capitals, paired torches and raised entry rails. Look for
+  the pitched skylight liners and the bronze grille behind the bell.
+  The dealer stations have angled displays with a dark glass edge,
+  bid bars and price markings. The glass catches nearby reflections.
+- The park has flowering borders, deep green benches and thirteen
+  brass stars around a blue seal. The street has a sunburst pavement
+  compass, tapered planters and new oak seating. The two sites share
+  the existing plant materials, light anchors and collision volumes.
+
+The [asset rebuild](#runtime-and-asset-preparation) also tags pale
+stone, warm surfaces and greenery during voxelization. Two offline
+diffuse bounces give the galleries reflected window light and warmer
+pools under the fixtures. A more directional contact term darkens the
+undersides of ledges. The same four channels serve the buildings,
+actors and atmosphere. The six existing haze samples now follow the
+incoming light in each hall. The trading screens use the existing
+reflection sheet within 14 metres. There are no new render targets,
+full-screen passes or shadow-casting lights.
+
+The exterior culler skips closed detail batches and refreshes them
+as soon as they reopen. When the camera is inside the Capitol with
+the entrance out of view, the opaque inner dome hides the upper
+outer shell. The colour pass rejects whole exterior cells above
+8.8 metres from the floor. Lower window surrounds, the inner vault
+and the shadow indices remain active. The cache accounts for the
+height limit even if the camera barely moves. Run
+`node tools/check-civic.mjs` to test the ceiling and return to the
+exterior, as well as door visibility, shadows, atlas coordinates and
+the market crash.
+
+### Matched civic views against v86
+
+Run `node tools/profile-landmarks.mjs --civic --motion --json` and
+`node tools/profile-landmarks.mjs --inside --motion --json`. Totals
+cover 14 exterior and seven interior views, with two shadow cascades.
+CPU update times in milliseconds are medians of five alternating
+Node 24 runs per build. Moving p95 is the median of the within-run
+95th percentiles.
+
+| Cameras | Build | Calls | Triangles | Shadow calls | Shadow triangles | Static CPU | Moving CPU | Moving p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exterior | v86 (925da17) | 327 | 250,410 | 299 | 233,826 | 0.02829 | 0.02631 | 0.30437 |
+| Exterior | v87 | 325 | 245,224 | 299 | 230,466 | 0.02813 | 0.02556 | 0.31047 |
+| Interior | v86 (925da17) | 66 | 54,768 | 98 | 75,534 | 0.01667 | 0.01562 | 0.16728 |
+| Interior | v87 | 66 | 50,948 | 98 | 73,926 | 0.02250 | 0.01543 | 0.16980 |
+
+Triangle submissions fell 2.1% outside and 7.0% inside. Both
+districts submitted less geometry in aggregate, though a few individual
+angles gained detail. Geometry and instance buffers for the DC builder
+fell from 5,348,136 to 5,312,498 bytes. The three civic assets together
+shrank by 140,069 bytes on the KTX2 path. The WebP fallback grew by
+28,295 bytes. The JavaScript bundle grew by 9,742 bytes before transfer
+compression. Texture dimensions remain unchanged.
+
+The moving median CPU times were slightly lower. The indoor stationary
+median and both moving p95 times rose by at most 0.0061 ms. Differences
+this small vary between runs. These measurements cover DC scene updates
+and render submissions only. They exclude GPU shading, driver overhead,
+the rest of the game and thermal limits. Sustained 60 FPS requires a
+separate hardware test.

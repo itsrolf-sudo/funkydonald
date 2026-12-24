@@ -27,7 +27,12 @@ const a = new T.Vector3(),
   d = a.clone();
 const off = new T.Vector3(76, -0.25, -148),
   scale = new T.Vector3(112 / 48, 36 / 20, 152 / 66);
-for (const { geometry: g, userData } of meshes) {
+// Store reflectance classes beside the occupancy bit for the offline
+// diffuse solve. Garden finish numbers belong to a separate palette.
+const amber = new Set([5, 6, 7, 8, 14, 16, 18, 19, 22]);
+const pearl = new Set([0, 2, 4, 11, 15, 20, 21]);
+for (const { geometry: g, userData, name } of meshes) {
+  const plants = name === "Civic hedges and ornamental trees";
   if (userData.zone === "far") continue;
   const { position, finish } = g.attributes;
   function read(v, i) {
@@ -35,7 +40,20 @@ for (const { geometry: g, userData } of meshes) {
   }
   for (let i = 0; i < g.index.count; i += 3) {
     const f = finish.getX(g.index.array[i]);
-    if (f === 27) continue;
+    if (!plants && f === 27) continue;
+    const surface = plants
+      ? 65
+      : f === 9
+        ? 2
+        : f === 17
+          ? 4
+          : f === 25
+            ? 8
+            : amber.has(f)
+              ? 17
+              : pearl.has(f)
+                ? 33
+                : 1;
     read(a, i);
     read(b, i + 1);
     read(c, i + 2);
@@ -54,8 +72,7 @@ for (const { geometry: g, userData } of meshes) {
           z = Math.floor(d.z),
           y = Math.floor(d.y);
         if (x >= 0 && x < 112 && z >= 0 && z < 152 && y > 0 && y < 36) {
-          mask[(y * 152 + z) * 112 + x] |=
-            f === 9 ? 2 : f === 17 ? 4 : f === 25 ? 8 : 1;
+          mask[(y * 152 + z) * 112 + x] |= surface;
         }
       }
   }
