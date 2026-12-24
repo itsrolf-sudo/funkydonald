@@ -1,3 +1,4 @@
+import { civicProbes, civicArt } from "../src/civicLight.js";
 // Node-only validation of the shipped material data and staged startup.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,13 +17,15 @@ const loaded = [],
   oils = [];
 assert.equal(galleries.length, 28);
 for (const [file, w, h] of [
+  ["arcades", 432, 288],
+  ["civic", 1536, 1024],
   ["architecture", 1536, 1536],
   ["galleries", 7 * 144, 4 * 144],
 ]) {
   const ktx = asset(file + ".ktx2");
   assert.equal(ktx.readUInt32LE(20), w);
   assert.equal(ktx.readUInt32LE(24), h);
-  assert(ktx.readUInt32LE(40) >= 10);
+  assert(ktx.readUInt32LE(40) >= (file === "arcades" ? 9 : 10));
   assert.equal(asset(file + "-lite.webp").toString("ascii", 8, 12), "WEBP");
 }
 globalThis.Image = class {
@@ -44,7 +47,10 @@ await loadArchitecture(
     },
   },
 );
-assert.equal(uploads.length, 3);
+assert.equal(uploads.length, 6);
+assert.equal(uploads[3], civicArt.value);
+assert.equal(uploads[4], civicProbes.value);
+assert.equal(civicProbes.value.image.data.length, 112 * 152 * 36 * 4);
 assert.equal(uploads[2], reflections.value);
 assert.equal(residenceProbes.value.image.data.length, 160 * 112 * 48 * 4);
 assert.equal(new Set(loaded).size, 4);
@@ -127,7 +133,11 @@ for (const site of [city, home]) {
       if (!mesh.material?.userData.residence) return;
       const { position, finish } = mesh.geometry.attributes;
       assert(position.count > 0 && finish.count > 0);
-      assert(finish.array.every((id) => id <= 22));
+      assert(
+        finish.array.every(
+          (id) => id <= (mesh.material.userData.civic ? 27 : 22),
+        ),
+      );
       assert(position.array.every(Number.isFinite));
       assert(mesh.matrixWorld.elements.every(Number.isFinite));
     });

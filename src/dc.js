@@ -1,3 +1,4 @@
+import { createCivic } from "./civic.js";
 import { demonstration } from "./protest.js";
 import { reception } from "./receptions.js";
 import { fleet, westPad } from "./fleet.js";
@@ -2262,73 +2263,18 @@ export function washington(scene, instrument, camera) {
       ].map(([a, b]) => [0, -104, a, b, 4.45]),
       ...[45, 50, 62, 67].map((x) => [1, x, -117, -107, 4.45]),
       ...[46, 52, 60].map((x) => [1, x, -104, -99, 4.45]),
+      // When looking west from the new district, avoid submitting the
+      // residence behind the Capitol wings and the first row of towers.
+      [1, 80.24, -143.1, -129, 7],
+      [1, 85, -108, -100, 14],
+      [1, 85, -117, -109, 18],
+      [1, 87, -96.5, -87.5, 10],
     ],
+    .16,
   );
 
   const houseCount = batches.length;
-  // The Capitol's low wings and ribbed lantern stay visible across the river.
-  begin(99, -137, 276);
-  block(99, -137, 37.5, 13.1, 7.42, stone);
-  for (const side of [-1, 1]) {
-    const x = 99 + side * 14;
-    block(x, -136, 10, 14.6, 8.62, ivory);
-    box(x, 8.7, -136, 10.61, 0.48, 15.4, trim);
-    box(x, 9.02, -136, 10.84, 0.28, 15.6, ivory);
-    for (let j = -2; j <= 2; j++) {
-      const a = x + 1.88 * j;
-      for (const y of [2.12, 5.67]) windowFrame(a, y, -128.51, 1, 1, 2.32);
-    }
-    nationalFlag(x, 12.88, -135, 1.8);
-    box(99, 6.96, -137 + side * 6.56, 37.6, 0.47, 0.49, trim);
-    box(99, 7.38, -137 + side * 6.56, 37.89, 0.47, 0.56, ivory);
-  }
-  for (let j = -4; j <= 4; j++) {
-    const x = 99 + j * 1.94;
-    box(x, 3.3, -130.377, 1.27, 5.66, 0.25, glass);
-    for (const y of [2.13, 4.3]) box(x, y, -130.16, 1.4, 0.121, 0.27, gold);
-  }
-  for (let j = 0; j < 8; j++) {
-    const x = 92 + 2 * j;
-    column(x, -127.92, 7.32, 0.37);
-    wall(x, -127.92, 0.76, 0.76, 7.32);
-  }
-  box(99, 7.45, -129, 16.24, 0.72, 4.6, ivory);
-  box(99, 7.81, -129, 16.6, 0.28, 4.9, trim);
-  pediment(99, 7.91, -126.99, 16.66, 1);
-  panel(13, 99, 7.39, -126.67, 5.1, 0.54);
-  for (const [y, h, d, col] of [
-    [8.86, 3, 10.19, stone],
-    [10.7, 3.1, 9.25, trim],
-    [9.72, 0.39, 11.39, ivory],
-    [13.21, 1.5, 8.98, stone],
-    [12.74, 0.39, 11.39, ivory],
-    [14.17, 0.38, 9.46, ivory],
-    [14.58, 0.42, 9.22, trim],
-    [18.96, 0.28, 2.52, ivory],
-    [20.02, 2, 1.6, trim],
-    [20.8, 0.34, 2.41, ivory],
-    [21.1, 0.33, 2, stone],
-  ])
-    cyl(99, y, -137, d, h, d, col);
-  const dome = new T.SphereGeometry(0.5, 38, 14, 0, TAU, 0, TAU / 4);
-  gradient(dome);
-  obj(dome, 99, 14.69, -137, 9, 9, 9, ivory);
-  const rib = new T.TorusGeometry(4.51, 0.064, 4, 12, 1.49);
-  rib.rotateY(-TAU / 4);
-  gradient(rib);
-  for (let j = 0; j < 28; j++) {
-    const t = (j * TAU) / 28,
-      dx = Math.sin(t),
-      dz = Math.cos(t);
-    cyl(99 + dx * 5, 11.23, -137 + dz * 5, 0.41, 2.87, 0.41, ivory);
-    box(99 + dx * 4.47, 13.54, -137 + dz * 4.47, 0.41, 0.64, 0.09, glass, t);
-    if (j % 2 === 0) cyl(99 + dx, 19.93, -137 + dz, 0.109, 1.4, 0.109, ivory);
-    obj(rib, 99, 14.69, -137, 1, 1, 1, stone, t);
-  }
-  // Finial and a tapering memorial obelisk at the end of the mall.
-  obj(conic, 99, 21.2, -137, 1.45, 0.73, 1.45, glass);
-  orb(99, 22.1, -137, 0.54, 1.49, 0.54, glass);
-  orb(99, 22.87, -137, 0.44, 0.45, 0.44, gold);
+  begin(58, -141, 276);
   const shaft = new T.CylinderGeometry(1.45, 2.13, 1, 4);
   gradient(shaft);
   const point = new T.ConeGeometry(1.45, 1, 4);
@@ -2343,100 +2289,7 @@ export function washington(scene, instrument, camera) {
   }
   finish();
 
-  // Deliberately compressed skyline, running ticker board and exchange portico.
-  begin(102, -98, 220);
-  const towers = [
-    [85, -104, 7, 8, 17],
-    [85, -113, 8, 8, 23],
-    [92, -117, 6, 6, 17],
-    [102, -115, 11, 10, 29],
-    [113, -115, 8, 9, 19],
-    [117, -105, 7, 8, 25],
-    [118, -95, 7, 9, 19],
-    [87, -92, 8, 9, 12],
-  ];
-  for (const [x, z, w, d, h] of towers) {
-    block(x, z, w, d, h, glass);
-    for (let j = 0; j < 4; j++) {
-      const t = (j * TAU) / 4,
-        distance = (j % 2 ? w : d) / 2 + 0.027;
-      panel(
-        2,
-        x + distance * Math.sin(t),
-        h * 0.5,
-        z + distance * Math.cos(t),
-        (j % 2 ? d : w) - 0.44,
-        h - 0.63,
-        t,
-        0,
-        plane,
-        2,
-        Math.ceil(h / 8),
-      );
-      box(
-        x + distance * Math.sin(t),
-        h * 0.543,
-        z + distance * Math.cos(t),
-        j % 2 ? d : w,
-        0.19,
-        0.29,
-        stone,
-        t,
-      );
-    }
-    for (const s of [-1, 1])
-      for (const sign of [-1, 1])
-        box(
-          x + s * w * 0.5,
-          h * 0.5,
-          z + sign * d * 0.5,
-          0.52,
-          h + 0.46,
-          0.52,
-          trim,
-        );
-    for (let j = 0; j < 3; j++)
-      box(
-        x,
-        h + j * 0.9,
-        z,
-        w + 0.5 - 1.52 * j,
-        0.96,
-        d + 0.5 - 1.52 * j,
-        j === 0 ? stone : glass,
-      );
-    if (h > 19) cyl(x, h + 3.5, z, 0.15, 6, 0.15, gold);
-  }
-  block(102, -104, 15, 8, 7.4, stone);
-  for (let j = 0; j < 7; j++)
-    windowFrame(96 + 2 * j, 3.89, -99.83, 1, 1.48, 4.9);
-  for (let j = 0; j < 6; j++) {
-    column(96 + 2.4 * j, -97.89, 6.91, 0.34);
-    wall(96 + 2.4 * j, -97.89, 0.73, 0.73, 7);
-  }
-  box(102, 7.07, -98.69, 14.94, 0.68, 3.84, ivory);
-  pediment(102, 7.32, -97.04, 15.18, 1);
-  panel(12, 102, 7.05, -96.729, 4.33, 0.62);
-  panel(0, 102, 4.14, -99.47, 9, 4.74);
-  box(102, 6.22, -97.73, 14, 0.81, 0.46, black);
-  const tape = new T.Group();
-  bucket.add(tape);
-  const sticks = new T.InstancedMesh(unitBox, plaster, 72);
-  sticks.frustumCulled = false;
-  tape.add(sticks);
-  box(102, 0, -96, 17, 0.065, 15, trim);
-  for (let i = 0; i < 17; i++)
-    box(94 + i, 0.039, -96, 0.039, 0.014, 14.86, stone);
-  // Walkways that connect the Mall and the market.
-  box(99, 0, -117, 4, 0.055, 19.4, trim);
-  box(92, 0.005, -123.9, 18, 0.064, 3.9, stone);
-  box(77, 0, -111, 3, 0.066, 28.5, trim);
-  box(81.601, 0, -123.93, 9.23, 0.068, 3.9, stone);
-  for (let j = 0; j < 9; j++) {
-    const x = 93 + j * 2.1;
-    for (const z of [-89.1, -102]) cyl(x, 0.42, z, 0.248, 0.91, 0.248, black);
-  }
-  const market = finish();
+  const civic = createCivic(group, instrument, camera, wall);
 
   begin(56, -101, 132);
   for (const side of [-1, 1])
@@ -2487,7 +2340,7 @@ export function washington(scene, instrument, camera) {
       if (
         inBackOffice &&
         i >= houseCount &&
-        (!openAxis || i < houseCount + 2)
+        (!openAxis || i === houseCount)
       ) {
         b.visible = false;
         continue;
@@ -2515,27 +2368,7 @@ export function washington(scene, instrument, camera) {
     arrivals(t, p, s);
     for (const flag of flags)
       flag.visible = flag.position.distanceToSquared(p) < 154 ** 2;
-    tape.visible =
-      market.visible && (p.x - 102) ** 2 + (p.z + 97) ** 2 < 78 ** 2;
-    if (tape.visible) {
-      for (let i = 0; i < 72; i++) {
-        const phase = 3.8 * t + 0.274 * i,
-          h = 0.353 + Math.sin(phase) * 0.187 + 0.109 * Math.cos(phase * 1.46);
-        dummy.position.set(95.34 + i * 0.188, 5.883 + h * 0.5, -97.45);
-        dummy.scale.set(0.143, h, 0.071);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        sticks.setMatrixAt(i, dummy.matrix);
-        sticks.setColorAt(
-          i,
-          color.setHex(
-            s.crash > 0 || Math.cos(phase) < -0.1 ? 0xe72839 : 0x48ef76,
-          ),
-        );
-      }
-      sticks.instanceMatrix.needsUpdate =
-        sticks.instanceColor.needsUpdate = true;
-    }
+    civic.update(t, p, s, inBackOffice);
   }
   update(0, 0, new T.Vector3(points.start[0], 2, points.start[1]), {
     chapter: 1,
@@ -2544,6 +2377,7 @@ export function washington(scene, instrument, camera) {
   return {
     walls,
     points,
+    civic,
     update,
     arrivals,
     motorcade,

@@ -154,7 +154,7 @@ const lime = 0xe6d7b3,
   gilt = 0xecab49,
   bark = 0x67432b;
 
-function blooms(material, records, parent) {
+export function blooms(material, records, parent) {
   // Folded sprays are stationary in world space. Each cluster has its own
   // scale, rotation, lean and botanical swatch. One submission per district.
   const geo = new T.BufferGeometry();
@@ -673,6 +673,10 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [0, 9, 1.75, 16, 7.3],
           [1, 16, -9, 1, 7.3],
           [1, -16, -9, 1, 7.3],
+          [1, 24.24, -35, -21, 7],
+          [1, 29, 0, 8, 14],
+          [1, 29, -9, -1, 18],
+          [1, 31, 11.5, 20.5, 10],
         ]
       : [
           [1, -21, -12, 12, 5],
@@ -682,6 +686,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [0, 12, -21, -1.75, 5],
           [0, 12, 1.75, 21, 5],
         ],
+    dc ? 0.084 : 0,
   );
   function update(t, p, s) {
     const eye = camera?.position || p;

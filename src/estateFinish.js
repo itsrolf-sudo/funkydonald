@@ -67,7 +67,9 @@ export function builder(material) {
         Math.round(norm.y * 127),
         Math.round(norm.z * 127),
       );
-      color.push(red, green, blue);
+      const print = g.userData.print;
+      if (print) color.push(print[3*j], print[3*j+1], print[3*j+2]);
+      else color.push(red, green, blue);
       f.push(k);
     }
     if (g.index) for (const i of g.index.array) indices.push(base + i);

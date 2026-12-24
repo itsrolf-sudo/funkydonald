@@ -7,27 +7,42 @@ import { galleries } from "../src/roomReflections.js";
 import { berths } from "../src/fleet.js";
 import { join } from "node:path";
 const temp = process.argv[2];
+const civic = process.argv.includes("--civic");
 const interiors = process.argv.includes("--interiors");
-const locations = interiors
-  ? galleries.map(([x, y, z], i) =>
-      i < 12 ? [56 + x, 2 + y, -108 + z] : [54 + x, 1 + y, 64 + z],
-    )
-  : berths;
+const locations = civic
+  ? [
+      [85, 4.15, -136],
+      [99, 4.36, -137],
+      [113, 4.15, -136],
+      [99, 5.1, -124],
+      [102, 4.2, -104],
+      [102, 5.1, -94],
+    ]
+  : interiors
+    ? galleries.map(([x, y, z], i) =>
+        i < 12 ? [56 + x, 2 + y, -108 + z] : [54 + x, 1 + y, 64 + z],
+      )
+    : berths;
 fs.writeFileSync(join(temp, "positions.json"), JSON.stringify(locations));
 
-for (const dc of [true, false]) {
+for (const dc of civic ? [true] : [true, false]) {
   const scene = new T.Scene();
   const building = (dc ? washington : estate)(scene, (m) => m);
   const floor = new T.Mesh(new T.PlaneGeometry(72, 72).rotateX(-Math.PI / 2));
-  floor.position.set(dc ? 56 : 54, dc ? 2 : 1, dc ? -118 : 67);
+  floor.position.set(civic ? 100 : dc ? 56 : 54, dc ? 2 : 1, dc ? -118 : 67);
   floor.name = "gardenFloor";
   scene.add(floor);
-  building.update(1 / 60, 12, new T.Vector3(...berths[dc ? 0 : 3]), {
-    bank: dc ? 0 : 5e7,
-    chapter: 2,
-    guests: 0,
-    scrutiny: 0,
-  });
+  building.update(
+    1 / 60,
+    12,
+    new T.Vector3(...(civic ? [99, 2, -104] : berths[dc ? 0 : 3])),
+    {
+      bank: dc ? 0 : 5e7,
+      chapter: 2,
+      guests: 0,
+      scrutiny: 0,
+    },
+  );
   if (interiors && !dc) {
     // Both the room furniture and the high-detail loggia are visible on
     // approach. Exclude campaign-only seal upgrades and mobile actors.
@@ -47,7 +62,19 @@ for (const dc of [true, false]) {
     pos = new T.Vector3(),
     norm = new T.Vector3();
   scene.traverseVisible((m) => {
-    if (!m.isMesh || m.userData.crowd || m.geometry.attributes.fleetFlags)
+    if (
+      !m.isMesh ||
+      (!civic && m.material?.userData.civic) ||
+      m.userData.crowd ||
+      m.geometry.attributes.fleetFlags
+    )
+      return;
+    if (
+      civic &&
+      !m.material?.userData.civic &&
+      !m.parent.userData.outdoorLighting &&
+      m !== floor
+    )
       return;
     let g = m.geometry,
       a = g.attributes;
@@ -102,6 +129,7 @@ for (const dc of [true, false]) {
         }
         if (
           m.name === "Box hedges and ornamental trees" ||
+          m.name === "Civic hedges and ornamental trees" ||
           m.name === "Garden lanterns and furniture"
         )
           d[step + 12] += 60;

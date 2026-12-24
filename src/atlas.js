@@ -85,7 +85,15 @@ export function navigatorFor(P) {
   return (p, to) => {
     if (distance(p, to) < 0.77 || p.y < -6) return to;
     let rect;
-    if (p.x > 34 && p.x < 79 && p.z > -123 && p.z < -82) {
+    if (p.x >= 79 && p.x < 125 && p.z < -82 && p.z > -154) {
+      // Both sites now have open doors. Route through actual street gaps
+      // instead of following the exchange wall into a trading desk.
+      rect = [79, 125, -154, -82, 2];
+      if (to[1] > -82) to = [102, -81];
+      else if (to[0] < 79) to = to[1] < -123 ? [77, -128] : [78, -105.5];
+      else if (to[0] > 125) to = [126, -110];
+      else if (to[1] < -154) to = [99, -155];
+    } else if (p.x > 34 && p.x < 79 && p.z > -123 && p.z < -82) {
       rect = [33, 80, -124, -81, 2];
       if (to[1] > -81 || to[1] < -124 || to[0] < 33 || to[0] > 80)
         to = to[0] > 82 ? [80, -105.5] : to[0] < 33 ? [33, -105.5] : [52, -81];
@@ -109,7 +117,7 @@ export function navigatorFor(P) {
     else if ((to === P.vaultDoor || to === P.hotel) && p.z >= 97)
       return [54, 93];
     else return to;
-    const id = to[0] + "." + to[1];
+    const id = rect[0] + ":" + to[0] + ":" + to[1];
     if (key !== id) {
       cached = route(rect, to);
       key = id;

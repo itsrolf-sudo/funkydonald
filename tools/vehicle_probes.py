@@ -6,10 +6,19 @@ import json,numpy as np,moderngl as G,gzip
 c=G.create_standalone_context(backend='egl')
 from pathlib import Path
 import subprocess,tempfile,os,sys
+civic="--civic" in sys.argv
 rooms="--interiors" in sys.argv
 os.chdir(Path(__file__).resolve().parents[1])
 src=open('src/architecture.js').read()
 def glsl(s):return src.split("const "+s+"GLSL = `")[1].split('`')[0].replace('varying ','in ')
+extra_uniforms=surface=""
+shade="residenceLight"
+if civic:
+    extra_uniforms,surface=subprocess.check_output(["node","--input-type=module","-e",
+        "import {civicGLSL,civicSurface} from './src/civicLight.js'; console.log(civicGLSL+'<<<'+civicSurface)"]).decode().split("<<<")
+    extra_uniforms+="uniform sampler2D civicAtlas;float crash=0.,worldTime=0.;"
+    surface="if(fKind<29.){vec3 vColor=C;"+surface.replace("textureGrad(civicAtlas,uv,ux*clipMip,uy*clipMip).rgb","pow(textureGrad(civicAtlas,uv,ux*clipMip,uy*clipMip).rgb,vec3(2.2))")+"}"
+    shade="civicLighting"
 p=c.program(vertex_shader="""#version 330
 in vec3 wp,lp,norm,clr;
 in float id;
@@ -26,13 +35,13 @@ uniform float exterior;uniform sampler2D garden; uniform sampler2D flora;
 out vec4 Frag;
 mat4 viewMatrix=mat4(1.);
 vec3 inverseTransformDirection(vec3 d,mat4 m){return d;}
-"""+glsl("surf")+glsl("interior")+"""
+"""+glsl("surf")+glsl("interior")+extra_uniforms+"""
 void main(){
 vec3 normal=normalize(fN);vec3 vViewPosition=cameraPosition-vSite;
 float roughnessFactor=1.,metalnessFactor=0.;
 vec4 diffuseColor=vec4(C,1.);
 vec3 totalEmissiveRadiance=vec3(0.);
-"""+glsl("finish")+"""
+"""+glsl("finish")+surface+"""
 
 if(fKind>=29.){
   totalEmissiveRadiance=vec3(0.);
@@ -60,18 +69,25 @@ if(fKind>=29.){
 vec3 sunlight=vec3(1.,.7,.42)*max(0.,dot(normal,normalize(vec3(.294,.261,-1.))))*1.24*exterior;
 vec3 lit=diffuseColor.rgb*(sunlight+mix(vec3(.18,.135,.09),vec3(.37,.4,.43),normal.y*.5+.5))*(1.-.68*metalnessFactor)+totalEmissiveRadiance;
 vec3 spec=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
-vec3 x=.95*residenceLight(vSite,normal,lit,diffuseColor.rgb,spec,max(0.,1.-roughnessFactor*1.32));
+vec3 x=.95*"""+shade+"""(vSite,normal,lit,diffuseColor.rgb,spec,max(0.,1.-roughnessFactor*1.32));
 Frag=vec4(x,1.);
 }""")
-N=144 if rooms else 384
+N=144 if rooms or civic else 384
 f=c.framebuffer([c.texture((N,N),4,dtype='f2')],c.depth_renderbuffer((N,N)))
 f.use();c.enable(G.DEPTH_TEST)
 img=Image.open('dist/assets/architecture-lite.webp').convert('RGBA')
 atlas=c.texture(img.size,4,img.tobytes())
 atlas.build_mipmaps();atlas.use(0)
-probes=c.texture3d((160,112,48),4,gzip.open("dist/assets/residences.bin.gz","rb").read())
+if civic:
+    c.enable(G.CULL_FACE)
+    picture=Image.open("dist/assets/civic-lite.webp").convert("RGB")
+    paintings=c.texture(picture.size,3,picture.tobytes())
+    paintings.build_mipmaps();paintings.use(4);p["civicAtlas"].value=4
+    probes=c.texture3d((112,152,36),4,gzip.open("dist/assets/civic.bin.gz","rb").read())
+else:
+    probes=c.texture3d((160,112,48),4,gzip.open("dist/assets/residences.bin.gz","rb").read())
 probes.use(1)
-p['finishAtlas'].value=0;p['roomLight'].value=1
+p['finishAtlas'].value=0;p['civicGrid' if civic else 'roomLight'].value=1
 extra=[]
 for j,name in enumerate(['parterres','botanical']):
  tmp=Image.open('dist/assets/'+name+'-lite.webp').convert('RGBA')
@@ -131,14 +147,18 @@ def capture(vao,eye):
     return Image.fromarray(patch)
 
 out=Image.new('RGB',(7*N,4*N) if rooms else (3*N,2*N))
-namebase='galleries' if rooms else 'motor-paint'
+namebase='arcades' if civic else 'galleries' if rooms else 'motor-paint'
 with tempfile.TemporaryDirectory() as folder:
-    subprocess.run(['node','tools/vehicle-probes.mjs',folder]+(['--interiors'] if rooms else []),check=True)
+    subprocess.run(['node','tools/vehicle-probes.mjs',folder]+(['--civic'] if civic else ['--interiors'] if rooms else []),check=True)
     positions=json.loads((Path(folder)/"positions.json").read_text())
-    for j,name in enumerate(["capital","resort"]):
+    for j,name in enumerate(["capital"] if civic else ["capital","resort"]):
         buf=c.buffer((Path(folder)/name).read_bytes())
         vao=c.vertex_array(p,[(buf,'3f 3f 3f 3f 1f','wp','lp','norm','clr','id')])
-        if rooms:
+        if civic:
+            for i,position in enumerate(positions):
+                p['exterior'].value=1 if i in [3,5] else .035
+                out.paste(capture(vao,position),((i%3)*N,(i//3)*N))
+        elif rooms:
             for i in (range(12) if j==0 else range(12,28)):
                 p['exterior'].value=1 if i in [10,11,25,26,27] else .035
                 out.paste(capture(vao,positions[i]),((i%7)*N,(i//7)*N))

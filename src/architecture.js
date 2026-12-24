@@ -1,3 +1,14 @@
+import {
+  civicMirrors,
+  arcadeGLSL,
+  civicArt,
+  civicGLSL,
+  civicProbes,
+  civicSpecular,
+  civicSurface,
+  loadCivic,
+  marketCrash,
+} from "./civicLight.js";
 import { prepareCollection } from "./collection.js";
 import {
   reflectionGLSL,
@@ -13,7 +24,7 @@ const surfaces = { value: null },
   ambientTime = { value: 0 };
 export { rooms as residenceProbes, ambientTime as residenceNight };
 export async function loadArchitecture(texLoad, renderer) {
-  const [atlas, probes, reflection] = await Promise.all([
+  const [atlas, probes, reflection, civicTextures] = await Promise.all([
     texLoad("architecture.ktx2"),
     fetch("assets/residences.bin.gz").then((r) => {
       if (!r.ok) throw Error("Missing architectural light probes");
@@ -22,6 +33,7 @@ export async function loadArchitecture(texLoad, renderer) {
       ).arrayBuffer();
     }),
     texLoad("galleries.ktx2"),
+    loadCivic(texLoad),
     prepareCollection(),
   ]);
   reflection.flipY = false;
@@ -38,7 +50,7 @@ export async function loadArchitecture(texLoad, renderer) {
   // Queue the first uploads while the player is still on the loading screen.
   // Yield between textures so input and progress events can run on phones.
   if (renderer?.initTexture) {
-    for (const tex of [atlas, light, reflection]) {
+    for (const tex of [atlas, light, reflection, ...civicTextures]) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       renderer.initTexture(tex);
     }
@@ -109,6 +121,8 @@ float floorContact(vec3 p,vec3 hero){
   return 1.-.54*soft*soft*(1.-smoothstep(.08,.77,abs(d.y)));
 }`;
 export function roomLighting(s, kind) {
+  const actor = kind === "character" || kind === "entourage";
+  if (actor) s.uniforms.civicGrid = civicProbes;
   s.uniforms.roomLight = rooms;
   s.uniforms.evening = ambientTime;
   if (kind === "dcArt") {
@@ -136,11 +150,13 @@ export function roomLighting(s, kind) {
   }
   s.fragmentShader =
     interiorGLSL +
+    (actor ? civicGLSL : "") +
     (kind === "dcArt" ? reflectionGLSL : "") +
     s.fragmentShader.replace(
       "#include <opaque_fragment>",
       `
   outgoingLight=residenceLight(vSite,inverseTransformDirection(normal,viewMatrix),outgoingLight,diffuseColor.rgb,vec3(0.),0.);
+  ${actor ? "if(vSite.x>76.)outgoingLight=civicLighting(vSite,inverseTransformDirection(normal,viewMatrix),outgoingLight,diffuseColor.rgb,vec3(0.),0.);" : ""}
   ${
     kind === "dcArt"
       ? `
@@ -298,6 +314,8 @@ export function architecturalMaterial(instrument, kind = "estate") {
   const outside = kind === "estate",
     vault = !instrument;
   if (!vault) instrument(mat, kind);
+  const civic = kind === "civic";
+  mat.userData.civic = civic;
   mat.userData.residence = true;
   mat.customProgramCacheKey = () =>
     "architectural-v3-" + (vault ? "vault" : kind);
@@ -306,7 +324,12 @@ export function architecturalMaterial(instrument, kind = "estate") {
     original(s, renderer);
     s.uniforms.finishAtlas = surfaces;
     s.uniforms.evening = ambientTime;
-    if (!vault) {
+    if (civic) {
+      s.uniforms.civicGrid = civicProbes;
+      s.uniforms.civicAtlas = civicArt;
+      s.uniforms.crash = marketCrash;
+      s.uniforms.arcadesMap = civicMirrors;
+    } else if (!vault) {
       s.uniforms.roomLight = rooms;
       s.uniforms.galleriesMap = reflections;
     }
@@ -317,6 +340,18 @@ export function architecturalMaterial(instrument, kind = "estate") {
         `
       #include <begin_vertex>
       fP=position;fN=normal;fKind=finish;
+      ${
+        civic
+          ? `
+        if(finish>26.5){
+          float phase=position.x*4.2+position.y*.85-worldTime*4.3;
+          float sway=.103*sin(phase)+.032*sin(phase*1.71);
+          transformed.z+=color.b*sway;
+          fN=normalize(vec3(-color.b*.43*cos(phase),-color.b*.087*cos(phase),1.))*normal.z;
+        }
+      `
+          : ""
+      }
       #ifdef USE_INSTANCING
         fP=(instanceMatrix*vec4(position,1.)).xyz;
         fN=normalize(transformedNormal*mat3(viewMatrix));
@@ -333,12 +368,20 @@ export function architecturalMaterial(instrument, kind = "estate") {
       );
     s.fragmentShader =
       surfGLSL +
-      (vault ? "uniform float evening;\n" : interiorGLSL + reflectionGLSL) +
+      (vault
+        ? "uniform float evening;\n"
+        : interiorGLSL +
+          (civic
+            ? civicGLSL +
+              arcadeGLSL +
+              "uniform sampler2D civicAtlas;uniform float crash;\n"
+            : reflectionGLSL)) +
       s.fragmentShader
         .replace(
           "#include <normal_fragment_maps>",
           "#include <normal_fragment_maps>\n" +
             finishGLSL +
+            (civic ? civicSurface : "") +
             (outside && !vault ? waterfront : ""),
         )
         .replace(
@@ -349,9 +392,9 @@ export function architecturalMaterial(instrument, kind = "estate") {
             ? "outgoingLight+=.14*diffuseColor.rgb;"
             : `
         vec3 specTint=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
-        outgoingLight=residenceLight(vSite,inverseTransformDirection(normal,viewMatrix),
+        outgoingLight=${civic ? "civicLighting" : "residenceLight"}(vSite,inverseTransformDirection(normal,viewMatrix),
           outgoingLight,diffuseColor.rgb,specTint,max(0.,1.-roughnessFactor*1.32));
-        ${reflectFinish}
+        ${civic ? civicSpecular : reflectFinish}
         if(floorPlane)outgoingLight*=floorContact(vSite,playerPos);
         `
         }

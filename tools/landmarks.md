@@ -301,3 +301,73 @@ for the decoded RGBA fallback. Changes to the runtime assets add 664,900
 bytes on the KTX2 path or 245,231 bytes on the WebP path before transport
 compression. These figures exclude the JavaScript bundle. GPU frame times,
 actual browser memory and sustained FPS require testing on player hardware.
+
+## Capitol Hill and Wall Street
+
+The public Rotunda, a legislative chamber, Statuary Hall and the exchange
+trading floor are walkable interpretations at the scale of the campaign map.
+They share existing mission entrances, paths and destinations. The chamber,
+desks, bronze and marble statues, compass inlays, gardens and street furniture
+were designed for this map. Quoted securities and prices are fictional.
+The ribbon turns red during the existing crash event. Looking up near these
+landmarks lifts the view over the character so the ceiling is visible.
+
+Public references include the [Architect of the Capitol's Rotunda](https://www.aoc.gov/explore-capitol-campus/buildings-grounds/capitol-building/rotunda),
+the [U.S. Capitol](https://en.wikipedia.org/wiki/United_States_Capitol),
+[the trading floor and Broad Street elevation](https://en.wikipedia.org/wiki/New_York_Stock_Exchange_Building)
+and [Wall Street](https://en.wikipedia.org/wiki/Wall_Street).
+Artwork credits and the original federal image URLs are in
+[licenses/civic-art.txt](../licenses/civic-art.txt).
+
+### Runtime and asset preparation
+
+The architecture uses a common finish library, a mipmapped art and screen
+atlas, six local reflection captures and a 112 × 152 × 36 RGBA light field.
+The field follows the static meshes and the lighting of the lamps, clerestory
+and skylights. It also lights the player and the existing volume pass.
+Reflections omit dynamic actors. Only the ticker scrolls. Desk charts
+are painted into the atlas. No runtime planar reflection pass is needed.
+
+For an asset rebuild after npm ci, use Python with Pillow, NumPy, SciPy,
+ModernGL with EGL and basisu on PATH. Normal builds require none of these.
+
+1. Run `python tools/civic_atlas.py` to pack the public art, fasciae and
+   signs. AOC_CACHE optionally points to downloaded files named with the
+   source keys and .img extension in civic-art.txt.
+2. Run `python tools/civic_lighting.py` after moving walls or lamps.
+3. Run `python tools/vehicle_probes.py --civic` to rebuild the six
+   padded octahedral maps from that geometry, artwork and lighting.
+4. Run `npm run build`, `node tools/check-civic.mjs` and
+   `node tools/check-civic-routes.mjs`. The latter exercises the game's
+   collision and navigation code on 33 campaign waypoints, 10 local
+   triggers, the Capitol wings and three exchange entrances.
+
+### Matched-view benchmark
+
+Compared against 7bc7645 (v79) with Node 24 in the same workspace. Use
+`node tools/profile-landmarks.mjs --civic --motion --json`, with the
+same profiling script on both revisions. Each sample includes Washington
+and surrounding buildings that survive culling. Each shadow refresh covers
+both dynamic cascades. Moving camera timings rotate and translate the camera
+at every sampled update. Figures are the medians of five alternating runs
+of the district update, excluding camera setup and rendering.
+
+| Exterior measure | v79 | Civic upgrade |
+|---|---:|---:|
+| Views | 14 | 14 |
+| Main pass draws, total | 351 | 297 |
+| Main pass triangles, total | 375,712 | 322,676 |
+| Shadow draws, total | 545 | 314 |
+| Shadow triangles, total | 563,756 | 354,680 |
+| Stationary camera median, ms | 0.0256 | 0.0080 |
+| Moving camera median, ms | 0.0473 | 0.0118 |
+| Moving camera 95th percentile, ms | 0.4252 | 0.2545 |
+| Attached geometry buffer bytes | 3,003,858 | 4,846,752 |
+
+The seven `--inside` views averaged 12 main draws and 9,281 triangles.
+The previous buildings were solid, so there is no matching interior baseline.
+Extra assets total 2,206,296 bytes on the KTX2 path and 1,352,356 on the
+WebP path before transport compression, excluding JavaScript. The decoded
+lighting field is 2.34 MiB. Geometry totals exclude CPU culling tables,
+textures and driver allocations. Results vary by view. These measurements
+do not establish GPU time, total memory, browser FPS or device thermals.

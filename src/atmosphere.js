@@ -1,3 +1,4 @@
+import {civicProbes} from "./civicLight.js";
 import * as T from "three";
 import { SUN } from "./land.js";
 import { residenceProbes, residenceNight } from "./architecture.js";
@@ -5,7 +6,7 @@ const screenVS = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.
 const atmosphereFS = `
 precision highp sampler3D;
 varying vec2 vUv;
-uniform sampler3D clouds,detail,roomLight;
+uniform sampler3D clouds,detail,roomLight,civicGrid;
 uniform float evening;
 uniform sampler2D geometryDepth, cloudShadow, nearShadow, farShadow;
 uniform mat4 invP,camWorld,nearLight,farLight;
@@ -75,6 +76,25 @@ void main(){
  float jitter=hash(gl_FragCoord.xy);
  // For a segment wholly inside a building, integrate the local light
  // field. Views through open doors still get the full outdoor atmosphere.
+ if(eye.x>79.5 && eye.x<119. && end<41. && eye.y>1.86 && eye.z< -99.8){
+   bool hill=eye.z< -127.;
+   vec3 origin=hill?vec3(99.,2.,-136.5):vec3(102.,2.,-104.);
+   vec3 bound=hill?vec3(19.,3.82,7.14):vec3(7.55,3.56,4.14);
+   vec3 start=eye-origin-vec3(0.,bound.y-.065,0.);
+   vec3 segment=rd*end;
+   vec3 extent=max(abs(start),abs(start+segment));
+   if(all(lessThan(extent,bound)) || (hill && extent.x<5.91 && extent.z<6.06 && extent.y<14.61)){
+     vec3 glow=vec3(0.);
+     float shaft=(.0037+.009*pow(max(0.,mu),6.))*(1.-evening);
+     for(int i=0;i<6;i++){
+       vec3 coord=(eye+segment*((float(i)+jitter)/6.)-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
+       vec4 probe=texture(civicGrid,coord);
+       glow+=vec3(.0026,.00124,.00057)*probe.g*probe.g+vec3(.97,.82,.55)*probe.a*shaft+vec3(.0007,.00093,.00115)*probe.b*(1.-evening);
+     }
+     gl_FragColor=vec4(glow*end/6.,exp(-.00245*end));
+     return;
+   }
+ }
  if(end<48. && eye.y<6.6 && eye.y>.9){
    bool dc=eye.z<0.;
    vec3 cp=eye-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
@@ -283,6 +303,7 @@ export function atmosphere(
   const uniform = (v) => ({ value: v });
   const u = {
     roomLight: residenceProbes,
+    civicGrid: civicProbes,
     evening: residenceNight,
     groves: uniform(groves),
     clouds: uniform(volume.volume),

@@ -224,6 +224,12 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
       Math.sin(followPitch),
       Math.cos(orbit) * Math.cos(followPitch),
     );
+    // Looking up used to drive the boom into the pavement, forcing the view
+    // back to horizontal. At the two tall landmarks allow an over-the-head
+    // look toward the lantern, dome or skylight on a deliberate upward drag.
+    const civicEdge=Math.max(Math.abs(focus.x-100)-21, Math.abs(focus.z+118)-31);
+    const gaze=(1-T.MathUtils.smoothstep(civicEdge,0,4))*
+      T.MathUtils.smoothstep(-followPitch,.11,.74);
     const framing = (root.position.y< -5?3.4:distance) + lift*.91 + stompView*.46 + combatView*.85;
     let allowed = framing;
     const all = obstacles();
@@ -253,6 +259,23 @@ export function character(scene, instrument, gltf, camera, obstacles, onPunch) {
             instant ? 1 : 1 - Math.exp(-dt * 6),
           );
     camera.position.copy(focus).addScaledVector(dir, camRadius);
+    if (gaze > 0) {
+      // Blend from the ordinary clipped follow shot. The final eye remains
+      // on the collision-tested side of the wall, above the player's hair.
+      const t=1-T.MathUtils.smoothstep(camRadius,.55,2.55);
+      camera.position.y+=1.26*t;
+      desired.copy(focus).addScaledVector(dir,-t*2.46);
+      desired.y=focus.y+.13*t;
+      const normalTilt=Math.atan2(desired.y-camera.position.y,
+        Math.hypot(desired.x-camera.position.x,desired.z-camera.position.z));
+      const tilt=T.MathUtils.lerp(normalTilt,-followPitch*1.64,gaze);
+      camera.position.y=T.MathUtils.lerp(camera.position.y,focus.y+1.26,gaze);
+      desired.set(-Math.sin(orbit)*Math.cos(tilt), Math.sin(tilt),
+        -Math.cos(orbit)*Math.cos(tilt)).add(camera.position);
+      camera.lookAt(desired);
+      camera.updateMatrixWorld();
+      return;
+    }
     // Above a compressed camera boom, look over the head instead of through it.
     if(camRadius<2.55){
       const top=1-T.MathUtils.smoothstep(camRadius,.55,2.55);

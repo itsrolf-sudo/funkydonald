@@ -240,7 +240,7 @@ export function setupLights(scene, camera, preset, transmission) {
         .replace("#include <lights_fragment_begin>", lights)
         .replace(
           "#include <lights_fragment_end>",
-          ["dcRoom","dcFacade","dcArt","dcMetal","estate","entourage","motorcade","gardenLeaf","gardenTrim","fountainWater"].includes(kind) ? "#include <lights_fragment_end>" :
+          ["civic","dcRoom","dcFacade","dcArt","dcMetal","estate","entourage","motorcade","gardenLeaf","gardenTrim","fountainWater"].includes(kind) ? "#include <lights_fragment_end>" :
           `#include <lights_fragment_end>
     float bounce=.55*sunlightAt(vSite+vec3(2.,0.,3.))+.45*sunlightAt(vSite-vec3(4.,0.,1.));
     reflectedLight.indirectDiffuse*=mix(vec3(.89,.94,1.05),vec3(1.15,1.06,.92),bounce);`,

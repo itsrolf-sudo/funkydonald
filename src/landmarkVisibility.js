@@ -1,6 +1,6 @@
 import * as T from "three";
 
-// Static, opaque, non-shadow-casting ornament. Split a batch into cells
+// Opaque architectural batches and ornament. Split a batch into cells
 // once, then compact only its *indices* (or its instance records) when
 // visibility changes. The mesh, material, draw call and vertex buffers stay
 // in place. Keep full bounds for Three's coarse culling on future frames.
@@ -8,6 +8,25 @@ function cellsFor(mesh, offset) {
   const g = mesh.geometry;
   const inst = mesh.isInstancedMesh;
   const cells = new Map();
+  if (mesh.castShadow && !inst) {
+    // Draw a compact set of camera-facing cells in the colour pass. CSM
+    // must still see the whole silhouette, including behind the camera.
+    // Keep its immutable indices in the second half of the same buffer.
+    const n = g.index.count,
+      data = g.index.array;
+    const dual = new data.constructor(2 * n);
+    dual.set(data);
+    dual.set(data, n);
+    g.setIndex(new T.BufferAttribute(dual, 1));
+    g.setDrawRange(0, n);
+    g.userData.shadowRange = { start: n, count: n };
+    let visible = n;
+    mesh.onBeforeShadow = () => {
+      visible = g.drawRange.count;
+      g.setDrawRange(n, n);
+    };
+    mesh.onAfterShadow = () => g.setDrawRange(0, visible);
+  }
   const box = new T.Box3(),
     center = new T.Vector3();
   const m = new T.Matrix4(),
@@ -15,7 +34,7 @@ function cellsFor(mesh, offset) {
   if (inst && !mesh.boundingSphere) mesh.computeBoundingSphere();
   if (inst && !g.boundingBox) g.computeBoundingBox();
   const step = inst ? 1 : 3;
-  const length = inst ? mesh.count : g.index.count;
+  const length = inst ? mesh.count : Math.min(g.drawRange.count, g.index.count);
   for (let i = 0; i < length; i += step) {
     if (inst) {
       mesh.getMatrixAt(i, m);
@@ -45,12 +64,14 @@ function cellsFor(mesh, offset) {
     ? [
         mesh.instanceMatrix,
         mesh.instanceColor,
-        g.attributes.finish.isInstancedBufferAttribute ? g.attributes.finish : null,
+        g.attributes.finish.isInstancedBufferAttribute
+          ? g.attributes.finish
+          : null,
       ]
     : [g.index];
   const streams = attrs.filter(Boolean).map((attr) => {
     const stride = attr.itemSize * step,
-      src = attr.array.slice();
+      src = attr.array.slice(0, length * attr.itemSize);
     attr.setUsage(T.DynamicDrawUsage);
     let p = 0;
     const slices = [];
@@ -126,7 +147,13 @@ export function covers(w, eye, box) {
   );
 }
 
-export function landmarkVisibility(camera, offset, groups, occluders) {
+export function landmarkVisibility(
+  camera,
+  offset,
+  groups,
+  occluders,
+  guard = 0,
+) {
   if (!camera) return () => {};
   const walls = occluders.map(([x, plane, left, right, h]) => ({
     x,
@@ -139,10 +166,15 @@ export function landmarkVisibility(camera, offset, groups, occluders) {
   const batches = [];
   for (const root of groups)
     root.traverse((mesh) => {
-      if (!mesh.isMesh || mesh.castShadow || !mesh.geometry.attributes.finish)
+      if (
+        !mesh.isMesh ||
+        (mesh.castShadow && !mesh.userData.civicShell) ||
+        !mesh.geometry.attributes.finish
+      )
         return;
       batches.push(cellsFor(mesh, offset));
     });
+  if (guard > 0) return streetView(camera, walls, batches, guard);
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
     last = new T.Matrix4();
@@ -157,6 +189,85 @@ export function landmarkVisibility(camera, offset, groups, occluders) {
     if (last.equals(view)) return;
     last.copy(view);
     frustum.setFromProjectionMatrix(view);
+    for (const compact of batches) compact(visible);
+  };
+}
+
+// The cached frustum includes all positions in a small eye box, and all
+// rotations inside a short arc. Occlusion uses the opposite rule. A wall
+// hides an object only if it covers it from every corner of the eye box.
+function streetView(camera, walls, batches, guard) {
+  const eye = new T.Vector3(Infinity, 0, 0),
+    rotation = new T.Quaternion();
+  const projection = new T.Matrix4(),
+    view = new T.Matrix4(),
+    cone = new T.Frustum();
+  const arc = 0.048 + guard * 0.08;
+  const cosHalf = Math.cos(0.5 * arc);
+  const active = [];
+  for (const w of walls) {
+    w.box = new T.Box3(
+      new T.Vector3(w.x ? w.plane : w.left, w.y, w.x ? w.left : w.plane),
+      new T.Vector3(w.x ? w.plane : w.right, w.top, w.x ? w.right : w.plane),
+    );
+  }
+  function visible(box) {
+    if (!cone.intersectsBox(box)) return false;
+    const a = box.min,
+      b = box.max;
+    for (let i = 0; i < active.length; i++) {
+      const w = active[i];
+      const lo = w.x ? a.x : a.z,
+        hi = w.x ? b.x : b.z;
+      const d = w.positive ? lo - w.plane : w.plane - hi;
+      if (d <= 0) continue;
+      const far = d + hi - lo;
+      if (
+        (w.x ? a.z : a.x) <= w.left + w.l * (w.l > 0 ? far : d) ||
+        (w.x ? b.z : b.x) >= w.right + w.r * (w.r < 0 ? far : d)
+      )
+        continue;
+      if (
+        a.y > w.y + w.b * (w.b > 0 ? far : d) &&
+        b.y < w.top + w.t * (w.t < 0 ? far : d)
+      )
+        return false;
+    }
+    return true;
+  }
+  const lower = (n, d) => n / (n > 0 ? d - guard : d + guard);
+  const upper = (n, d) => n / (n < 0 ? d - guard : d + guard);
+  return () => {
+    if (
+      eye.distanceToSquared(camera.position) < guard * guard &&
+      Math.abs(rotation.dot(camera.quaternion)) > cosHalf &&
+      projection.equals(camera.projectionMatrix)
+    )
+      return;
+    eye.copy(camera.position);
+    rotation.copy(camera.quaternion);
+    projection.copy(camera.projectionMatrix);
+    view.copy(projection);
+    // Add a guard angle to each side of the symmetric perspective lens.
+    for (const i of [0, 5]) {
+      const half = Math.atan(1 / projection.elements[i]);
+      view.elements[i] = 1 / Math.tan(Math.min(1.569, half + arc));
+    }
+    cone.setFromProjectionMatrix(view.multiply(camera.matrixWorldInverse));
+    for (const plane of cone.planes) plane.constant += guard;
+    active.length = 0;
+    for (const w of walls) {
+      const axis = w.x ? eye.x : eye.z,
+        d = Math.abs(w.plane - axis);
+      if (d < guard + 0.08 || !cone.intersectsBox(w.box)) continue;
+      const u = w.x ? eye.z : eye.x;
+      w.positive = w.plane > axis;
+      w.l = lower(w.left - u + guard, d);
+      w.r = upper(w.right - u - guard, d);
+      w.b = lower(w.y - eye.y + guard, d);
+      w.t = upper(w.top - eye.y - guard, d);
+      active.push(w);
+    }
     for (const compact of batches) compact(visible);
   };
 }
