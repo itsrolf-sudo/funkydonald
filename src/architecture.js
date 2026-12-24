@@ -209,7 +209,8 @@ vec4 sampleRelief(vec2 q,float tile){
   return mix(stone,vec4(.5,.5,.605,.055),smoothstep(.000032,.00078,lod));
 }`;
 const finishGLSL = `
-  int ft=clamp(int(fKind+.5),0,22);
+  // Curtain wall reveals use limestone. Printed finishes replace this sample.
+  int ft=fKind>22.5?15:clamp(int(fKind+.5),0,22);
   vec4 cfg=swatches[ft];
   vec3 shape=normalize(fN), axes=abs(shape);
   bool floorPlane=axes.y>=max(axes.x,axes.z);

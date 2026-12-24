@@ -1,3 +1,4 @@
+import { arcadeEyes } from "../src/civicLight.js";
 // Export each estate in world space for the offline reflection bake.
 import * as T from "three";
 import { estate } from "../src/estate.js";
@@ -10,14 +11,7 @@ const temp = process.argv[2];
 const civic = process.argv.includes("--civic");
 const interiors = process.argv.includes("--interiors");
 const locations = civic
-  ? [
-      [85, 4.15, -136],
-      [99, 4.36, -137],
-      [113, 4.15, -136],
-      [99, 5.1, -124],
-      [102, 4.2, -104],
-      [102, 5.1, -94],
-    ]
+  ? arcadeEyes
   : interiors
     ? galleries.map(([x, y, z], i) =>
         i < 12 ? [56 + x, 2 + y, -108 + z] : [54 + x, 1 + y, 64 + z],

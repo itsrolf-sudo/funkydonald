@@ -326,11 +326,12 @@ Artwork credits and the original federal image URLs are in
 ### Runtime and asset preparation
 
 The architecture uses a common finish library, a mipmapped art and screen
-atlas, six local reflection captures and a 112 × 152 × 36 RGBA light field.
+atlas, twelve local reflection captures and a 112 × 152 × 36 RGBA light field.
 The field follows the static meshes and the lighting of the lamps, clerestory
 and skylights. It also lights the player and the existing volume pass.
-Reflections omit dynamic actors. Only the ticker scrolls. Desk charts
-are painted into the atlas. No runtime planar reflection pass is needed.
+Reflections omit moving actors. The ticker scrolls, the clock above
+the bell advances from 10:09 and the desk charts are painted into the atlas.
+The game samples the panoramic images directly with no extra scene pass.
 
 For an asset rebuild after npm ci, use Python with Pillow, NumPy, SciPy,
 ModernGL with EGL and basisu on PATH. Normal builds require none of these.
@@ -339,7 +340,7 @@ ModernGL with EGL and basisu on PATH. Normal builds require none of these.
    signs. AOC_CACHE optionally points to downloaded files named with the
    source keys and .img extension in civic-art.txt.
 2. Run `python tools/civic_lighting.py` after moving walls or lamps.
-3. Run `python tools/vehicle_probes.py --civic` to rebuild the six
+3. Run `python tools/vehicle_probes.py --civic` to rebuild the twelve
    padded octahedral maps from that geometry, artwork and lighting.
 4. Run `npm run build`, `node tools/check-civic.mjs` and
    `node tools/check-civic-routes.mjs`. The latter exercises the game's
@@ -425,3 +426,54 @@ The CPU benchmark excludes camera setup, rendering, other game systems and
 loading. Buffer totals exclude CPU visibility tables and driver allocations.
 Full frame times, thermal throttling and sustained FPS need in-browser tests
 on the target devices.
+
+## Capitol and Wall Street detail pass
+
+The new photography-based details use the Rotunda and exchange references
+above, including the Architect of the Capitol collection. The chamber,
+Statuary Hall, and Broad Street offices are adapted to the existing game
+map. Prices on the displays are fictional.
+
+The Capitol's fluted shafts and the Exchange's six columns derive groove
+direction from the shaft centres in metres. Their silhouettes use smooth
+tapers and the shader fades the channels at a distance. The dome rosettes,
+chamber seal, motto, street signs, keyboard, and additional monitor layout
+share spare space in the original 1536 × 1024 sheet. The large Exchange
+banner now samples the same woven material as the smaller flags.
+
+The four indoor panoramas and eight exterior views are baked from the models.
+The shader separates transmitted light at windows from reflections on the
+glass. The lighting bake traces clerestory, wing and skylight illumination
+to their apertures, accumulating shade behind nearby furnishings. The same
+light field supplies the existing volumetric pass. It retains its v81 size.
+The interior visibility check runs separately and sleeps when the rooms
+are out of range.
+
+### Matched views against v81
+
+Run `node tools/profile-landmarks.mjs --civic --motion --json` and
+`node tools/profile-landmarks.mjs --inside --motion --json` on 406aa32
+and the updated source. Each row totals the fourteen approaches or seven
+indoor views, including any other visible parts of the district. Shadow
+submissions count both cascades. Timings in milliseconds are medians of
+five alternating Node 24 runs, rotating and translating the camera.
+
+| Views | Revision | Main draws | Main triangles | Shadow draws | Shadow triangles | Update median | Update p95 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Approaches | v81 | 287 | 298,905 | 281 | 341,888 | 0.01062 | 0.20528 |
+| Approaches | v82 | 273 | 274,603 | 281 | 320,984 | 0.01306 | 0.17217 |
+| Interiors | v81 | 81 | 59,332 | 152 | 177,876 | 0.00617 | 0.12632 |
+| Interiors | v82 | 68 | 47,944 | 152 | 168,404 | 0.01067 | 0.12111 |
+
+Across 21 views the main pass used 27 fewer draws and 10.0% fewer triangles.
+The two shadow cascades used 5.8% fewer triangles at the same draw count.
+Median moving-camera updates cost an extra 0.00244 ms outside and 0.00450 ms
+inside. The 95th percentile fell in both samples. These are CPU times for
+the district update only. Full frame time, sustained FPS and GPU cost on
+desktop and mobile require device testing.
+
+Attached geometry buffers fell from 4,908,855 to 4,860,157 bytes. The
+larger reflection sheet adds about 162 KiB with 8-bit-per-pixel block
+compression and mipmaps, or 648 KiB with uncompressed RGBA and mipmaps.
+The two sheets and light field together add 162,058 bytes of downloads
+with KTX2 or save 21,094 bytes with the WebP fallback, excluding JavaScript.

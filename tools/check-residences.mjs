@@ -16,7 +16,7 @@ const uploads = [];
 assert.equal(galleries.length, 28);
 for (const [file, w, h] of [
   ["collection", 2048, 1024],
-  ["arcades", 432, 288],
+  ["arcades", 576, 432],
   ["civic", 1536, 1024],
   ["architecture", 1536, 1536],
   ["galleries", 7 * 144, 4 * 144],

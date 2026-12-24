@@ -158,7 +158,7 @@ def capture(vao,eye):
     patch[:,-8:]=patch[::-1,-8:]
     return Image.fromarray(patch)
 
-out=Image.new('RGB',(7*N,4*N) if rooms else (3*N,2*N))
+out=Image.new('RGB',(7*N,4*N) if rooms else (4*N,3*N) if civic else (3*N,2*N))
 namebase='arcades' if civic else 'galleries' if rooms else 'motor-paint'
 with tempfile.TemporaryDirectory() as folder:
     subprocess.run(['node','tools/vehicle-probes.mjs',folder]+(['--civic'] if civic else ['--interiors'] if rooms else []),check=True)
@@ -168,8 +168,8 @@ with tempfile.TemporaryDirectory() as folder:
         vao=c.vertex_array(p,[(buf,'3f 3f 3f 3f 1f','wp','lp','norm','clr','id')])
         if civic:
             for i,position in enumerate(positions):
-                p['exterior'].value=1 if i in [3,5] else .035
-                out.paste(capture(vao,position),((i%3)*N,(i//3)*N))
+                p['exterior'].value=.035 if i in (0,1,2,4) else 1.
+                out.paste(capture(vao,position),((i%4)*N,(i//4)*N))
         elif rooms:
             for i in (range(12) if j==0 else range(12,28)):
                 p['exterior'].value=1 if i in [10,11,25,26,27] else .035

@@ -1,11 +1,12 @@
 """Repack public Rotunda works and draw the exchange screens. Run in the repo root.
-Requires Pillow, Basis Universal 1.16+ on PATH and optional local AOC_CACHE."""
+Requires NumPy, Pillow, Basis Universal 1.16+ on PATH and optional local AOC_CACHE."""
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageOps
 from math import cos,sin,pi
 from urllib.request import urlopen
 from io import BytesIO
 import json,os,random,tempfile,subprocess
+import numpy as np
 
 sources = {s.split()[0]:s.split()[1] for s in Path("licenses/civic-art.txt").read_text().splitlines() if " https://" in s}
 def art(key):
@@ -52,6 +53,11 @@ for n in range(9):
     for m in range(6-n%2):
         x,y=33*(n%2+1+2*m),28*(n+1)
         d.polygon([(x+14*sin(k*.8*pi),y-14*cos(k*.8*pi)) for k in range(5)],"#fffdec")
+# A crosswoven field under the hanging flag. The ripples on the pole
+# flags use the same cloth sample, displaced by the wind in the shader.
+v,u=np.indices((520,988))
+drape=.937+.07*np.sin(.045*u+.9*np.sin(.011*v))+.035*np.cos(.078*u+.004*v)+.047*np.sin(1.12*u+v*.27)
+flag=Image.fromarray((np.clip(np.array(flag)*drape[...,None],0,255)).astype("uint8"))
 add("flag",440,260,404,212,flag)
 i,d=canvas(448,448,"#ffeed5")
 for n in range(60):
@@ -59,7 +65,7 @@ for n in range(60):
     def tip(r):return 224+sin(a)*r,224-cos(a)*r
     d.line([tip(209),tip(184 if n%5==0 else 198)],"#282121",7 if n%5==0 else 3)
     if n%5==0:label(d,*tip(153),str(n//5 or 12),39,"#152737","Serif-Bold","mm")
-    if n in [52,9,38]:d.line([tip(-20),tip({52:107,9:165,38:192}[n])],"#9b371d" if n==38 else "#172733",4 if n==38 else 14)
+    # The shader draws all three hands on this dial at game time.
 d.ellipse((209,209,239,239),"#866535")
 add("clock",440,488,208,208,i)
 blue,white,green,red,amber="#49bbfd","#e0f1fd","#42e8ae","#ff5744","#ffbb4a"
@@ -96,7 +102,7 @@ for n,s in enumerate(syms[:6]):
     label(d,n*181+4,43,s,25,white,"SansMono-Bold")
     label(d,n*181+75,43,("▲" if n%3 else "▼")+str(r.randint(15,98))+"."+str(r.randint(10,99)),24,green if n%3 else red,"SansMono-Bold")
 add("ticker",440,806,1088,86,i)
-add("usa",440,908,1088,108,flag.resize((1088,108),Image.Resampling.LANCZOS))
+
 # A second layout with a depth ladder for adjacent screens.
 i,d=canvas(796,242,"#061733")
 d.rectangle((0,0,795,50),"#052f54")
@@ -110,6 +116,112 @@ for n in range(6):
     label(d,410,y,"%5.2f"%(153.03+n*.062),22,red,"SansMono-Bold")
     label(d,780,y,str(10*r.randint(10,900)),22,white,"SansMono-Bold","rm")
 add("depth",8,956,416,60,i.resize((416,60),Image.Resampling.LANCZOS))
+# The large façade banner now uses the full-width standard instead of
+# a duplicate. Reclaim its row for new details and keep the same budget.
+for n,street in enumerate(["Wall","Broad"]):
+    i,d=canvas(720,160,"#0b553e")
+    d.rounded_rectangle((6,6,713,153),13,"#096044","#f8f9ed",6)
+    label(d,319,76,street,150 if not n else 135,"#fffffc","Sans-Bold","mm")
+    label(d,603,60,"St",79,"#fffdf2","Sans-Bold","mm")
+    add(("wallSt","broadSt")[n],664,488+56*n,180,40,i)
+i,d=canvas(720,360,"#0d131d")
+for row,s in enumerate(["•1234567890-+","QWERTYUIOP[]","ASDFGHJKL:","ZXCVBNM,.?","❖    ↑←↓→"]):
+    for j,k in enumerate(s):
+        x,y=16+j*46+(0,17,30,54,36)[row],27+row*62
+        if k==" ": continue
+        d.rounded_rectangle((x,y,x+40,y+51),5,"#354451","#70818e",2)
+        label(d,x+20,y+24,k,24,white,"SansMono","mm")
+    for j in range(2):
+        x=610+j*47
+        d.rounded_rectangle((x,y,x+40,y+51),5,("#266655" if row==2 else "#455054"),"#6a8290",2)
+d.rounded_rectangle((99,276,257,326),6,"#34404b","#7a92a2",2)
+add("keys",664,600,180,90,i)
+i,d=canvas(1308,144,"#e2d4b5")
+for y in (6,132):
+    d.line((0,y,1308,y),"#866441",6)
+    d.line((0,y+4,1308,y+4),"#fbecbb",3)
+for dx,dy,t in [(0,-2,"#fff8cd"),(2,4,"#91592e"),(0,0,"#6e4523")]:
+    label(d,654+dx,73+dy,"I N   G O D   W E   T R U S T",76,t,"Serif-Bold","mm")
+add("motto",440,908,436,48,i)
+# Federal eagle and the gilt rosette in the dome coffers.
+navy,gold,cream,deep="#132d4e","#dfae57","#ffecaf","#714518"
+i,d=canvas(500,500,navy)
+for radius,c,w0 in [(244,gold,8),(231,cream,3),(208,gold,5)]:
+    d.ellipse((250-radius,250-radius,250+radius,250+radius),outline=c,width=w0)
+for j in range(50):
+    a=j*2*pi/50
+    x,y=250+219*sin(a),250-219*cos(a)
+    d.polygon([(x+8*sin(k*.8*pi),y-8*cos(k*.8*pi)) for k in range(5)],cream)
+for side in [-1,1]:
+    def feather(points,fill):
+        d.polygon([(250+x*side,y) for x,y in points],fill,deep,width=2)
+    for j in range(10):
+        feather([(15,214+j*4),(145+4*j,115+19*j),(157+3*j,147+19*j),(43,289)],gold if j%2 else cream)
+    for j in range(5):
+        feather([(0,265),(16*j+6,387),(16*j-13,400)],cream)
+    d.line((250,362,250+132*side,313),gold,8)
+for k in range(-6,7):
+    a=k*.169
+    x,y=250+152*sin(a),250-152*cos(a)
+    d.polygon([(x+13*sin(j*.8*pi),y-13*cos(j*.8*pi)) for j in range(5)],gold)
+d.polygon([(193,227),(233,171),(212,161),(259,154),(290,179),(268,191),(306,229)],cream,deep)
+d.ellipse((236,168,242,175),navy)
+d.polygon([(186,225),(314,225),(301,311),(250,350),(199,311)],cream,gold,width=6)
+for j in range(7):
+    x=202+16*j
+    d.rectangle((x-5,259,x+5,336-.63*abs(x-250)),"#a02825")
+d.rectangle((194,230,306,259),"#214f7a")
+for j in range(6):d.ellipse((201+j*18,240,208+j*18,248),cream)
+add("eagle",892,908,108,108,i)
+v,u=(np.indices((432,432))+.5)/216-1
+rad,phi=np.hypot(u,v),np.arctan2(v,u)
+height=.68*np.exp(-((rad-.83)/.024)**2)+.73*np.exp(-((rad-.94)/.027)**2)
+for count,where,reach,offset in [(16,.522,.254,0),(8,.284,.157,.35)]:
+    lobe=(.5+.5*np.cos(phi*count+offset))**.68
+    height+=1.67*lobe*np.exp(-((rad-where)/reach)**4)
+height+=2.7*np.exp(-(rad/.135)**2)
+dy,dx=np.gradient(height)
+relief=np.clip(.86+.121*height+(dx+dy)*1.75+.024*np.cos(126*u+33*v),.39,1.44)
+stone=np.where((rad<.799)[...,None],[196.,153.,87.],[206.,187.,151.])
+add("rose",1016,908,108,108,Image.fromarray(np.uint8(np.minimum(255,relief[...,None]*stone))))
+i,d=canvas(260,540,"#fcfcf9")
+for n in range(12):
+    x=28+17*n
+    d.rectangle((x,66,x+10,294),"#0477c1" if n%3!=0 else "#22aeed")
+label(d,130,355,"NYSE",66,"#003875","Sans-Bold","mm")
+d.rectangle((0,456,260,540),"#003361")
+for n in range(5):
+    x=36+47*n
+    d.polygon([(x+15*sin(k*.8*pi),497-15*cos(k*.8*pi)) for k in range(5)],white)
+add("post",1140,908,52,108,i)
+i,d=canvas(270,540,navy)
+d.rectangle((9,7,261,532),outline=gold,width=6)
+d.rectangle((17,15,253,525),outline=cream,width=2)
+for j in range(-2,3):
+    d.polygon([(135+j*43+17*sin(k*.8*pi),72-17*cos(k*.8*pi)) for k in range(5)],gold)
+for w,y,to in [(168,294,327),(124,212,269),(26,124,150)]:
+    for b in (y-12,to):d.rectangle((126-w/2,b,144+w/2,b+7),cream)
+    for j in range(8):
+        x=135-w*.5+(w-11)*j/7
+        d.rectangle((x,y,x+11,to),gold)
+d.pieslice((73,145,197,255),180,360,gold)
+d.line((135,95,135,119),gold,8)
+label(d,135,409,"CAPITOL",43,cream,"Serif-Bold","mm")
+d.line((45,453,225,453),gold,4)
+add("hillPenant",1208,908,54,108,i)
+i,d=canvas(672,432,"#051929")
+d.rectangle((0,0,672,54),"#144e76")
+label(d,23,26,"NYSE    /    EQUITIES     •     DEPTH",30,white)
+for j in range(9):
+    y=82+39*j
+    d.rectangle((0,y-16,666,y+17),"#0c243a" if j%2 else "#061f30")
+    for s in [-1,1]:
+        x=335+4*s
+        a,b=sorted([x,x+s*r.randint(86,309)])
+        d.rectangle((a,y-14,b,y+14),"#14554f" if s<0 else "#671f39")
+    for x,t,c in [(25,syms[j],amber),(167,"%6.2f"%(341-j*.015),green),(365,"%6.2f"%(341.02+j*.02),red),(552,str(r.randint(4,439)*10),white)]:
+        label(d,x,y,t,27,c,"SansMono-Bold")
+add("record",1278,908,168,108,i)
 Path("src/civicTiles.js").write_text("// Top-down pixel rectangles from tools/civic_atlas.py\nexport const tiles = "+json.dumps(tiles,indent=2)+";\n")
 out=Path("dist/assets")
 sheet.save(out/"civic-lite.webp",quality=92)

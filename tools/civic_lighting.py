@@ -15,7 +15,7 @@ def g(t,w):
 # Local crevice darkening plus a broader ambient penumbra. Portal and window
 # light may diffuse through openings, but cannot travel through solid walls.
 occlusion=field(1)
-cavity=1-.45*blur(occlusion,.79)-.44*blur(occlusion,2.33)
+cavity=np.clip(1.074-.33*blur(occlusion,.534)-.51*blur(occlusion,1.02)-.463*blur(occlusion,2.81),.155,1.)
 permeable=1-.93*occlusion
 def transport(a):
     v=a.copy()
@@ -40,16 +40,69 @@ warm+=.58*g(x-102,2.6)*g(z+107,1.92)*g(y-3,2.68)
 wash=g(np.sqrt(rot),5.7)*g(y-9,11)
 floor=g(x-102,5)*g(z+104,3)*g(y-4,6)
 cool+=.285*wash+.31*floor+.101*room+.062*market
-sun=np.zeros(shape,dtype='f')
+# Reduce the spread of small light sources, then add the halo of each.
+# Warm reflected light grazes the stone and brass at the base of the
+# columns. All these terms are baked into the existing four channels.
+warm+=.18*blur(field(2),1.34)
 for s in [-1,1]:
-    for j in range(-2,3):
-        sun+=.68*g(x-99-14*s-1.88*j-.24*(z+142.7),.61)*g(y-4.91+.26*(z+142.7),1.5)*g(z+139.8,6.3)
-    cool+=.26*g(abs(x-99)-13.9,4.1)*g(z+136+s*6.6,2.17)*g(y-3.16,3.58)
-for j in range(5):
-    sun+=.72*g(x-102-1.69*(j-2)+.24*(7-y),.55)*g(z+104-.31*(7-y),1.99)*g(y-4,5.87)
-for j in range(-2,3):
-    sun+=.76*g(x-99-j*1.579+.22*(10-y),.54)*g(z+141-.69*(10-y),2.83)*g(y-6.12,6.71)
-cool+=.23*sun
+    for j in range(4):
+        warm+=.42*g(x-99-s*(1+2*j),.84)*g(z+127.64,.92)*g(y-.61,2.38)
+    for j in range(3):
+        warm+=.51*g(x-102-s*(1.19+2.38*j),.77)*g(z+97.5,.93)*g(y-.57,2.04)
+    # Picture lamps, brass niches and sconces in the galleries.
+    warm+=.59*g(x-99-s*5.1,1.44)*g(z+137,3.1)*g(y-4.6,1.64)
+warm+=.46*g(np.sqrt(rot)-5.23,1.54)*g(y-4.07,1.28)
+warm+=.27*g(x-102,6.43)*g(z+107,1.37)*g(y-2.96,2.56)
+cool+=.275*blur(field(8),1.91)
+
+# Project the real aperture spacing through the grid. Trace only as far
+# as the light source, attenuating the rays behind desks, statues, columns
+# and curtains. The final softened result is also used by the haze shader.
+from scipy.ndimage import map_coordinates
+def transmit(light,dx,dy,dz,reach):
+    section=np.where(light>.007)
+    frac=np.broadcast_to(reach,shape)[section]
+    zyx=np.array(section,dtype='f')
+    ray=np.array([[dy*36/20],[dz*152/66],[dx*112/48]],dtype='f')
+    blocked=np.zeros_like(frac)
+    for t in np.arange(.51,17.1,.4):
+        visibility=np.clip((frac-t-.42)*2.18,0,1)
+        if visibility.max(initial=0)==0:break
+        block=map_coordinates(occlusion,zyx+ray*t,order=1,mode='constant')
+        blocked=np.maximum(blocked,block*visibility*(1.-.013*t))
+    light[section]*=1.-.856*blocked
+    return light
+sun=np.zeros(shape,dtype='f')
+def panes(a,w,n):
+    nearest=np.clip(np.round(a/w),-n,n)*w
+    return a-nearest
+for s in [-1,1]:
+    # Seven side windows and the shadow of their transoms.
+    reach=18.51-(x-99)*s
+    u=panes(z+136-.35*reach,1.914,3)
+    v=y+.54*reach-3.612
+    bars=(.49+.51*np.clip(abs(u)*5,0,1))*(1.-.36*g(panes(v-.1,.88,1),.158))
+    light=.96*g(u,.558)*g(v,1.72)*bars*g(reach,8.21)*(reach>0)
+    sun+=transmit(light,s,.54,-.35,reach)
+    cool+=.31*g(reach,3.67)*g(z+136,5.83)*g(y-3.46,3.11)
+# The exchange skylight is divided into glazed lights by the deep ribs.
+reach=6.6-y
+u=x-102+.344*reach
+v=z+104-.633*reach
+bars=(1.-.47*g(panes(u,1.36,4),.159))*(1.-.48*g(panes(v,1.075,2),.18))
+opening=np.clip((4.62-abs(u))*2.2,0,1)*np.clip((2.16-abs(v))*2.12,0,1)
+sun+=transmit(.92*bars*opening*(reach>.12),.344,1.,-.633,reach)
+# Light fans from the inward-facing ring at the base of the dome.
+reach=10.94-y
+u=x-99+.33*reach
+v=z+137-.59*reach
+rim=np.hypot(u,v)
+angle=np.arctan2(v,u)
+bar=.24+.76*(.5+.5*np.cos(angle*24))
+light=g(rim-4.29,.84)*bar*g(np.sqrt(rot),7.37)*(reach>0)*(v<.5)
+sun+=transmit(1.31*light,.33,1.,-.59,reach)
+sun=blur(sun,.395)
+cool+=.17*blur(sun,1.54)
 grid=np.stack([cavity,np.sqrt(warm),np.sqrt(cool),sun],-1)
 with open("dist/assets/civic.bin.gz","wb") as dst:
     dst.write(gzip.compress((np.clip(grid,0,1)*255+.5).astype("u1").tobytes(),mtime=0))

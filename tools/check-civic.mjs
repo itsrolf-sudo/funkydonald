@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import * as T from "three";
 import { createCivic } from "../src/civic.js";
-import { marketCrash } from "../src/civicLight.js";
+import { arcadeEyes, marketCrash } from "../src/civicLight.js";
 import { tiles } from "../src/civicTiles.js";
 const root = new T.Group(),
   camera = new T.PerspectiveCamera(38, 16 / 9, 0.065, 3500);
@@ -13,9 +13,28 @@ const { meshes, update } = createCivic(
   camera,
   () => {},
 );
+const fittings = [];
+root.traverse((m) => {
+  if (m.name === "Civic lanterns, benches and bollards") fittings.push(m);
+});
+assert.equal(arcadeEyes.length, 12);
+assert.equal(new Set(arcadeEyes.map((eye) => eye.join(","))).size, 12);
+for (const [name, [x, y, w, h]] of Object.entries(tiles)) {
+  assert.ok(x >= 6 && y >= 6 && x + w <= 1530 && y + h <= 1018, name);
+  for (const [other, [u, v, du, dv]] of Object.entries(tiles)) {
+    if (name === other) continue;
+    assert(
+      x + w + 12 <= u ||
+        u + du + 12 <= x ||
+        y + h + 12 <= v ||
+        v + dv + 12 <= y,
+      name + " overlaps " + other,
+    );
+  }
+}
 const prints = new Set(),
   originals = new Map();
-for (const m of meshes) {
+for (const m of [...meshes, ...fittings]) {
   const g = m.geometry,
     { position, color, finish } = g.attributes;
   assert(position.array.every(Number.isFinite));
@@ -75,6 +94,25 @@ for (const aspect of [16 / 9, 2.2, 4 / 3]) {
     for (let k = 0; k < 10; k++) pose(x + 0.04 * k, z + 0.012 * k, 0, aspect);
     assert.equal(marketCrash.value, 0);
   }
+}
+// The eye crosses the distance cutoff on the way in. Through the entrance
+// and against both jambs, a warm interior must remain in the colour pass.
+for (const [x, z, name] of [
+  [99, -137, "Rotunda"],
+  [102, -104, "Trading floor"],
+]) {
+  for (const aspect of [16 / 9, 2.2, 4 / 3])
+    for (const d of [36, 34, 24, 15, 9, 7, 6, 5, 4, 2, 1, 3, 8, 16, 28, 34]) {
+      pose(x + Math.sin(d) * 0.45, z + d, 0, aspect);
+      const active = meshes.find(
+        (m) => m.userData.zone === "room" && m.name.includes(name),
+      );
+      assert.equal(active.visible, d < 35);
+      // At 34 m the exchange and an office tower screen the Rotunda.
+      if (name === "Rotunda" && d === 34)
+        assert.equal(active.geometry.drawRange.count, 0);
+      else if (d < 35) assert(active.geometry.drawRange.count > 0);
+    }
 }
 pose(90, -30);
 assert.equal(

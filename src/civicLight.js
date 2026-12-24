@@ -51,12 +51,14 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
   float fill=f.b*f.b*(1.-.77*evening);
   float key=f.a*(1.-evening);
   float warm=f.g*f.g*(.76+evening*.94);
-  float cavity=mix(1.,.17+.83*f.r,strength);
-  vec3 lamp=vec3(1.32,.776,.375)*warm;
+  float cavity=mix(1.,.112+.888*f.r,strength);
+  vec3 lamp=vec3(1.43,.849,.419)*warm;
   vec3 up=mix(vec3(.129,.083,.056),vec3(.086,.127,.17),.5+.5*n.y);
   vec3 sky=vec3(.82,1.03,1.34)*fill*(.79+.29*n.y);
-  vec3 pool=vec3(1.92,1.38,.794)*key*(.18+max(0.,dot(n,normalize(vec3(.32,.67,-.59)))));
-  vec3 lit=mix(radiance,.64*radiance+base*(up+sky+pool),inside);
+  // Side light on the colonnades, warm concentrated skylight on the floor.
+  vec3 sunDir=hill && abs(o.x)>10.?vec3(sign(o.x)*.82,.478,-.299):vec3(.276,.812,-.514);
+  vec3 pool=vec3(2.46,1.83,1.16)*key*(.156+max(0.,dot(n,sunDir)));
+  vec3 lit=mix(radiance,.55*radiance+base*(up+sky+pool),inside);
   lit+=base*lamp*strength;
   // Polish picks up a parallax-correct image of the opening above it.
   // The raised lantern ring, grid bars and side pendants break up the glow.
@@ -83,11 +85,35 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
     }
     lit+=metal*gloss*(image*(1.-.56*evening)+sky*.47+lamp*.26);
   }
-  return lit*cavity+vec3(.065,.049,.032)*key*inside;
+  return lit*cavity+vec3(.074,.057,.038)*key*inside;
 }
 `;
 
 export const civicSurface = `
+  // Twenty-four concave flutes per shaft. Reconstruct the azimuth from
+  // local metres. Roll off to an averaged shade below the pixel footprint.
+  if(ft==20 && axes.y<.09 && fP.y>.36 && fP.y<6.64){
+    bool east=fP.z< -124.;
+    float spacing=east?2.:2.38;
+    vec2 radial=vec2((fract((fP.x-(east?99.:102.))/spacing)-.5)*spacing,
+                     fP.z+(east?127.92:97.89));
+    float r2=dot(radial,radial);
+    if(r2>.061 && r2<.151){
+      float groove=atan(radial.y,radial.x)*24.;
+      float w=(1.-smoothstep(10.,32.,length(vViewPosition)))*
+           smoothstep(.415,.69,fP.y)*(1.-smoothstep(east?6.05:5.66,east?6.23:5.89,fP.y));
+      vec3 tangent=normalize(vec3(-radial.y,0.,radial.x));
+      float edge=cos(groove);
+      float pitch=.518*sin(groove)*(.96+.41*edge);
+      normal=normalize(normal+mat3(viewMatrix)*tangent*(pitch*w));
+      diffuseColor.rgb*=.915+w*(.154*edge+.052*edge*edge);
+    }
+  }
+  if(ft==2 && floorPlane){
+    float pulse=relief.b-.625;
+    diffuseColor.rgb*=vec3(1.014,.998,.955)+vec3(.1,.28,.4)*pulse;
+    roughnessFactor=clamp(roughnessFactor-.046+.16*abs(pulse),.143,.41);
+  }
   if(fKind>22.5){
     normal=normalize(mat3(viewMatrix)*shape);
     totalEmissiveRadiance=vec3(0.);
@@ -106,11 +132,25 @@ export const civicSurface = `
       float skyline=smoothstep(-.16,.255,r.y+.071*cos(21.*r.x+17.*r.z));
       vec3 horizon=mix(vec3(.062,.087,.12),vec3(.38,.512,.633),skyline)*(.59+.41*seed);
       vec3 office=mix(vec3(.019,.033,.048),vec3(.97,.55,.22)*(.55+.44*uv.y),step(.65,seed));
-      vec3 shade=mix(horizon,office,evening);
+      // Give each mullion an inset reveal, a second wall that slides
+      // with viewing angle, and a shade with a per-bay drop height.
+      vec3 view=normalize(vViewPosition);
+      vec3 toward=inverseTransformDirection(view,viewMatrix);
+      vec2 skew=vec2(dot(toward,uAxis),toward.y)*.154/max(.27,dot(toward,shape));
+      vec2 back=uv-skew;
+      float opening=smoothstep(.16,.226,back.x)*(1.-smoothstep(.774,.84,back.x));
+      opening*=smoothstep(.177,.267,back.y)*(1.-smoothstep(.733,.823,back.y));
+      float blind=smoothstep(.72-seed*.39,.76-seed*.39,uv.y)*step(.49,seed);
+      float clear=1.-smoothstep(.053,.257,max(pix.x,pix.y));
+      float lamp=smoothstep(.83,.995,seed)*(1.-smoothstep(.022,.067,abs(back.y-.71)));
+      vec3 rooms=office*(.48+.54*opening)+vec3(1.2,.96,.72)*lamp*opening;
+      vec3 shade=mix(horizon*(.69+.22*opening),rooms,evening);
+      shade=mix(shade,mix(vec3(.24,.225,.19),office*.69,evening),blind*clear*.68);
+      shade=mix(mix(horizon,office,evening),shade,clear);
       float sill=smoothstep(.295,.36,halfBay.y)*(1.-smoothstep(.37,.46,halfBay.y));
       diffuseColor.rgb=mix(vColor.rgb*(.9+.15*sill)*tone,vec3(.038,.075,.12)*reveal,glass);
       totalEmissiveRadiance=shade*glass*reveal*.68;
-      metalnessFactor=.18+.39*glass;
+      metalnessFactor=.123+.325*glass;
       roughnessFactor=.67-.49*glass;
     }else{
       vec2 uv=vColor.xy;
@@ -124,58 +164,120 @@ export const civicSurface = `
       float clipMip=inversesqrt(max(1.,footprint*36500.));
       vec3 ink=textureGrad(civicAtlas,uv,ux*clipMip,uy*clipMip).rgb;
       if(ticker)ink=mix(ink,vec3(1.,.058,.023)*max(ink.r,max(ink.g,ink.b)),crash);
+      // Keep the exchange clock running from its original 10:09 reading.
+      // Only this 208-square patch evaluates the anti-aliased hand sweeps.
+      vec2 face=(uv*vec2(1536.,1024.)-vec2(544.,592.))/103.;
+      if(fKind<24.5 && dot(face,face)<.88){
+        float elapsed=worldTime+36578.;
+        vec3 phase=elapsed*vec3(.0001454441,.0017453293,.104719755);
+        vec3 S=sin(phase),C=cos(phase);
+        vec3 axial=face.x*S-face.y*C;
+        vec3 gap=abs(face.x*C+face.y*S);
+        vec3 ends=max(axial-vec3(.51,.737,.861),-axial-.11);
+        vec3 width=vec3(.045,.033,.014);
+        float feather=clamp(sqrt(footprint)*8.,.004,.083);
+        vec3 hands=1.-smoothstep(width-feather,width+feather,max(gap,ends));
+        ink=mix(ink,vec3(.006,.012,.031),max(hands.x,hands.y));
+        ink=mix(ink,vec3(.5,.033,.008),hands.z);
+        ink=mix(ink,vec3(.53,.28,.081),1.-smoothstep(.052,.073,length(face)));
+      }
       bool lit=fKind>24.5&&fKind<26.5;
       diffuseColor.rgb=ink*(lit?.27:mix(.94,1.08,tone));
       roughnessFactor=lit?.21:.57;
+      if(fKind<24.5 && uv.y>.881 && uv.x>.66 && uv.x<.736){
+        // Gilt rosette in the curved Rotunda coffers.
+        metalnessFactor=.37;
+        roughnessFactor=.34;
+      }
       totalEmissiveRadiance=ink*(lit?1.46:.086);
     }
   }
 `;
-// Each of the four rooms and two courtyards has its own offline capture.
-// Project onto the walls around that capture before looking up the ray in
-// the padded octahedral cells. No runtime cubemap or framebuffer copies.
+// Eye points shared with the offline panorama bake. Captures 0, 1, 2 and
+// 4 are indoors. Street, portico and rooftop rays use the other eight.
+export const arcadeEyes = [
+  [85, 4.15, -136],
+  [99, 4.36, -137],
+  [113, 4.15, -136],
+  [99, 5.1, -124],
+  [102, 4.2, -104],
+  [102, 5.1, -94],
+  [78, 4.2, -136],
+  [120, 4.2, -136],
+  [92, 4.1, -104],
+  [111.3, 4.1, -104],
+  [102, 15, -94],
+  [99, 15, -123],
+];
 export const arcadeGLSL = `
 uniform sampler2D arcadesMap;
+const vec3 arcadeEye[12]=vec3[12](
+ ${arcadeEyes.map((p) => "vec3(" + p.map((v) => v.toFixed(3)).join(",") + ")").join(",\n")});
+vec3 arcadeSample(int id,vec3 r,float lod) {
+  r/=max(.00001,dot(abs(r),vec3(1.)));
+  vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
+  vec2 cell=vec2(id%4,id/4);
+  vec3 s=textureLod(arcadesMap,(cell+.5+uv*(64./144.))/vec2(4.,3.),lod).rgb;
+  return 3.*s*s;
+}
 vec3 arcadeLight(vec3 p,vec3 ray,float rough){
   bool hill=p.z< -124.;
   bool outer;
-  vec3 eye,box;
+  vec3 box;
   int id;
   if(hill){
-    outer=p.z> -130.56||p.z< -143.5||abs(p.x-99.)>18.88||p.y>12.;
+    outer=p.z> -130.56||p.z< -143.5||abs(p.x-99.)>18.88||p.y>18.;
     bool center=abs(p.x-99.)<8.9;
-    id=outer?3:center?1:p.x<99.?0:2;
-    eye=outer?vec3(99.,5.1,-124.):center?vec3(99.,4.36,-137.):vec3(id==0?85.:113.,4.15,-136.);
-    box=outer?vec3(20.,9.,9.):center?vec3(5.88,8.62,5.88):vec3(4.95,3.62,7.);
+    id=outer?(p.x<80.5?6:p.x>117.5?7:3):center?1:p.x<99.?0:2;
+    box=outer?vec3(20.,9.,12.):center?vec3(5.88,8.62,5.88):vec3(4.95,3.62,7.);
   }else{
-    outer=abs(p.x-102.)>7.26||abs(p.z+104.)>3.8||p.y>8.8;
-    id=outer?5:4;
-    eye=outer?vec3(102.,5.1,-94.):vec3(102.,4.2,-104.);
-    box=outer?vec3(13.,8.,10.):vec3(7.29,3.42,3.89);
+    outer=abs(p.x-102.)>7.45||abs(p.z+104.)>3.95||p.y>8.8;
+    id=outer?(p.x<94.6?8:p.x>109.4?9:5):4;
+    box=outer?vec3(13.,9.,11.):vec3(7.45,3.42,3.94);
   }
+  vec3 eye=arcadeEye[id];
   vec3 center=vec3(eye.x,2.+box.y,eye.z);
   vec3 delta=clamp(p-center,-box+.045,box-.045);
   vec3 axis=(box-sign(ray)*delta)/max(vec3(.0001),abs(ray));
   vec3 r=center+delta+ray*min(axis.x,min(axis.y,axis.z))-eye;
-  r/=max(.00001,dot(abs(r),vec3(1.)));
-  vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
-  vec2 cell=vec2(id%3,id/3);
-  float lod=clamp(rough*5.37+length(p-cameraPosition)*.023-.37,.26,2.96);
-  vec3 s=textureLod(arcadesMap,(cell+.5+uv*(64./144.))/vec2(3.,2.),lod).rgb;
-  return 3.*s*s*mix(vec3(1.),outer?vec3(.136,.211,.36):vec3(.95,.77,.59),evening);
+  float lod=clamp(rough*5.16+length(p-cameraPosition)*.024-.61,.16,2.96);
+  return arcadeSample(id,r,lod)*mix(vec3(1.),outer?vec3(.136,.211,.36):vec3(.95,.77,.59),evening);
 }`;
 
 export const civicSpecular = `
   bool brass=ft==8;
-  bool glass=ft==3;
-  if(fKind<22.5 && (brass || glass || ft==2 || (ft==7 && floorPlane)) && dot(vViewPosition,vViewPosition)<40.*40.){
+  bool glass=ft==3||ft==17;
+  bool polished=ft==2 || (floorPlane && (ft==7 || ft==16));
+  bool tower=fKind>22.5&&fKind<23.5 && metalnessFactor>.23;
+  if(((fKind<22.5 && (brass || glass || polished)) || tower) && dot(vViewPosition,vViewPosition)<40.*40.){
     vec3 viewDir=normalize(vViewPosition);
     vec3 reflRay=inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
     float fres=1.-clamp(dot(normal,viewDir),0.,1.);
     fres*=fres;fres*=fres;
-    vec3 R=arcadeLight(vSite,reflRay,roughnessFactor);
-    vec3 f0=brass?diffuseColor.rgb*.79:vec3(glass?.237:ft==2?.126:.051);
-    vec3 f=mix(f0,vec3(brass?.96:glass?.79:.54),fres)*(1.-smoothstep(31.,40.,length(vViewPosition)));
-    outgoingLight=outgoingLight*(1.-f*(brass?.147:.65))+R*f;
+    float near=1.-smoothstep(30.,40.,length(vViewPosition));
+    if(tower){
+      // Roofline capture moves across the glass behind the limestone fins.
+      vec3 sky=arcadeSample(10,vSite-arcadeEye[10]+reflRay*31.,1.28);
+      float pane=smoothstep(.23,.442,metalnessFactor);
+      outgoingLight=mix(outgoingLight,sky*vec3(.71,.84,.98),near*pane*(.27+.38*fres)*(1.-.85*evening));
+    }else{
+      if(ft==17){
+        // Each glazing bank has an exterior view independent of the
+        // interior reflected in it. Frost the high panes under the cupola.
+        bool hill=vSite.z< -124.;
+        int id=hill?(vSite.y>10.?11:vSite.x<82.?6:vSite.x>116.?7:3):
+                    (vSite.y>8.52?10:vSite.x<95.?8:vSite.x>109.?9:5);
+        vec3 r=vSite-arcadeEye[id]+normalize(vSite-cameraPosition)*26.;
+        r.y=r.y*.77-1.1;
+        vec3 outside=arcadeSample(id,r,id>=10?1.49:.68);
+        vec3 daylight=vec3(.192,.224,.211)+outside*vec3(1.06,1.18,1.3);
+        vec3 dusk=vec3(.038,.064,.103)+outside*vec3(.072,.11,.214);
+        outgoingLight=mix(outgoingLight,mix(daylight,dusk,evening),near*(id>=10?.54:.8));
+      }
+      vec3 R=arcadeLight(vSite,reflRay,roughnessFactor);
+      vec3 f0=brass?diffuseColor.rgb*.88:vec3(glass?.231:ft==2?.156:.077);
+      vec3 f=mix(f0,vec3(brass?.97:glass?.76:.629),fres)*near;
+      outgoingLight=outgoingLight*(1.-f*(brass?.18:.68))+R*f;
+    }
   }
 `;

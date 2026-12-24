@@ -13,7 +13,7 @@ function painter(b) {
   const quad = new T.PlaneGeometry(),
     oculus = new T.CircleGeometry(0.5, 48);
   const cloth = new T.PlaneGeometry(1, 1, 12, 3);
-  const screen = new Set(["terminal", "nyse", "quotes"]);
+  const screen = new Set(["terminal", "nyse", "quotes", "record"]);
   function art(name, x, y, z, w, h, yaw = 0, pitch = 0, flag = false) {
     const [left, top, width, height] =
       tiles[
@@ -108,11 +108,21 @@ export function createCivic(parent, instrument, camera, wall) {
         ...groups.core,
         ...(groups.towers || []),
         ...groups.dress,
-        ...groups.room,
         ...(groups.highrise || []),
       ],
       blockers,
-      hill ? 0.24 : 0.32,
+      hill ? 0.32 : 0.39,
+      3.08,
+    );
+    // The outer façades stay active beyond the last sight lines into
+    // either building. Keep the cached indoor batches asleep until then.
+    const roomView = landmarkVisibility(
+      camera,
+      parent.position,
+      groups.room,
+      blockers,
+      0.19,
+      2.85,
     );
     let near = true;
     return (eye, hide) => {
@@ -134,6 +144,7 @@ export function createCivic(parent, instrument, camera, wall) {
       const room = on && r2 < 35 ** 2 && (hill ? dz >= -7 : dz >= -4.15);
       for (const m of groups.room) m.visible = room;
       if (on) compact();
+      if (room) roomView();
     };
   }
   const rotunda = building(capitol, 99, -137, true);
