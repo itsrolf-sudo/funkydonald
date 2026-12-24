@@ -748,6 +748,7 @@ export function estate(scene, instrument, hero, camera) {
     vaultRoot,
     arrivals,
     motorcade,
+    fountains: gardenUpdate.fountains,
     walls,
     points,
     vaultHeight: vault.vaultHeight,

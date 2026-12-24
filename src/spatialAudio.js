@@ -38,7 +38,13 @@ export function clip(name, period = 0) {
 
 // Test the source-to-ear segment against the same openings used by the
 // renderer. Feather the edges of each doorway over a shoulder width.
-export function barrier(walls, from, to, sourceHeight = 1.55) {
+export function barrier(
+  walls,
+  from,
+  to,
+  sourceHeight = 1.55,
+  earHeight = 1.25,
+) {
   let coverage = 0;
   for (const wall of walls) {
     const a = wall.x ? from.x : from.z;
@@ -48,7 +54,8 @@ export function barrier(walls, from, to, sourceHeight = 1.55) {
     const cross = wall.x
       ? from.z + u * (to.z - from.z)
       : from.x + u * (to.x - from.x);
-    const y = from.y + sourceHeight + u * (to.y + 1.25 - from.y - sourceHeight);
+    const y =
+      from.y + sourceHeight + u * (to.y + earHeight - from.y - sourceHeight);
     if (y > wall.top || y < wall.y) continue;
     coverage = Math.max(
       coverage,

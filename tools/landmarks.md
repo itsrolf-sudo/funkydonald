@@ -225,3 +225,25 @@ Run `node tools/check-fleet-audio.mjs` to verify the six source positions,
 rotor timing, campaign states, distance and wall attenuation, playback
 limits and fast travel. Listen along the White House drive, walk behind
 the west wing and visit the Palm Beach pad during a departure.
+
+### Fountain audio
+
+Both White House fountains and all three Mar-a-Lago fountains use their
+pool meshes for spatial placement. The water shader and audio share the
+jet layout, spray seeds, pressure curve, game clock and campaign switch
+in `src/fountainCues.js`. The White House fountains turn off at $1 million.
+The Palm Beach fountains keep running through the gold upgrade.
+
+The three original effects from Sound were edited offline into a long
+cascade loop, a close spray loop and five short splashes (310 KiB total).
+Keep the 250 ms handles on the loops. Each nearby basin combines all eight
+jets into one stereo spray layer. Only clusters of arriving droplets trigger
+an accent, with at most one accent per basin. The game updates the mix at
+most 25 times per second, loads the shared clips on approach and releases
+decoded audio after 12 seconds out of range.
+
+Run `node tools/check-fountain-audio.mjs` to check the five basins, droplet
+timing, stereo, distance fade, walls, travel, pause and campaign changes.
+Listen beside the south pool and walk east past the drive. In Palm Beach,
+turn between the two parterres and compare the west fountain outside and
+from inside the building.

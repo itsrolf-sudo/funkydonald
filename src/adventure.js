@@ -6,6 +6,7 @@ import { installBuildings, refuge } from "./regions.js";
 import { campaign } from "./campaign.js";
 import { gameUI } from "./interface.js";
 import { trail } from "./trail.js";
+import { fountainAudio } from "./fountainAudio.js";
 import { fleetAudio } from "./fleetAudio.js";
 import { receptionAudio } from "./receptionAudio.js";
 import { protestAudio } from "./protestAudio.js";
@@ -60,6 +61,7 @@ export function adventure(
     storage,
   );
   const { s } = game;
+  const water = fountainAudio(city, home);
   const motors = fleetAudio(city, home);
   const crowd = protestAudio();
   const events = receptionAudio(city.arrivals, home.arrivals);
@@ -100,6 +102,7 @@ export function adventure(
     home.update(dt, t, p, s);
     events.update(t, p, camera, s);
     motors.update(t, p, camera, s);
+    water.update(t, p, camera, s);
     home.vaultRoot.visible = s.underground;
     if (s.underground) home.root.visible = false;
     running.update(dt, t, p, s);
@@ -124,6 +127,7 @@ export function adventure(
     start,
     prepare,
     pauseAmbience() {
+      water.stop();
       motors.stop();
       crowd.stop();
       events.stop();

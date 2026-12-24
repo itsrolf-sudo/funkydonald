@@ -1,4 +1,4 @@
-// Minimal controllable Web Audio graph for the reception and vehicle tests.
+// Minimal controllable Web Audio graph for the spatial audio tests.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -11,7 +11,8 @@ globalThis.fetch = async (path) => {
   if (path.endsWith(".wav")) {
     assert.equal(bytes.readUInt16LE(22), 1);
     assert.equal(bytes.readUInt32LE(24), 32000);
-    assert.equal(bytes.readUInt32LE(40), 32000 * 2 * 3);
+    const seconds = path.endsWith("fountain-drops.wav") ? 1.25 : 3;
+    assert.equal(bytes.readUInt32LE(40), 32000 * 2 * seconds);
   }
   return { ok: true, arrayBuffer: async () => path };
 };
@@ -49,8 +50,9 @@ export const ctx = {
       assert(time === ctx.currentTime);
       if (this.loop) assert(offset >= this.loopStart && offset < this.loopEnd);
       else {
-        assert.equal(duration, 0.375);
-        assert(offset >= 0 && offset < 3);
+        const drop = this.buffer.includes("fountain-drops.wav");
+        assert.equal(duration, drop ? 0.25 : 0.375);
+        assert(offset >= 0 && offset + duration <= (drop ? 1.25 : 3));
       }
       this.offset = offset;
       this.end = time + (duration ?? Infinity);

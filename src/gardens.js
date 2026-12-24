@@ -495,7 +495,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [0, 12, 1.75, 21, 5],
         ],
   );
-  return (t, p, s) => {
+  function update(t, p, s) {
     const eye = camera?.position || p;
     const d2 = (eye.x - ox) ** 2 + (eye.z - oz) ** 2;
     root.visible = !s.underground && d2 < 131 ** 2;
@@ -504,5 +504,6 @@ export function gardens(parent, instrument, dc, camera, wall) {
     clipped.castShadow = d2 < 52 ** 2;
     leaves.visible = iron.visible = d2 < 92 ** 2;
     if (leaves.visible) compact();
-  };
+  }
+  return Object.assign(update, { fountains: water.sources });
 }

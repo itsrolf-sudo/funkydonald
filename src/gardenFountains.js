@@ -2,12 +2,10 @@
 // matching courts. Only the opaque stone casts a shadow, and only up close.
 import * as T from "three";
 import { architecturalMaterial, residenceNight } from "./architecture.js";
-import { rng } from "./land.js";
+import { waterline, impact, jets, motion, flowing } from "./fountainCues.js";
 import { gardenPlan } from "./gardenPlan.js";
 
-const tau = Math.PI * 2,
-  waterline = 0.196,
-  impact = 0.764;
+const tau = Math.PI * 2;
 const cream = 0xe9d4ae,
   travertine = 0xc6ad8a,
   wet = 0x7a7763,
@@ -101,7 +99,7 @@ function stone(tiers, level) {
     );
   const step = tiers === 1 ? 0.445 : tiers === 2 ? 0.283 : 0.222;
   const bowls = [];
-  let h = 0.196;
+  let h = waterline;
   for (let i = 0; i < tiers; i++) {
     const r = tiers === 1 ? 0.355 : 0.395 - 0.092 * i;
     const y = h + step;
@@ -238,9 +236,7 @@ function basin(top, level, bowls) {
       }
     }
   }
-  const rand = rng(469);
-  for (let i = 0; i < 8; i++) {
-    const angle = (i * tau) / 8;
+  for (const [i, { angle, x, z, beads }] of jets.entries()) {
     arch(
       angle,
       top,
@@ -268,13 +264,8 @@ function basin(top, level, bowls) {
         lower,
       );
     }
-    const x = Math.cos(angle) * impact,
-      z = Math.sin(angle) * impact;
-    for (let j = 0; j < 6; j++) {
-      const phase = rand(),
-        radius = 0.004 + 0.006 * rand(),
-        direction = rand() * tau,
-        base = p.length / 3;
+    for (const { phase, radius, direction } of beads) {
+      const base = p.length / 3;
       for (const [u, v, w] of [
         [1, 1, 1],
         [1, -1, -1],
@@ -311,11 +302,11 @@ const flowMotion = `
   vFlow=flow;
   localPool=position.xz;
   if(flow.x>1.5){
-    float f=fract(worldTime*(1.63+flow.y*.74)+flow.y*12.+modelMatrix[3].x*.13);
+    float f=fract(worldTime*(${motion.rate}+flow.y*${motion.variation})+flow.y*${motion.stagger.toFixed(1)}+modelMatrix[3].x*${motion.position});
     transformed.y+=f*(1.-f)*(.22+.39*flow.y);
     transformed.xz+=vec2(cos(flow.z),sin(flow.z))*(.012+.124*f);
   }else if(flow.x>.5){
-    float pressure=sin(flow.y*32.-worldTime*14.+flow.z);
+    float pressure=sin(flow.y*${motion.wave.toFixed(1)}-worldTime*${motion.speed.toFixed(1)}+flow.z);
     transformed+=normal*(pressure*.0027);
     transformed.y+=.014*sin(worldTime*3.7+flow.z*7.)*flow.y*(1.-flow.y)*4.;
   }
@@ -327,7 +318,7 @@ const ripples = `
     float radius=length(localPool);
     float a=atan(localPool.y,localPool.x+.00001);
     float sector=(fract(a*1.2732395+.5)-.5)*.785398;
-    vec2 dp=vec2(radius-.764,sector*.764);
+    vec2 dp=vec2(radius-${impact},sector*${impact});
     float dist=length(dp);
     vec2 swell=texture2D(meadowMacro,localPool*.49+worldTime*vec2(.022,-.038)).xy;
     vec2 chop=texture2D(meadowMacro,localPool*.89+worldTime*vec2(-.047,.013)).yx;
@@ -397,6 +388,7 @@ export function gardenFountains(
   const stoneFinish = architecturalMaterial(instrument, "dcFacade");
   const water = waterMaterial(instrument);
   const stock = new Map();
+  const sources = [];
   const items = springs.map(([x, z, r]) => {
     const tiers = dc ? 1 : r > 2 ? 3 : 2;
     if (!stock.has(tiers)) {
@@ -429,14 +421,10 @@ export function gardenFountains(
       mesh.matrixAutoUpdate = false;
       parent.add(mesh);
     }
-    return {
-      base,
-      stream,
-      lod,
-      x: x + (dc ? 56 : 54),
-      z: z + (dc ? -108 : 64),
-      r,
-    };
+    const center = stream.getWorldPosition(new T.Vector3());
+    center.y += waterline * r;
+    sources.push({ center, r, tiers, dc });
+    return { base, stream, lod, x: center.x, z: center.z, r };
   });
   // The campaign gold conversion changes only the west fountain's packed
   // colours and finish IDs. Keep the original channels to allow a new term.
@@ -463,18 +451,19 @@ export function gardenFountains(
     }
     gilded = enable;
   }
-  return (t, p, bank) => {
+  function update(t, p, bank) {
     const upgraded = bank >= 1e6;
     if (!dc && gilded !== upgraded && stock.has(3)) gild(upgraded);
     for (const { base, stream, lod, x, z, r } of items) {
       const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
       base.visible = d2 < 109 ** 2;
-      stream.visible = base.visible && d2 < (24 * r) ** 2 && !(dc && upgraded);
+      stream.visible = base.visible && d2 < (24 * r) ** 2 && flowing(dc, bank);
       if (!base.visible) continue;
       const level = d2 < (10 * r) ** 2 ? 0 : d2 < (24 * r) ** 2 ? 1 : 2;
       base.geometry = lod[level].stone;
       if (stream.visible) stream.geometry = lod[level].water;
       base.castShadow = level === 0;
     }
-  };
+  }
+  return Object.assign(update, { sources });
 }
