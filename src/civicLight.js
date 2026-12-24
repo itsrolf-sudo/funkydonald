@@ -52,9 +52,12 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
   float key=f.a*(1.-evening);
   float warm=f.g*f.g*(.76+evening*.94);
   float cavity=mix(1.,.112+.888*f.r,strength);
-  vec3 lamp=vec3(1.43,.849,.419)*warm;
-  vec3 up=mix(vec3(.129,.083,.056),vec3(.086,.127,.17),.5+.5*n.y);
-  vec3 sky=vec3(.82,1.03,1.34)*fill*(.79+.29*n.y);
+  // Plaster returns the warm spill of the gallery sconces. Bronze and
+  // walnut pick up a colder surround from the Exchange light well.
+  vec3 lamp=(hill?vec3(1.43,.891,.474):vec3(1.39,.821,.388))*warm;
+  vec3 ground=hill?vec3(.139,.093,.067):vec3(.124,.072,.042);
+  vec3 up=mix(ground,vec3(.086,.127,.17),.5+.5*n.y);
+  vec3 sky=(hill?vec3(.916,1.05,1.25):vec3(.735,1.043,1.42))*fill*(.79+.29*n.y);
   // Side light on the colonnades, warm concentrated skylight on the floor.
   vec3 sunDir=hill && abs(o.x)>10.?vec3(sign(o.x)*.82,.478,-.299):vec3(.276,.812,-.514);
   vec3 pool=vec3(2.46,1.83,1.16)*key*(.156+max(0.,dot(n,sunDir)));
@@ -63,7 +66,10 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
   // Polish picks up a parallax-correct image of the opening above it.
   // The raised lantern ring, grid bars and side pendants break up the glow.
   if(inside>0. && gloss>.28){
-    vec3 ray=reflect(normalize(p-cameraPosition),n);
+    vec3 eye=normalize(cameraPosition-p);
+    vec3 ray=reflect(-eye,n);
+    float grazing=1.-clamp(dot(eye,n),0.,1.);
+    float sheen=gloss*grazing*grazing;
     vec3 image=vec3(0.);
     if(ray.y>.02){
       float high=hill?(abs(o.x)<6.?10.9:5.31):6.82;
@@ -72,7 +78,8 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
         if(abs(o.x)<6.){
           float rim=abs(length(q)-4.28);
           float rib=.76+.24*cos(24.*atan(q.y,q.x+.0001));
-          image=vec3(1.15,1.,.77)*rib/(1.+rim*rim*3.2);
+          float glass=1.-smoothstep(.06,.32,abs(length(q)-4.18));
+          image=vec3(1.15,1.,.77)*(rib+glass*sheen*.98)/(1.+rim*rim*3.2);
         }else{
           vec2 away=q-vec2(sign(o.x)*(abs(o.x)>10.?14.:7.5),1.);
           image=vec3(1.54,.91,.32)/(1.+dot(away,away)*1.37);
@@ -80,10 +87,11 @@ vec3 civicLighting(vec3 p,vec3 n,vec3 radiance,vec3 base,vec3 metal,float gloss)
       }else{
         vec2 lattice=abs(fract(q*vec2(.735,.93))-.5);
         vec2 board=smoothstep(vec2(3.55,1.54),vec2(5.25,2.8),abs(q));
-        image=vec3(.65,1.,1.3)*(1.-max(board.x,board.y))*(1.-.38*smoothstep(.24,.49,max(lattice.x,lattice.y)));
+        float reveal=1.-smoothstep(.16,.43,max(lattice.x,lattice.y));
+        image=vec3(.68,1.,1.31)*(1.-max(board.x,board.y))*(.69+(.43+.58*sheen)*reveal);
       }
     }
-    lit+=metal*gloss*(image*(1.-.56*evening)+sky*.47+lamp*.26);
+    lit+=metal*gloss*(image*(1.-.56*evening)+sky*(.47+.69*sheen)+lamp*(.26+.52*sheen));
   }
   return lit*cavity+vec3(.074,.057,.038)*key*inside;
 }
@@ -109,10 +117,50 @@ export const civicSurface = `
       diffuseColor.rgb*=.915+w*(.154*edge+.052*edge*edge);
     }
   }
+  // Recessed upper and lower sashes. Distances are in facade metres,
+  // so the painted stiles remain centred even across oblique views.
+  if(ft==3 && fP.z< -124. && fP.y<6.59 && axes.y<.09) {
+    float lateral=abs(fP.x-99.);
+    float cx=lateral>=9.?14.:fP.z> -137.?5.32:0.;
+    float bay=front?lateral-cx:fP.z+136.;
+    float pitch=front?1.91:1.914;
+    float u=bay-pitch*floor(bay/pitch+.5);
+    bool lower=fP.y<2.52;
+    float h=lower?1.49:3.62;
+    float y=fP.y-(lower?1.33:4.72);
+    vec2 pixel=max(fwidth(plan),vec2(.002));
+    float vertical=abs(u)-.0225;
+    float rail=abs(abs(y)-h*.18)-.0235;
+    // Thin glazing bars have a smaller profile than the main meeting rail.
+    float fine=min(abs(abs(u)-(lower?.219:.262))-.008,
+                   abs(abs(y)-.341*h)-.009);
+    float aa=clamp(max(pixel.x,pixel.y)*.57,.001,.15);
+    float bars=1.-smoothstep(-aa,aa,min(min(vertical,rail),fine));
+    bars*=min(1.,.043/aa);
+    float bevel=1.-smoothstep(.0,.021,min(abs(vertical),abs(rail)));
+    float reveal=smoothstep(.0,.085,min((lower?.44:.525)-abs(u),.5*h-abs(y)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.806,.782,.714)*(.96-.19*bevel),bars);
+    totalEmissiveRadiance*=mix(.62,1.,reveal)*(1.-bars);
+    metalnessFactor*=1.-bars;
+    roughnessFactor=mix(roughnessFactor,.645,bars);
+  }
   if(ft==2 && floorPlane){
     float pulse=relief.b-.625;
     diffuseColor.rgb*=vec3(1.014,.998,.955)+vec3(.1,.28,.4)*pulse;
     roughnessFactor=clamp(roughnessFactor-.046+.16*abs(pulse),.143,.41);
+    if(fP.y<.086 && fP.z< -130.){
+      // Borders of serpentine and honey onyx echo the compass rose.
+      vec2 d=fP.xz-vec2(99.,-137.);
+      float radius=length(d);
+      float band=min(abs(radius-1.82),abs(radius-4.49));
+      float aa=clamp(length(fwidth(d)),.002,.075);
+      float border=1.-smoothstep(.043-aa,.043+aa,band);
+      float wire=1.-smoothstep(.012-aa,.012+aa,abs(band-.078));
+      vec3 grain=diffuseColor.rgb;
+      diffuseColor.rgb=mix(grain,vec3(.056,.119,.09)*tone,border);
+      diffuseColor.rgb=mix(diffuseColor.rgb,grain*vec3(.796,.442,.132),wire*.9);
+      roughnessFactor+=.044*border;
+    }
   }
   if(fKind>22.5){
     normal=normalize(mat3(viewMatrix)*shape);
@@ -143,7 +191,14 @@ export const civicSurface = `
       float blind=smoothstep(.72-seed*.39,.76-seed*.39,uv.y)*step(.49,seed);
       float clear=1.-smoothstep(.053,.257,max(pix.x,pix.y));
       float lamp=smoothstep(.83,.995,seed)*(1.-smoothstep(.022,.067,abs(back.y-.71)));
-      vec3 rooms=office*(.48+.54*opening)+vec3(1.2,.96,.72)*lamp*opening;
+      // A second row of partitions occupies the back of each office,
+      // displaced more than the blinds in front of it.
+      vec2 rear=back-skew*1.82;
+      float pilaster=1.-smoothstep(.012,.024+pix.x,abs(fract(rear.x*1.57+seed)-.5));
+      float clerestory=smoothstep(.58,.607,rear.y)*(1.-smoothstep(.695,.747,rear.y));
+      vec3 rooms=office*(.43+.53*opening)+vec3(1.2,.96,.72)*lamp*opening;
+      rooms*=1.+clear*opening*(.24*clerestory-.41*pilaster);
+      horizon*=1.-.17*clear*opening*pilaster;
       vec3 shade=mix(horizon*(.69+.22*opening),rooms,evening);
       shade=mix(shade,mix(vec3(.24,.225,.19),office*.69,evening),blind*clear*.68);
       shade=mix(mix(horizon,office,evening),shade,clear);
@@ -189,7 +244,28 @@ export const civicSurface = `
         metalnessFactor=.37;
         roughnessFactor=.34;
       }
-      totalEmissiveRadiance=ink*(lit?1.46:.086);
+      // Picture lighting under the crown of the four monumental oils.
+      // Exclude the clock, street enamel and other printed detail.
+      bool canvas=fKind<24.5 && uv.y<.24;
+      if(canvas){
+        float wash=1.-smoothstep(.012,.219,uv.y);
+        float u=fract(4.*uv.x);
+        float shade=1.-.31*smoothstep(.411,.496,abs(u-.5));
+        ink*=shade;
+        diffuseColor.rgb=ink*.892;
+        totalEmissiveRadiance=ink*(vec3(.171,.153,.131)+vec3(.46,.29,.149)*wash);
+        roughnessFactor=.47;
+      }else if(lit){
+        // Quote rows acknowledge a fresh bid in sequence. Retain the
+        // global market event's red ticker and dim the live boards.
+        bool board=!ticker && uv.x>.55 && uv.y<.687;
+        float row=floor(fract((uv.y*1024.-260.)/226.)*7.39);
+        float phase=fract(worldTime*.53+row*.381);
+        float flash=board?(1.-smoothstep(0.,.14,phase)):0.;
+        totalEmissiveRadiance=ink*(1.37+.37*flash)*(board?1.-crash*.22:1.);
+      }else{
+        totalEmissiveRadiance=ink*.086;
+      }
     }
   }
 `;
@@ -269,13 +345,29 @@ export const civicSpecular = `
                     (vSite.y>8.52?10:vSite.x<95.?8:vSite.x>109.?9:5);
         vec3 r=vSite-arcadeEye[id]+normalize(vSite-cameraPosition)*26.;
         r.y=r.y*.77-1.1;
-        vec3 outside=arcadeSample(id,r,id>=10?1.49:.68);
-        vec3 daylight=vec3(.192,.224,.211)+outside*vec3(1.06,1.18,1.3);
+        vec3 outside=arcadeSample(id,r,id>=10?1.23:.248);
+        vec3 daylight=vec3(.108,.136,.155)+outside*vec3(1.02,1.14,1.21);
         vec3 dusk=vec3(.038,.064,.103)+outside*vec3(.072,.11,.214);
         outgoingLight=mix(outgoingLight,mix(daylight,dusk,evening),near*(id>=10?.54:.8));
       }
+      if(ft==3){
+        // Main gallery glazing, seen through the limestone colonnade.
+        // Project the transmitted ray toward the opposite room wall.
+        bool hill=vSite.z< -124.;
+        bool market=abs(vSite.x-102.)<7.51 && abs(vSite.z+104.)<4.32;
+        float sash=1.-smoothstep(.185,.594,roughnessFactor);
+        near*=sash;
+        if((hill || market) && vSite.y<8.6 && length(vViewPosition)<26.){
+          vec3 center=hill?vec3(99.,5.6,-136.):vec3(102.,5.48,-104.);
+          vec3 bounds=hill?vec3(18.4,3.44,5.38):vec3(7.16,3.28,3.66);
+          vec3 pane=center+clamp(vSite-center,-bounds,bounds);
+          vec3 room=arcadeLight(pane,normalize(vSite-cameraPosition),.212);
+          float weight=.58*sash*(1.-smoothstep(14.,26.,length(vViewPosition)));
+          outgoingLight=mix(outgoingLight,room*mix(vec3(.34,.39,.418),vec3(1.03,.764,.47),evening),weight);
+        }
+      }
       vec3 R=arcadeLight(vSite,reflRay,roughnessFactor);
-      vec3 f0=brass?diffuseColor.rgb*.88:vec3(glass?.231:ft==2?.156:.077);
+      vec3 f0=brass?diffuseColor.rgb*.88:vec3(glass?.199:ft==2?.119:.078);
       vec3 f=mix(f0,vec3(brass?.97:glass?.76:.629),fres)*near;
       outgoingLight=outgoingLight*(1.-f*(brass?.18:.68))+R*f;
     }

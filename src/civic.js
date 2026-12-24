@@ -8,6 +8,19 @@ import { tiles } from "./civicTiles.js";
 import { marketCrash } from "./civicLight.js";
 import { landmarkVisibility } from "./landmarkVisibility.js";
 
+// Offline exporters and tests use the same vertex decode as the shader.
+export function readCivicInk(out, offset, id) {
+  if (id < 24) {
+    for (let j = offset; j < offset + 3; j++) out[j] *= out[j];
+  } else if (id < 27) {
+    const low = Math.round(out[offset + 2] * 255);
+    out[offset] = (Math.round(out[offset] * 255) * 16 + (low >> 4)) / 3072;
+    out[offset + 1] =
+      (Math.round(out[offset + 1] * 255) * 16 + (low & 15)) / 2048;
+    out[offset + 2] = 0;
+  }
+}
+
 // All paintings, names and screens are in the same opaque indexed draw as
 // their frames. UV occupies the colour slot on these vertices only.
 function painter(b) {
@@ -147,6 +160,8 @@ export function createCivic(parent, instrument, camera, wall) {
       (groups[kind] ??= []).push(mesh);
     }
     make({ b, wall, batch, art, flag });
+    // Size the bins to the bays of the colonnades and galleries. Finer
+    // bins clip more of the next bay behind piers and closed partitions.
     const compact = landmarkVisibility(
       camera,
       parent.position,
@@ -157,8 +172,8 @@ export function createCivic(parent, instrument, camera, wall) {
         ...(groups.highrise || []),
       ],
       blockers,
-      hill ? 0.32 : 0.39,
-      3.08,
+      hill ? 0.474 : 0.58,
+      2.68,
     );
     // The outer façades stay active beyond the last sight lines into
     // either building. Keep the cached indoor batches asleep until then.
@@ -168,7 +183,7 @@ export function createCivic(parent, instrument, camera, wall) {
       groups.room,
       blockers,
       0.19,
-      2.85,
+      2.47,
     );
     let near = true;
     return (eye, hide) => {

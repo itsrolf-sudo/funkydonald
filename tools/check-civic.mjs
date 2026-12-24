@@ -1,7 +1,7 @@
 // Geometry, atlas, streaming ranges and campaign states with no GPU.
 import assert from "node:assert/strict";
 import * as T from "three";
-import { createCivic } from "../src/civic.js";
+import { createCivic, readCivicInk } from "../src/civic.js";
 import { arcadeEyes, marketCrash } from "../src/civicLight.js";
 import { tiles } from "../src/civicTiles.js";
 const root = new T.Group(),
@@ -40,11 +40,25 @@ for (const m of [...meshes, ...fittings]) {
   assert(position.array.every(Number.isFinite));
   assert(g.index.array.every((i) => i < position.count));
   assert.equal(color.count, position.count);
+  assert(g.userData.civicInk);
+  assert(color.normalized);
+  assert.equal(
+    color.array.BYTES_PER_ELEMENT,
+    finish.array.includes(27) ? 2 : 1,
+  );
   for (let i = 0; i < finish.count; i++) {
     const id = finish.getX(i);
     if (id < 24) continue;
-    const x = color.getX(i) * 1536,
-      y = color.getY(i) * 1024;
+    const ink = [color.getX(i), color.getY(i), color.getZ(i)];
+    readCivicInk(ink, 0, id);
+    const x = ink[0] * 1536,
+      y = ink[1] * 1024;
+    if (id < 27) {
+      assert.equal(x * 2, Math.round(x * 2), "u half-texel alignment");
+      assert.equal(y * 2, Math.round(y * 2), "v half-texel alignment");
+    } else {
+      assert(ink[2] >= 0 && ink[2] <= 1, "flag wind weight");
+    }
     const tile = Object.entries(tiles).find(
       ([k, [u, v, w, h]]) =>
         (id === 26 ? k === "ticker" : x > u && x < u + w) && y > v && y < v + h,

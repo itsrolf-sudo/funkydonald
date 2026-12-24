@@ -1,6 +1,6 @@
 """Bake the district light lattice. Run with Python, numpy, scipy and node."""
 import numpy as np,subprocess,gzip,json
-from scipy.ndimage import gaussian_filter as blur
+from scipy.ndimage import gaussian_filter as blur, map_coordinates, shift
 data=subprocess.check_output(["node","tools/civic-light.mjs"])
 shape=(36,152,112)
 n=np.prod(shape)
@@ -15,7 +15,21 @@ def g(t,w):
 # Local crevice darkening plus a broader ambient penumbra. Portal and window
 # light may diffuse through openings, but cannot travel through solid walls.
 occlusion=field(1)
-cavity=np.clip(1.074-.33*blur(occlusion,.534)-.51*blur(occlusion,1.02)-.463*blur(occlusion,2.81),.155,1.)
+# Occlusion of the upper hemisphere. Accumulate the largest blocker
+# along each ray to avoid counting the rear face of a solid twice.
+close=blur(occlusion,.56)
+mid=blur(occlusion,1.04)
+wide=blur(occlusion,2.96)
+shade=np.zeros(shape,dtype='f')
+for i in range(10):
+    theta=i*np.pi*.2
+    ray=np.array([.52 if i%2 else .874,np.cos(theta),np.sin(theta)])
+    seen=np.zeros(shape,dtype='f')
+    for k,grid in enumerate((close,mid,wide)):
+        blocker=shift(grid,-ray*(1.22,2.45,4.5)[k],order=1,mode="constant")
+        seen=np.maximum(seen,blocker*(1.-k*.126))
+    shade+=seen*.1
+cavity=np.clip(1.085-.341*close-.445*mid-.261*wide-.269*shade,.132,1.)
 permeable=1-.93*occlusion
 def transport(a):
     v=a.copy()
@@ -28,9 +42,34 @@ rot=(x-99)**2+(z+137)**2
 # Emitters use mesh tags, including individual bulbs, glazing and monitors.
 warm=transport(field(2)*.68)
 cool=transport(field(4)*.84+field(8)*.38)
-for X,Y,Z in lamps+[[85,5.25,-136],[113,5.25,-136],[91.5,4.35,-137],[106.5,4.35,-137]]:
-    d=(x-X)**2+(z-Z)**2+(y-Y)**2*.4
-    warm+=.68/(1+d*.62)**1.5
+# Trace the warm, finite-size source through the architectural voxel
+# field, excluding the fixture and the receiving surface. This keeps
+# light off the backs of solid partitions and under projecting galleries.
+def lamp(X,Y,Z,radius,energy):
+    d=((x-X)**2+(z-Z)**2+(y-Y)**2*.52)/(radius*radius)
+    section=np.nonzero(d<29.)
+    probe=np.array(section,dtype='f')
+    target=np.array([(Y+.25)*36/20-.5,(Z+148)*152/66-.5,(X-76)*112/48-.5])[:,None]
+    delta=target-probe
+    reach=np.linalg.norm(delta,axis=0)
+    blocker=np.zeros_like(reach)
+    for step in np.arange(1.08,reach.max(initial=0.),.81):
+        use=reach>step+.85
+        if not np.any(use):break
+        pos=probe[:,use]+delta[:,use]*(step/reach[use])
+        blocker[use]=np.maximum(blocker[use],map_coordinates(close,pos,order=1))
+    intensity=np.maximum(0.,(1.+d[section])**-1.5-.0061)
+    warm[section]+=energy*intensity*(1.-.77*np.minimum(1.,1.27*blocker))
+for X,Y,Z in lamps:
+    lamp(X,Y,Z,1.27,.73)
+for X,Y,Z in [(85,5.25,-136),(113,5.25,-136),(91.5,4.35,-137),(106.5,4.35,-137)]:
+    lamp(X,Y,Z,1.42,.94)
+for s in (-1,1):
+    lamp(99+s*2.823,2.303,-130.08,.87,.65)
+    lamp(102+s*1.868,2.067,-99.656,.81,.61)
+    lamp(102+s*1.862,2.905,-106.489,.75,.52)
+    for v in (-1,1):
+        lamp(99+s*3.877,4.01,-137+v*3.877,1.2,.72)
 for s in [-1,1]:
     warm+=.26*g(abs(x-99)-3.75,1.82)*g(z+137+s*3.75,1.82)*g(y-3,.97)
 warm+=.24*g(x-102,5.8)*g(y-6.29,2.6)*g(z+97.5,2.3)
@@ -58,7 +97,6 @@ cool+=.275*blur(field(8),1.91)
 # Project the real aperture spacing through the grid. Trace only as far
 # as the light source, attenuating the rays behind desks, statues, columns
 # and curtains. The final softened result is also used by the haze shader.
-from scipy.ndimage import map_coordinates
 def transmit(light,dx,dy,dz,reach):
     section=np.where(light>.007)
     frac=np.broadcast_to(reach,shape)[section]
@@ -101,8 +139,23 @@ angle=np.arctan2(v,u)
 bar=.24+.76*(.5+.5*np.cos(angle*24))
 light=g(rim-4.29,.84)*bar*g(np.sqrt(rot),7.37)*(reach>0)*(v<.5)
 sun+=transmit(1.31*light,.33,1.,-.59,reach)
-sun=blur(sun,.395)
-cool+=.17*blur(sun,1.54)
+# A fan of light below the actual skylight and diffuse uplight from
+# the sunlit pavement into the lantern. Keep all work in this bake.
+sun=blur(sun,.378)
+grazing=sun*(.43*mid+.36*close+.35*wide)
+warm+=.49*blur(grazing,(1.52,2.21,2.21))
+cool+=.115*blur(sun,1.57)+.21*blur(grazing,3.15)
+cool+=.137*g(np.sqrt(rot)-3.95,.77)*g(y-12.27,2.66)
+warm+=.193*g(np.sqrt(rot),3.84)*g(y-16.,3.11)
+cool+=.121*g(x-102,4.36)*g(y-5.68,1.71)*g(z+104,2.03)
+# A single shoulder protects the bright ceiling wells from clipping.
+def compress(v):
+    peak=np.maximum(0,v-.76)
+    return np.minimum(v,.76)+.24*peak/(peak+.24)
+warm,cool,sun=map(compress,(warm,cool,sun))
 grid=np.stack([cavity,np.sqrt(warm),np.sqrt(cool),sun],-1)
 with open("dist/assets/civic.bin.gz","wb") as dst:
-    dst.write(gzip.compress((np.clip(grid,0,1)*255+.5).astype("u1").tobytes(),mtime=0))
+    # Seven bits in the square-root encoded fields remain below a
+    # perceptible step at this lattice resolution after trilinear filtering.
+    encoded=(np.clip(grid,0,1)*127.+.5).astype("u1")
+    dst.write(gzip.compress(((encoded<<1)|(encoded>>6)).tobytes(),mtime=0))

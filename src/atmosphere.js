@@ -85,11 +85,15 @@ void main(){
    vec3 extent=max(abs(start),abs(start+segment));
    if(all(lessThan(extent,bound)) || (hill && extent.x<5.91 && extent.z<6.06 && extent.y<14.61)){
      vec3 glow=vec3(0.);
-     float shaft=(.0037+.009*pow(max(0.,mu),6.))*(1.-evening);
+     vec3 shaft=(hill?vec3(1.,.827,.597):vec3(.797,.919,1.))*
+       (.0043+.01*pow(max(0.,mu),6.))*(1.-evening);
+     vec3 lamps=vec3(.0026,.00136,.00062)*(1.+.38*evening);
+     vec3 fill=vec3(.0007,.00093,.00115)*(1.-evening);
      for(int i=0;i<6;i++){
        vec3 coord=(eye+segment*((float(i)+jitter)/6.)-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
        vec4 probe=texture(civicGrid,coord);
-       glow+=vec3(.0026,.00124,.00057)*probe.g*probe.g+vec3(.97,.82,.55)*probe.a*shaft+vec3(.0007,.00093,.00115)*probe.b*(1.-evening);
+       // Fade out of corners blocked from the upper hemisphere.
+       glow+=(lamps*probe.g*probe.g+shaft*probe.a+fill*probe.b)*(.58+.42*probe.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00245*end));
      return;

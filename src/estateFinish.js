@@ -56,9 +56,10 @@ export function builder(material) {
     c = new T.Color(),
     rot = new T.Euler(),
     unit = new T.Vector3(0, 1, 0);
-  // Encode pigment in perceptual space. Keep printed UVs at 16 bits so
-  // adjacent atlas panels cannot bleed into portraits or displays.
-  const packed = material.userData.resortPigment;
+  // Encode pigment in perceptual space. Stage printed UVs at 16 bits
+  // until the batch is complete and its atlas format is known.
+  const civic = material.userData.civic;
+  const packed = material.userData.resortPigment || civic;
   const channel = packed
     ? (v) => Math.round(Math.sqrt(v) * 65535)
     : (v) => Math.round(v * 65535);
@@ -133,7 +134,29 @@ export function builder(material) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
     g.setAttribute("normal", new T.Int8BufferAttribute(ns, 3, true));
-    if (packed && !prints) {
+    if (civic) {
+      // Fixed art fits in two 12-bit coordinates, aligned to half-texels
+      // on the 1536 x 1024 atlas. Split each into eight high and four
+      // low bits. Flags also carry wind weights, so keep those batches
+      // at 16 bits and leave the flag's three channels untouched.
+      const flags = f.includes(27);
+      const scale = flags ? 257 : 1;
+      for (let i = 0; i < f.length; i++) {
+        const j = i * 3;
+        if (f[i] >= 24 && f[i] < 27) {
+          const u = Math.round((color[j] * 3072) / 65535);
+          const v = Math.round((color[j + 1] * 2048) / 65535);
+          color[j] = (u >> 4) * scale;
+          color[j + 1] = (v >> 4) * scale;
+          color[j + 2] = ((u & 15) * 16 + (v & 15)) * scale;
+        } else if (!flags) {
+          for (let k = j; k < j + 3; k++) color[k] = Math.round(color[k] / 257);
+        }
+      }
+      const Attr = flags ? T.Uint16BufferAttribute : T.Uint8BufferAttribute;
+      g.setAttribute("color", new Attr(color, 3, true));
+      g.userData.civicInk = true;
+    } else if (packed && !prints) {
       for (let i = 0; i < color.length; i++)
         color[i] = Math.round(color[i] / 257);
       g.setAttribute("color", new T.Uint8BufferAttribute(color, 3, true));
@@ -141,7 +164,7 @@ export function builder(material) {
       g.setAttribute("color", new T.Uint16BufferAttribute(color, 3, true));
     }
     prints = false;
-    if (packed) g.userData.resortPigment = true;
+    if (packed && !civic) g.userData.resortPigment = true;
     g.setAttribute("finish", new T.Uint8BufferAttribute(f, 1));
     g.setIndex(indices);
     v = [];

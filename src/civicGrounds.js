@@ -57,40 +57,68 @@ function lathe(profile, n = 7) {
   }
   return g.setIndex(order);
 }
-const shaft = lathe([
-  [0.22, 0],
-  [0.22, 0.11],
-  [0.15, 0.17],
-  [0.135, 0.52],
-  [0.077, 0.63],
-  [0.05, 2.18],
-  [0.12, 2.25],
-  [0.12, 2.31],
-]);
+// Open profiles stop where one casting seats in the next. The
+// sandstone plinth and tapered bronze shaft on the Hill follow the
+// lamps flanking the central Capitol approach.
+const districtStem = lathe(
+  [
+    [0.211, 0],
+    [0.207, 0.096],
+    [0.149, 0.177],
+    [0.133, 0.478],
+    [0.083, 0.57],
+    [0.047, 2.146],
+    [0.137, 2.243],
+  ],
+  6,
+);
+const plinth = lathe(
+  [
+    [0.371, 0],
+    [0.37, 0.091],
+    [0.292, 0.156],
+    [0.248, 0.684],
+    [0.297, 0.733],
+    [0.291, 0.806],
+  ],
+  4,
+).rotateY(Math.PI / 4);
+const federalStem = lathe(
+  [
+    [0.226, 0.75],
+    [0.208, 0.939],
+    [0.139, 1.03],
+    [0.091, 1.784],
+    [0.12, 1.843],
+    [0.119, 1.898],
+    [0.054, 1.973],
+    [0.043, 2.174],
+    [0.18, 2.295],
+  ],
+  6,
+);
 const collar = lathe(
   [
-    [0.083, -0.041],
-    [0.108, -0.019],
-    [0.107, 0.027],
-    [0.073, 0.049],
+    [0.131, -0.027],
+    [0.15, 0.017],
+    [0.108, 0.062],
   ],
   6,
 );
 const navel = lathe(
   [
-    [0.161, 0],
-    [0.128, 0.058],
-    [0.058, 0.087],
-    [0, 0.163],
+    [0.166, 0],
+    [0.06, 0.069],
+    [0, 0.151],
   ],
-  7,
+  5,
 );
 const finial = new T.OctahedronGeometry(1);
 const centerStamp = new T.CircleGeometry(0.5, 30),
-  streetSeal = new T.CircleGeometry(0.5, 12),
+  streetSeal = new T.CircleGeometry(0.5, 7),
   grate = new T.CircleGeometry(0.372, 24);
 const ring = new T.RingGeometry(0.291, 0.327, 24);
-const banner = new T.PlaneGeometry(1, 1, 6, 2),
+const banner = new T.PlaneGeometry(1, 1, 6, 1),
   sign = new T.PlaneGeometry();
 for (let i = 0; i < banner.attributes.position.count; i++) {
   const u = banner.attributes.uv.getX(i),
@@ -103,37 +131,79 @@ for (let i = 0; i < banner.attributes.position.count; i++) {
 banner.computeVertexNormals();
 const streetCap = lathe(
   [
-    [0.31, 0],
-    [0.32, 0.05],
-    [0.125, 0.18],
-    [0.076, 0.26],
-    [0.04, 0.31],
-    [0, 0.35],
+    [0.237, 0],
+    [0.329, 0.011],
+    [0.292, 0.083],
+    [0.102, 0.201],
+    [0, 0.267],
   ],
   6,
 );
 const lantern = lathe(
   [
-    [0.137, -0.255],
-    [0.234, -0.042],
-    [0.253, 0.22],
+    [0.14, -0.261],
+    [0.244, 0.172],
+    [0.237, 0.221],
   ],
   6,
 );
-const globe = new T.SphereGeometry(1, 8, 5);
-const bollard = lathe(
+const globe = lathe(
   [
-    [0.134, 0],
-    [0.134, 0.09],
-    [0.1, 0.142],
-    [0.092, 0.57],
-    [0.121, 0.655],
-    [0.096, 0.691],
-    [0, 0.708],
+    [0.093, -0.267],
+    [0.216, -0.128],
+    [0.25, 0.014],
+    [0.222, 0.143],
+    [0.151, 0.215],
   ],
   7,
 );
-const branch = new T.CylinderGeometry(0.47, 1, 1, 4, 1, true);
+const sideGlobe = lathe(
+  [
+    [0.113, -0.267],
+    [0.247, -0.018],
+    [0.219, 0.123],
+    [0.138, 0.215],
+  ],
+  6,
+);
+const rosebud = lathe(
+  [
+    [0.139, 0],
+    [0.081, 0.076],
+    [0, 0.188],
+  ],
+  4,
+);
+const foot = new T.CircleGeometry(0.228, 10);
+const rim = new T.RingGeometry(0.224, 0.274, 10);
+// Long edges are visible from both sides. The lower surface of the
+// seat plank faces the paving, beneath every gameplay camera.
+const plank = new T.BoxGeometry();
+const seatFaces = new T.BufferGeometry();
+for (const key of ["normal", "position"]) {
+  const data = [0, 1, 2, 4, 5].flatMap((id) =>
+    Array.from(plank.attributes[key].array.slice(12 * id, 12 * (id + 1))),
+  );
+  seatFaces.setAttribute(key, new T.Float32BufferAttribute(data, 3));
+}
+seatFaces.setIndex(
+  [0, 1, 2, 3, 4].flatMap((i) => [0, 2, 1, 2, 3, 1].map((id) => id + i * 4)),
+);
+const bollard = lathe(
+  [
+    [0.141, 0],
+    [0.14, 0.061],
+    [0.095, 0.125],
+    [0.084, 0.508],
+    [0.117, 0.608],
+    [0, 0.698],
+  ],
+  6,
+);
+const branch = new T.CylinderGeometry(0.55, 1, 1, 4, 1, true);
+const twig = new T.CylinderGeometry(0.469, 1, 1, 3, 1, true);
+const crownTip = new T.OctahedronGeometry();
+crownTip.setAttribute("normal", crownTip.attributes.position);
 const crown = new T.IcosahedronGeometry(1);
 crown.setAttribute("normal", crown.attributes.position);
 
@@ -147,6 +217,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     seed = rng(market ? 13219 : 8503),
     plants = [];
   const cut = rng(market ? 4812 : 1233);
+  const botany = rng(market ? 33145 : 7963);
   // Printed enamel street blades and the folds of the Capitol pennants
   // share UV-packed vertex colours with the civic art material.
   function print(name, x, y, z, w, h, yaw, shape = sign, pitch = 0) {
@@ -162,6 +233,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     }
     shape.userData.print = color;
     b.stamp(shape, 0xffffff, 24, x, y, z, w, h, 1, pitch, yaw);
+    shape.userData.print = null;
   }
   function blades(x, y, z) {
     // Keep the street corner clear, with both blades over the kerb.
@@ -216,7 +288,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   function rose(x, z, r, y) {
     // An eight-point compass rose cut into the granite at the crossing.
     b.stamp(
-      new T.CircleGeometry(r, 40),
+      new T.CircleGeometry(r, market ? 40 : 32),
       basalt,
       20,
       x,
@@ -233,7 +305,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       [0.427, 0.027],
     ]) {
       b.stamp(
-        new T.RingGeometry(r * (size - width), r * size, 40),
+        new T.RingGeometry(r * (size - width), r * size, market ? 40 : 32),
         gold,
         8,
         x,
@@ -374,6 +446,24 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       }
     }
     rose(102, -92.8, 2.53, 0.03);
+    // Granite sett field at the edge of the pedestrian precinct.
+    // Gold bands turn back to frame both sitting areas, leaving clear
+    // lines of sight through the centre of the square.
+    for (const s of [-1, 1]) {
+      const x = 102 + s * 5.872;
+      pave(0xad9d8b, 15, x, -86.762, 6.946, 1.778, 0.023);
+      frame(x, -86.762, 6.945, 1.776, 0.087, basalt, 20, 0.028);
+      frame(x, -86.762, 6.706, 1.568, 0.031, bronze, 8, 0.028);
+      for (let i = 0; i < 6; i++) {
+        const a = 102 + s * (2.813 + i * 1.197);
+        pave(0x716962, 20, a, -87.961, 1.158, 0.136, 0.022);
+      }
+      for (let i = 0; i < 4; i++) {
+        const a = 102 + s * (2.249 + i * 2.05);
+        b.stamp(foot, basalt, 20, a, 0.029, -89.34, 1, 1, 1, -Math.PI / 2);
+        b.stamp(rim, 0x7b776d, 8, a, 0.029, -89.34, 1, 1, 1, -Math.PI / 2);
+      }
+    }
     // Western spur joins the Mall without introducing a kerb across the route.
     pave(limestone, 15, 77.8, -109.31, 4.4, 25.82);
     pave(limestone, 15, 79, -97.56, 2, 2.3, 0.022);
@@ -439,6 +529,17 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           0.027,
         );
     }
+    // Flagstone footings meet the walk at the front benches; the rear
+    // footings start at the carriageway. Raised enough to clear the lawn.
+    for (const s of [-1, 1]) {
+      for (const [x, z, d] of [
+        [99 + s * 6.94, -121.58, 1.238],
+        [99 + s * 9.82, -147.155, 1.265],
+      ]) {
+        pave(0xcbbea3, 15, x, z, 2.428, d, 0.018);
+        frame(x, z, 2.416, d - 0.012, 0.073, 0x8e806e, 20, 0.023);
+      }
+    }
     rose(99, -123.92, 1.41, 0.03);
   }
   const paving = b.flush(root, "Civic paving", false);
@@ -465,8 +566,8 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     axis.set(a - x, b - y, c - z);
     const h = axis.length();
     g.stamp(
-      branch,
-      0x61412b,
+      r < 0.106 ? twig : branch,
+      r < 0.106 ? 0x634131 : 0x543720,
       2,
       (x + a) / 2,
       (y + b) / 2,
@@ -478,272 +579,447 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     );
   }
   function tree(x, z, h, flowering = false) {
-    const a = x + (seed() - 0.5) * 0.34,
-      scale = h * (market ? 0.237 : 0.301),
+    const lean = (botany() - 0.5) * 0.54,
+      angle = botany() * tau,
+      r = h * (market ? 0.231 : flowering ? 0.357 : 0.32),
       tile = flowering ? 14 : 13;
     wall(x, z, 0.3, 0.3, 2.4);
-    limb(x, -0.015, z, a, h * 0.63, z, 0.156);
-    // Flowering dogwood understory and broad elm leaders. Stagger the
-    // forks so the silhouette stays porous in front of the stonework.
-    if (!market)
-      for (let i = 0; i < 3; i++) {
-        const u = 2.1 * i + cut() * 0.36;
-        spray(
-          x + Math.cos(u) * 0.217,
-          0.017,
-          z + Math.sin(u) * 0.19,
-          0.77,
-          0.312 + cut() * 0.186,
-          flowering ? 3 : 8,
-          1,
-          0.36,
-          1.1,
-        );
-      }
+    // Four scaffold branches grow from a tapered, leaning trunk. The
+    // lower half doglegs out, then the main leader reaches for the light.
+    // A broad dogwood and a tighter sidewalk tree share the same budget.
+    const split = h * (market ? 0.598 : 0.512);
+    limb(x, -0.013, z, x + lean, split, z, 0.173);
     g.stamp(
       crown,
-      flowering ? 0xceca99 : 0xc3ce87,
+      flowering ? 0xc6b889 : 0x9da369,
       1,
-      a,
-      h * 0.677,
+      x + lean,
+      h * 0.681,
       z,
-      scale * 0.847,
-      h * 0.18,
-      scale * 0.82,
+      r * 0.74,
+      h * 0.188,
+      r * 0.88,
+      0,
+      angle,
     );
-    const angle = seed() * tau;
-    for (let i = 0; i < 6; i++) {
-      const u = angle + 2.4 * i,
-        r = scale * (0.58 + seed() * 0.38);
-      const xx = a + Math.cos(u) * r,
-        zz = z + Math.sin(u) * r,
-        y = (0.56 + i * 0.037) * h;
-      const base = 0.346 + 0.039 * i;
-      // Attach each limb to the leaning stem. A shaded inner skirt and
-      // bright outer tufts leave fragments of sky between neighbouring sprays.
-      limb(x + ((a - x) * base) / 0.63, h * base, z, xx, y, zz, 0.076);
-      const rt = scale * (0.811 + cut() * 0.36);
-      spray(
-        a + Math.cos(u + 0.24) * rt,
-        y - 0.47 * scale,
-        z + Math.sin(u + 0.24) * rt,
-        scale * (0.89 + cut() * 0.36),
-        scale * (0.875 + cut() * 0.47),
-        flowering && i % 3 === 1 ? 13 : tile,
-        1,
-        0.51,
-        0.89 + cut() * 0.3,
-      );
-      spray(
-        xx,
-        y - 0.64 * scale,
-        zz,
-        scale * (1.37 + cut() * 0.31),
-        scale * (1.4 + seed() * 0.34),
+    for (let k = 0; k < 4; k++) {
+      const u = angle + k * 1.62 + 0.14 * botany(),
+        reach = r * (0.809 + botany() * 0.26);
+      const dx = Math.cos(u) * reach,
+        dz = Math.sin(u) * reach;
+      const fork = 0.611 + k * 0.108;
+      const y =
+        h * (0.54 + 0.068 * k + (market ? 0.047 : 0) + botany() * 0.034);
+      const ax = x + lean + dx * 0.49 - dz * 0.082,
+        az = z + dz * 0.49 + dx * 0.082,
+        ay = y * 0.81;
+      const cx = x + lean + dx,
+        cz = z + dz;
+      limb(x + lean * fork, split * fork, z, ax, ay, az, 0.095);
+      limb(ax, ay, az, cx, y, cz, 0.056);
+      // Tangential sprays feather into the wind around a shaded inner
+      // crotch. The outer leaf tips turn down, the leader bows upward.
+      for (let j = -1; j < 2; j++) {
+        const yaw = Math.PI * 0.5 - u + j * 1.193;
+        const f = 0.77 + 0.069 * j;
+        plants.push([
+          x + lean + dx * f + r * 0.191 * Math.sin(yaw),
+          y - r * 0.549,
+          z + dz * f + r * 0.191 * Math.cos(yaw),
+          yaw,
+          j === 0 ? 0.436 : 0.123,
+          r * (1.64 - 0.154 * j),
+          r * (flowering ? 0.972 : 1.217),
+          flowering && j === 1 && k % 2 === 0 ? 13 : tile,
+          0.772 + 0.309 * botany(),
+        ]);
+      }
+      plants.push([
+        cx + 0.234 * dz,
+        y - 0.422 * r,
+        cz - 0.234 * dx,
+        Math.PI * 0.5 - u - 0.281,
+        0.513,
+        1.142 * r,
+        0.811 * r,
         tile,
-        2,
-        0.56,
-        0.932 + cut() * 0.386,
-      );
+        1.18,
+      ]);
+      plants.push([
+        ax - 0.12 * dz,
+        y - 0.338 * r,
+        az + 0.12 * dx,
+        0.26 - u,
+        -0.358,
+        1.276 * r,
+        0.954 * r,
+        tile,
+        1.21,
+      ]);
     }
-    spray(a, h * 0.64, z, scale * 1.91, h * 0.397, tile, 3, 0.36, 1.28);
-    if (flowering)
-      spray(
-        a + 0.192 * scale,
-        h * 0.778,
-        z - 0.23 * scale,
-        scale * 1.35,
-        scale * 1.03,
-        14,
-        2,
-        0.31,
-        1.32,
-      );
+    spray(x + lean, h * 0.666, z, r * 1.782, h * 0.399, tile, 3, 0.42, 1.281);
+    // Underplant the boulevard elms with a drift following the curve
+    // between the trunk and the pedestrian route.
+    if (!market)
+      for (let j = 0; j < 3; j++) {
+        const u = angle + j * 2.097;
+        spray(
+          x + Math.sin(u) * 0.367,
+          0.007,
+          z + Math.cos(u) * 0.367,
+          0.981,
+          0.39 + botany() * 0.199,
+          j === 0 ? 11 : flowering ? 3 : 10,
+          1,
+          0.225,
+          1.06,
+        );
+      }
   }
   function boxwood(x, z, width, depth, raised, tile) {
     const y = raised ? 0.47 : 0.14,
       w = width - 0.15,
       d = depth - 0.15;
     const stone = raised ? basalt : limestone;
-    b.post(stone, 20, x, y / 2, z, width - 0.052, y, depth - 0.052);
-    b.box(raised ? granite : 0xbbae93, 20, x, y - 0.035, z, width, 0.07, depth);
+    // A projecting granite cap, with the centre packed with clipped
+    // boxwood. Use open profiles where the soil fills the top and bottom.
+    b.post(
+      stone,
+      raised ? 20 : 15,
+      x,
+      y / 2,
+      z,
+      width - 0.052,
+      y,
+      depth - 0.052,
+    );
+    b.post(
+      raised ? granite : 0xbbae93,
+      20,
+      x,
+      y - 0.031,
+      z,
+      width,
+      0.062,
+      depth,
+    );
+    // A sliver of pale coping around the hedge.
+    frame(x, z, width, depth, 0.086, raised ? 0xc7b699 : 0xd4bc9a, 20, y);
     if (raised) {
       b.post(iron, 8, x, 0.081, z, width - 0.028, 0.115, depth - 0.028);
       b.post(bronze, 8, x, y - 0.111, z, width - 0.04, 0.026, depth - 0.04);
       wall(x, z, width - 0.05, depth - 0.05, y + 0.17);
     }
-    g.box(0xbac592, 1, x, y + 0.078, z, w, 0.2, d);
+    g.box(raised ? 0xb6c098 : 0xbabd81, 1, x, y + 0.071, z, w, 0.171, d);
     if (raised) {
-      // Fluted bronze faces under the stone coping.
+      // Cast zinc side panels with a gilt sunburst and tapered ribs.
       for (const s of [-1, 1]) {
-        const u = z + s * (depth * 0.5 - 0.019),
+        const u = z + s * (depth * 0.5 - 0.018),
           yaw = s < 0 ? Math.PI : 0;
-        b.panel(0x242b31, 8, x, 0.252, u, w - 0.02, 0.139, 1, 0, yaw);
-        for (let k = -2; k <= 2; k++)
+        b.panel(0x23313c, 8, x, 0.252, u, w - 0.02, 0.152, 1, 0, yaw);
+        print("rose", x, 0.252, u + 0.006 * s, 0.143, 0.143, yaw, streetSeal);
+        for (const k of [-2, -1, 1, 2])
           b.panel(
-            bronze,
+            k % 2 ? 0x99723d : bronze,
             8,
-            x + k * w * 0.19,
+            x + k * w * 0.201,
             0.252,
-            u + 0.004 * s,
-            k ? 0.024 : 0.051,
-            0.115,
+            u + s * 0.005,
+            0.028,
+            k % 2 ? 0.127 : 0.096,
             1,
             0,
             yaw,
           );
       }
     } else {
-      // Matched, raised standards mark the breaks between colour drifts.
-      for (const sign of [-1, 1]) {
-        const a = x + sign * (w * 0.5 - 0.258);
-        limb(a, y, z, a + 0.017, y + 0.589, z, 0.037);
-        g.stamp(crown, 0xbedb89, 1, a, y + 0.618, z, 0.279, 0.303, 0.272);
-        spray(a, y + 0.38, z, 0.658, 0.543, 12, 2, 0.14, 1.23);
-      }
-    }
-    const count = Math.ceil(w / 0.45);
-    for (let i = 0; i < count; i++) {
-      const a = x + ((i + 0.5) / count - 0.5) * w;
-      spray(
-        a,
-        y + 0.053,
-        z + (seed() - 0.5) * 0.33,
-        0.674,
-        0.514 + seed() * 0.167,
-        i % 5 === 0 ? (raised ? 2 : 0) : tile,
-        2,
-        0.23,
-        1.13,
-      );
-      // Pale hydrangea and salvia rise through the hedge at intervals.
-      if (i % 2 === 0)
-        spray(
-          a + 0.082,
-          y + 0.136,
-          z - 0.02,
-          0.45 + cut() * 0.169,
-          0.509 + 0.19 * cut(),
-          raised ? (tile === 10 ? 1 : 5) : tile === 2 ? 11 : 2,
-          2,
-          0.27,
-          1.2,
-        );
+      // Raised hydrangeas trained above the low knot garden at each end.
       for (const s of [-1, 1]) {
+        const a = x + s * (w * 0.5 - 0.258);
+        limb(a, y, z, a + 0.02, y + 0.571, z, 0.044);
+        g.stamp(crownTip, 0xbedb89, 1, a, y + 0.612, z, 0.282, 0.303, 0.272);
+        spray(a, y + 0.295, z, 0.858, 0.601, 12, 2, 0.331, 1.123);
         spray(
           a,
-          y + 0.031,
-          z + s * (d / 2 - 0.061),
-          0.66,
-          0.281 + seed() * 0.106,
-          raised ? (i % 3 === 2 ? 12 : 8) : i % 2 ? 12 : 3,
-          1,
-          0.34,
+          y + 0.531,
+          z,
+          0.687,
+          0.467,
+          tile === 0 ? 1 : 11,
+          2,
+          0.281,
+          1.213,
         );
+      }
+    }
+    // Alternate crests of lavender and cream, with trailing flowers
+    // leaning over the coping. The colour blocks continue around the
+    // corner rather than restarting at each plant.
+    const n = Math.ceil(w / 0.438);
+    const phase = botany() * tau;
+    for (let i = 0; i < n; i++) {
+      const u = (i + 0.5) / n - 0.5;
+      const a = x + u * w;
+      const lift = 0.5 + 0.5 * Math.sin(phase + u * 9);
+      const inner = tile === 10 ? 2 : tile === 2 ? 11 : tile === 0 ? 1 : 0;
+      const height = 0.507 + 0.17 * botany() + 0.193 * lift;
+      const front = tile === 10 ? 12 : tile === 0 ? 3 : 2;
+      spray(
+        a,
+        y + 0.054,
+        z + (0.083 * botany() - 0.03),
+        0.793,
+        height,
+        lift > 0.775 ? inner : tile,
+        2,
+        0.217,
+        1.139,
+      );
+      if (i % 2 === 0) {
+        const bloom = raised ? (tile === 10 ? 1 : 2) : tile === 1 ? 11 : 2;
+        spray(
+          a - 0.093,
+          y + 0.127,
+          z - 0.056,
+          0.437 + 0.309 * botany(),
+          0.645 + botany() * 0.197,
+          bloom,
+          1,
+          0.25,
+          1.21,
+        );
+      }
+      for (const s of [-1, 1]) {
+        const yaw = s < 0 ? Math.PI : 0;
+        const t = i % 4 === 0 ? front : raised ? 8 : i % 3 === 0 ? 3 : 12;
+        plants.push([
+          a + 0.053 * (botany() - 0.5),
+          y + 0.066,
+          z + s * (d * 0.5 - 0.082),
+          yaw + 0.75 * (botany() - 0.5),
+          0.339 + 0.161 * botany(),
+          0.639 + 0.217 * botany(),
+          0.259 + 0.17 * botany(),
+          t,
+          1.12,
+        ]);
       }
     }
   }
+  // A single forged iron loop forms each leg and arm. Continuous rails
+  // and eased corners replace separate box ends around the grip.
+  const forearm = new T.BufferGeometry();
+  {
+    const vs = [],
+      idx = [];
+    for (const [z, y, dz, dy] of [
+      [0.211, 0.003, 0.044, 0],
+      [0.154, 0.404, 0.042, 0.012],
+      [0.225, 0.542, 0.032, -0.008],
+      [0.187, 0.641, 0.017, 0.033],
+      [-0.16, 0.641, -0.016, 0.033],
+      [-0.186, 0.418, -0.043, 0.01],
+      [-0.213, 0.003, -0.042, 0],
+    ]) {
+      const j = vs.length / 3;
+      vs.push(
+        -0.031,
+        y - dy,
+        z - dz,
+        0.031,
+        y - dy,
+        z - dz,
+        0.031,
+        y + dy,
+        z + dz,
+        -0.031,
+        y + dy,
+        z + dz,
+      );
+      if (!j) continue;
+      for (let n = 0; n < 4; n++) {
+        const k = j + n,
+          t = j + ((n + 1) % 4);
+        idx.push(k - 4, k, t - 4, k, t, t - 4);
+      }
+    }
+    forearm.setAttribute("position", new T.Float32BufferAttribute(vs, 3));
+    forearm.setIndex(idx);
+    forearm.computeVertexNormals();
+  }
   function bench(x, z, direction) {
+    const turn = direction < 0 ? Math.PI : 0;
     for (const s of [-1, 1]) {
       const xx = x + s * 0.716;
-      // Arched iron supports, pinstripe brass pulls and backrest fasteners.
-      for (const k of [-1, 1])
-        b.post(
-          iron,
-          8,
-          xx,
-          0.237,
-          z + k * 0.165,
-          0.047,
-          0.432,
-          0.059,
-          -k * 0.215,
-        );
-      b.post(bronze, 8, xx, 0.406, z, 0.085, 0.048, 0.435);
-      b.stamp(
-        streetSeal,
-        bronze,
-        8,
-        xx,
-        0.864,
-        z - 0.195 * direction,
-        0.049,
-        0.049,
-        1,
-        0,
-        direction < 0 ? Math.PI : 0,
-      );
+      b.stamp(forearm, iron, 8, xx, 0, z, 1, 1, 1, 0, turn);
+      b.post(0x544c3f, 8, xx, 0.411, z, 0.084, 0.051, 0.435);
       b.post(
         iron,
         8,
         xx,
         0.685,
-        z - 0.221 * direction,
-        0.073,
-        0.584,
-        0.063,
-        -0.158 * direction,
+        z - 0.211 * direction,
+        0.057,
+        0.583,
+        0.054,
+        -0.194 * direction,
       );
-      b.box(bronze, 8, xx, 0.63, z, 0.064, 0.052, 0.503);
-      b.post(iron, 8, xx, 0.528, z + 0.18 * direction, 0.047, 0.185, 0.048);
+      b.stamp(
+        streetSeal,
+        gold,
+        8,
+        xx,
+        0.876,
+        z - 0.189 * direction,
+        0.052,
+        0.052,
+        1,
+        0,
+        turn,
+      );
+      b.panel(0xac7740, 8, xx, 0.678, z, 0.048, 0.289, 1, -Math.PI / 2);
     }
+    const slats = [0x905336, 0x845331, 0x955537, 0x9d5a36];
     for (let i = 0; i < 4; i++) {
-      b.box(
-        i % 2 ? 0x9a5832 : 0xaf7343,
+      const p = i - 1.5;
+      b.stamp(
+        seatFaces,
+        slats[i],
         7,
         x,
-        0.448,
-        z + (i - 1.5) * 0.119,
-        1.89,
-        0.051,
-        0.103,
+        0.454 + p * p * 0.009,
+        z + p * 0.116,
+        1.92,
+        0.043,
+        0.105,
+        -p * 0.094,
       );
-      b.box(
-        0x815033,
+      b.stamp(
+        seatFaces,
+        slats[3 - i],
         7,
         x,
-        0.53 + 0.112 * i,
-        z - direction * (0.166 + i * 0.019),
-        1.89,
-        0.09,
+        0.544 + 0.112 * i,
+        z - direction * (0.157 + 0.019 * i),
+        1.92,
+        0.097,
         0.042,
-        -0.158 * direction,
+        -0.182 * direction,
       );
     }
-    b.box(0x875131, 7, x, 0.949, z - direction * 0.235, 1.95, 0.058, 0.057);
+    b.box(0x824524, 7, x, 0.961, z - direction * 0.231, 1.974, 0.064, 0.068);
     b.panel(
       bronze,
       8,
       x,
-      0.863,
-      z - direction * 0.192,
-      0.348,
-      0.061,
+      0.881,
+      z - direction * 0.185,
+      0.409,
+      0.079,
       1,
-      -0.158,
-      direction < 0 ? Math.PI : 0,
+      -0.177,
+      turn,
+    );
+    b.panel(
+      0x60462f,
+      8,
+      x,
+      0.881,
+      z - direction * 0.18,
+      0.358,
+      0.065,
+      1,
+      -0.177,
+      turn,
+    );
+    print(
+      market ? "rose" : "eagle",
+      x,
+      0.881,
+      z - direction * 0.174,
+      0.073,
+      0.073,
+      turn,
+      streetSeal,
+      -0.177,
     );
     wall(x, z, 1.81, 0.48, 0.92);
   }
+  // A navy and yellow canvas shade, like those along Broad Street,
+  // supported from the back of the western bench. Raised above walkers.
+  function shade(x, z) {
+    const y = 2.476;
+    b.post(0x514435, 8, x, 1.811, z, 0.043, 1.951, 0.043);
+    b.stamp(finial, bronze, 8, x, y + 0.402, z, 0.065, 0.115, 0.065);
+    // Paired faces share each gore's silhouette, sagging towards
+    // the middle. Bronze ribs terminate beneath the stitched valance.
+    const gore = new T.BufferGeometry(),
+      v = [];
+    const profile = [
+      [0, 0.371, 0],
+      [0.58, 0.27, 0.239],
+      [0.58, 0.27, -0.239],
+      [1.201, 0.057, 0.497],
+      [1.171, 0.025, 0],
+      [1.201, 0.057, -0.497],
+      [1.201, -0.067, 0.497],
+      [1.171, -0.129, 0],
+      [1.201, -0.067, -0.497],
+    ];
+    for (const [u, h, v0] of profile) v.push(u, h, v0);
+    const top = [
+      0, 1, 2, 1, 3, 4, 1, 4, 2, 4, 5, 2, 3, 6, 7, 7, 4, 3, 7, 8, 5, 5, 4, 7,
+    ];
+    v.push(...v);
+    gore.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+    gore.setIndex([...top, ...top.map((i) => i + 9).reverse()]);
+    gore.computeVertexNormals();
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * Math.PI * 0.25;
+      b.stamp(gore, i % 2 ? 0x153b5c : 0xe9ab39, 14, x, y, z, 1, 1, 1, 0, a);
+      const rib = a - Math.PI / 8;
+      b.post(
+        bronze,
+        8,
+        x + 0.612 * Math.sin(rib),
+        y + 0.156,
+        z + 0.612 * Math.cos(rib),
+        0.015,
+        1.275,
+        0.018,
+        1.822,
+        rib,
+      );
+    }
+  }
   for (const [x, y, z] of market ? exchangeLamps : hillLamps) {
     const foot = market ? 0.033 : 0.014;
-    b.stamp(shaft, iron, 8, x, foot, z, 1, (y - 0.25 - foot) / 2.31, 1);
-    b.stamp(collar, bronze, 8, x, y - 0.444, z);
-    b.stamp(collar, bronze, 8, x, 0.696, z, 0.88, 0.58, 0.88);
     if (market) {
+      b.stamp(
+        districtStem,
+        iron,
+        8,
+        x,
+        foot,
+        z,
+        1,
+        (y - 0.239 - foot) / 2.243,
+        1,
+      );
+      b.stamp(collar, bronze, 8, x, 0.54, z, 0.914, 0.94, 0.914);
       if (z === -89.35 || z === -107.55) blades(x, y, z);
       b.stamp(lantern, 0xffcf85, 9, x, y, z);
-      b.stamp(collar, bronze, 8, x, y - 0.247, z, 1.627, 0.57, 1.627);
-      b.stamp(finial, gold, 8, x, y + 0.584, z, 0.057, 0.113, 0.057);
+      b.stamp(collar, bronze, 8, x, y - 0.247, z, 1.138, 0.59, 1.138);
+      b.stamp(finial, gold, 8, x, y + 0.52, z, 0.057, 0.113, 0.057);
       b.stamp(streetCap, iron, 8, x, y + 0.217, z);
       for (let i = 0; i < 6; i++) {
         const u = (i * tau) / 6;
         b.post(
           iron,
           8,
-          x + 0.23 * Math.sin(u),
+          x + 0.196 * Math.sin(u),
           y - 0.016,
-          z + 0.23 * Math.cos(u),
+          z + 0.196 * Math.cos(u),
           0.026,
           0.51,
           0.027,
@@ -752,8 +1028,80 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         );
       }
     } else {
-      b.stamp(globe, 0xffdc99, 9, x, y, z, 0.248, 0.281, 0.248);
-      b.stamp(navel, bronze, 8, x, y + 0.218, z, 0.89, 0.84, 0.89);
+      const founding = x === 93.5 || x === 104.5;
+      b.stamp(plinth, 0xbc9879, 15, x, foot, z);
+      b.stamp(
+        federalStem,
+        0x4b4641,
+        8,
+        x,
+        foot,
+        z,
+        1,
+        (y - 0.259 - foot) / 2.295,
+        1,
+      );
+      b.stamp(collar, bronze, 8, x, foot + 0.814, z, 1.479, 0.8, 1.479);
+      b.stamp(collar, gold, 8, x, 1.98, z, 0.774, 0.584, 0.774);
+      b.stamp(globe, 0xffdfa9, 9, x, y, z);
+      b.stamp(navel, bronze, 8, x, y + 0.207, z);
+      for (const d of [-1, 1]) {
+        const angle = d < 0 ? Math.PI : 0;
+        b.panel(
+          0x735c4b,
+          8,
+          x,
+          0.438,
+          z + 0.202 * d,
+          0.272,
+          0.319,
+          1,
+          0,
+          angle,
+        );
+        print(
+          "eagle",
+          x,
+          0.438,
+          z + 0.205 * d,
+          0.226,
+          0.226,
+          angle,
+          streetSeal,
+        );
+      }
+      if (founding) {
+        // Paired outer globes on bronze arms share the existing warm
+        // lamp volume. Their risers and banner rail are above head level.
+        for (const d of [-1, 1]) {
+          const u = z + 0.407 * d;
+          b.post(
+            bronze,
+            8,
+            x,
+            y - 0.452,
+            z + 0.198 * d,
+            0.046,
+            0.442,
+            0.051,
+            1.287 * d,
+          );
+          b.stamp(
+            rosebud,
+            bronze,
+            8,
+            x,
+            y - 0.196,
+            u,
+            0.79,
+            1.184,
+            0.79,
+            Math.PI,
+          );
+          b.stamp(sideGlobe, 0xffdea4, 9, x, y - 0.067, u, 0.556, 0.566, 0.556);
+          b.stamp(rosebud, bronze, 8, x, y + 0.047, u, 0.547, 0.738, 0.547);
+        }
+      }
       standard(x, y, z);
     }
     wall(x, z, 0.292, 0.292, y + 0.236);
@@ -761,7 +1109,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   if (market) {
     for (const x of [93.6, 95.65, 97.7, 99.75, 104.25, 106.3, 108.35, 110.4]) {
       b.stamp(bollard, iron, 8, x, 0.032, -89.34);
-      b.stamp(collar, bronze, 8, x, 0.594, -89.34, 1.04, 0.46, 1.04);
+      b.stamp(collar, bronze, 8, x, 0.594, -89.34, 0.826, 0.53, 0.826);
       wall(x, -89.34, 0.19, 0.19, 0.68);
     }
     for (const side of [-1, 1]) {
@@ -769,6 +1117,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       boxwood(x, -86.6, 3.39, 1.03, true, 2);
       tree(x, -86.6, 4.18 + seed() * 0.51);
       bench(x - side * 3, -86.6, -1);
+      if (side < 0) shade(x - side * 3, -86.366);
       boxwood(side < 0 ? 91.44 : 113.52, -97.52, 1.04, 0.89, true, 1);
     }
     for (const [x, z] of [

@@ -607,3 +607,73 @@ GPU frame time, downloads and thermal throttling. The offline material
 renders were inspected in software. To assess the 60 FPS target, profile
 the same routes in a browser on the target hardware with shadows enabled,
 including the transition from the garden to each interior.
+
+## Capitol and Exchange craftsmanship
+
+The [public photographs and artwork credits](#capitol-hill-and-wall-street)
+guide both districts. Both retain the campaign's proportions, entrances,
+waypoints and interaction geometry. Prices and office layouts are fictional.
+
+- The Capitol has rolled dome seams, a more articulated bronze figure at
+  the summit, carved capitals, divided windows and hanging lanterns.
+  A brass gallery runs below the Rotunda clerestory. Serpentine and onyx
+  bands echo the stone compass. Each framed painting has a warm wash from
+  above. Look for the arched lunette in Statuary Hall and the clerk stations,
+  green glass lamps and gavel in the chamber.
+- The Exchange has bronze entry doors, relief beneath the pediment, a
+  folded banner and cantilevered quotation galleries. Desk displays
+  alternate between price depth and candlestick charts. Row highlights
+  travel down the screens and dim during the campaign's market crash.
+  On the surrounding towers, blinds and office partitions move at
+  different depths as the player passes.
+- Dogwoods, street trees, flowering borders and clipped hedges surround
+  the paths. Both districts use shaped iron benches, stone edging and
+  cast lamps. The Broad Street shade sits above the walking route.
+- Rebuild the assets in the order documented under
+  [Runtime and asset preparation](#runtime-and-asset-preparation).
+  Ten offline rays per voxel estimate upper hemisphere occlusion at
+  three distances. The light field includes blocked paths from lamps
+  and bounced light under the apertures. Warm gallery light and cooler
+  skylight use the existing six volume samples. Grazing reflections use
+  the updated twelve static captures and projected ceiling highlights.
+  Moving actors still do not appear in the captures.
+- Ordinary tints use three perceptually encoded bytes. The same bytes
+  hold two 12-bit half-texel coordinates on printed surfaces. Wind weights
+  and flag UVs retain 16 bits per channel. The offline exporter mirrors
+  the vertex shader's decoding. The atlas, light field and reflection
+  maps retain their original dimensions. Smaller visibility cells
+  (2.68 m outside and 2.47 m inside) reduce submissions behind opaque
+  partitions. The visibility pass skips walls whose projected extent
+  cannot reach the batch.
+
+### Matched civic views against v84
+
+Run `node tools/profile-landmarks.mjs --civic --motion --json` and
+`node tools/profile-landmarks.mjs --inside --motion --json`. Each row
+covers either 14 exterior cameras or seven interior cameras. Counts are
+totals across views. Shadow totals include two cascades. CPU times in
+milliseconds are medians of five alternating Node 24 runs per build,
+including the 95th percentile within each moving run.
+
+| Cameras | Build | Calls | Triangles | Shadow calls | Shadow triangles | Static CPU | Moving CPU | Moving p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exterior | v84 (088ae27) | 322 | 257,578 | 299 | 237,562 | 0.02537 | 0.02947 | 0.35755 |
+| Exterior | v85 | 323 | 253,449 | 299 | 234,082 | 0.02552 | 0.02692 | 0.27833 |
+| Interior | v84 (088ae27) | 66 | 55,311 | 98 | 77,274 | 0.01644 | 0.01432 | 0.14994 |
+| Interior | v85 | 66 | 54,804 | 98 | 75,534 | 0.01425 | 0.01563 | 0.13987 |
+
+The DC builder's geometry and instance buffers fell from 5,483,744 to
+5,263,325 bytes. The combined civic sheet, light field and reflection
+maps fell by 121,107 bytes with KTX2 or 235,615 bytes with WebP. The
+main bundle grew by about 18 kB before transfer compression. The final
+visibility margins cost one extra exterior draw across 14 views.
+The new wall rejection gave the same per-view triangle and draw totals
+as the previous rejection logic with identical geometry and visibility
+margins in the exterior suite and 240 additional camera poses.
+
+These are CPU update costs and submission counts for the DC builder.
+The moving indoor median rose by about 0.0013 ms. Timing noise across
+runs exceeds small differences like this. The additional surface shader
+work needs testing on physical hardware. These measurements exclude
+rasterization, driver time, the rest of the game and mobile thermal
+effects. They cannot establish a 60 FPS frame rate.

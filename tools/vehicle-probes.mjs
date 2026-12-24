@@ -1,5 +1,6 @@
 import { arcadeEyes } from "../src/civicLight.js";
 // Export each estate in world space for the offline reflection bake.
+import { readCivicInk } from "../src/civic.js";
 import * as T from "three";
 import { estate } from "../src/estate.js";
 import { washington } from "../src/dc.js";
@@ -112,6 +113,7 @@ for (const dc of civic ? [true] : [true, false]) {
         d[step + 12] = a.finish
           ? a.finish.getX(a.finish.isInstancedBufferAttribute ? k : j)
           : 20;
+        if (g.userData.civicInk) readCivicInk(d, step + 9, d[step + 12]);
         if (g.userData.resortPigment && d[step + 12] < 22.5) {
           for (let ch = 9; ch <= 11; ch++) d[step + ch] **= 2;
         }

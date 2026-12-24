@@ -40,8 +40,19 @@ def label(d,x,y,s,sz,c,face="Sans-Bold",anchor="lm"):
     d.text((x,y),s,c,font=f,anchor=anchor)
 def sign(name,x,y,w,h,s,bg,ink,f="Serif-Bold"):
     i,d=canvas(w*3,h*3,bg)
-    label(d,w*1.5+2,h*1.51+3,s,int(h*1.66),"#b5976c",f,"mm")
-    label(d,w*1.5,h*1.51,s,int(h*1.66),ink,f,"mm")
+    # Cast lettering with a dark bevel and a thin sunward lip, set in a
+    # continuous limestone bed. Stone courses meet at the outer reveals.
+    yy,xx=np.indices((h*3,w*3))
+    grain=np.random.default_rng(w).normal(0,2.9,xx.shape)
+    strata=grain+1.7*np.sin(yy*.45+np.sin(xx*.033))+.75*np.cos(xx*.9)
+    floor=np.array(i)+strata[...,None]
+    i=Image.fromarray(np.clip(floor,0,255).astype("uint8"))
+    d=ImageDraw.Draw(i)
+    for a in (h*.14,h*2.80):
+        d.line((0,a,w*3,a),"#a39374",3)
+        d.line((0,a+4,w*3,a+4),"#fbf3da",2)
+    for dx,dy,col in [(4,5,"#aa916a"),(-2,-3,"#fff7d9"),(1,2,"#87633d"),(0,0,ink)]:
+        label(d,w*1.5+dx,h*1.51+dy,s,int(h*1.66),col,f,"mm")
     add(name,x,y,w,h,i)
 sign("capitol",8,802,416,38,"U N I T E D   S T A T E S","#e3d6bb","#53402c")
 sign("exchange",440,714,1088,76,"N E W  Y O R K   S T O C K  E X C H A N G E","#eadcc3","#332e24")
@@ -57,9 +68,31 @@ for n in range(9):
 # flags use the same cloth sample, displaced by the wind in the shader.
 v,u=np.indices((520,988))
 drape=.937+.07*np.sin(.045*u+.9*np.sin(.011*v))+.035*np.cos(.078*u+.004*v)+.047*np.sin(1.12*u+v*.27)
+# Seams follow the sewn stripes. Reinforce the two fly edges and the
+# canvas heading without repeating high contrast marks at a distance.
+seam=np.minimum(v%40,40-v%40)
+drape+=.063*np.exp(-((seam-3)/1.1)**2)-.093*np.exp(-(seam/1.25)**2)
+drape+=.062*np.cos(.118*u+.013*v)*np.cos(.008*v)
+drape-=.14*(np.minimum(u,987-u)<7)
 flag=Image.fromarray((np.clip(np.array(flag)*drape[...,None],0,255)).astype("uint8"))
 add("flag",440,260,404,212,flag)
-i,d=canvas(448,448,"#ffeed5")
+# Porcelain chapter ring, engine-turned centre and a spun brass edge.
+y,x=np.indices((448,448))-224
+a,radius=np.arctan2(y,x),np.hypot(x,y)
+turn=np.sin(radius*1.34+.87*np.sin(72*a))*.038
+glaze=1.-(x+y)*.00022+np.where(radius<119,turn-.05,0)
+glaze+=.038*np.sin(a*120)*(radius>204)
+dial=np.array([250,237,206])[None,None,:]*glaze[...,None]
+i=Image.fromarray(np.clip(dial,0,255).astype("u1"))
+d=ImageDraw.Draw(i)
+for rad,c,width in [(222,"#513321",6),(216,"#f9d27a",5),(211,"#765632",3),(183,"#9b703f",2),
+                    (124,"#997345",3),(119,"#f8e9a4",3),(115,"#b59464",1)]:
+    d.ellipse((224-rad,224-rad,224+rad,224+rad),outline=c,width=width)
+for n in range(12):
+    a=n*pi/6
+    d.ellipse((221+178*sin(a),221-178*cos(a),227+178*sin(a),227-178*cos(a)),fill="#754e23")
+label(d,224,168,"N Y S E",20,"#2c2825","Serif-Bold","mm")
+label(d,224,292,"1792",15,"#836037","Serif","mm")
 for n in range(60):
     a=n*pi/30
     def tip(r):return 224+sin(a)*r,224-cos(a)*r
@@ -85,13 +118,23 @@ for terminal in [True,False]:
     x=358 if terminal else 685
     for y in range(89,381,54): d.line((x,y,990,y),"#2d5270",2)
     for a in range(x,990,60):d.line((a,85,a,355),"#264861",2)
-    val=272
-    for u in range(x,987,7):
-        y=max(95,min(307,val+r.randint(-18,17)))
+    # OHLC candles, volume and a moving average use the same screen.
+    val=259
+    sma=[]
+    label(d,971,32,"●  OPEN",21,green,"Sans-Bold","rm")
+    label(d,x+7,108,"DJT    15m",19,blue,"SansMono-Bold")
+    prev=val
+    for u in range(x+5,987,10):
+        y=max(132,min(302,val+r.randint(-25,23)))
         c=green if y<val else red
-        d.line((u,val,u,y),c,6)
-        d.line((u,365,u,365-r.randint(5,45)),c,4)
+        d.line((u,val,u,y),c,7)
+        d.line((u,min(val,y)-r.randint(5,17),u,max(val,y)+r.randint(5,17)),c,2)
+        d.line((u,364,u,364-r.randint(7,43)),c,6)
+        prev=prev*.82+y*.18
+        sma.append((u,prev))
         val=y
+    d.line(sma,amber,2)
+    d.line((x,318,990,318),"#58859e",2)
     if terminal:
         add("terminal",860,260,668,210,i.resize((668,210),Image.Resampling.LANCZOS))
     else:
@@ -135,6 +178,10 @@ for row,s in enumerate(["•1234567890-+","QWERTYUIOP[]","ASDFGHJKL:","ZXCVBNM,.
         x=610+j*47
         d.rounded_rectangle((x,y,x+40,y+51),5,("#266655" if row==2 else "#455054"),"#6a8290",2)
 d.rounded_rectangle((99,276,257,326),6,"#34404b","#7a92a2",2)
+for x0,y0,c in [(25,12,green),(40,12,green),(55,12,amber)]:
+    d.ellipse([x0-4,y0-3,x0+4,y0+3],c)
+d.line((73,12,690,12),"#53677a",2)
+d.line((13,339,703,339),"#090e1c",5)
 add("keys",664,600,180,90,i)
 i,d=canvas(1308,144,"#e2d4b5")
 for y in (6,132):
@@ -180,6 +227,11 @@ for count,where,reach,offset in [(16,.522,.254,0),(8,.284,.157,.35)]:
     lobe=(.5+.5*np.cos(phi*count+offset))**.68
     height+=1.67*lobe*np.exp(-((rad-where)/reach)**4)
 height+=2.7*np.exp(-(rad/.135)**2)
+# Repoussé beading, undercuts and a diagonal leaf inside each spandrel.
+height+=.87*np.exp(-((rad-.881)/.034)**2)*(.51+.49*np.cos(40*phi))
+height-=.52*np.exp(-((rad-.766)/.035)**2)
+height+=1.45*np.exp(-((rad-1.127)/.137)**2)*np.cos(phi*2)**4
+height+=.71*np.exp(-((rad-1.19)/.065)**2)*np.sin(phi*2)**8
 dy,dx=np.gradient(height)
 relief=np.clip(.86+.121*height+(dx+dy)*1.75+.024*np.cos(126*u+33*v),.39,1.44)
 stone=np.where((rad<.799)[...,None],[196.,153.,87.],[206.,187.,151.])

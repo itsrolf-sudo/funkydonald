@@ -91,7 +91,7 @@ export function optimizeShaftShadows(mesh) {
 // once, then compact only its *indices* (or its instance records) when
 // visibility changes. The mesh, material, draw call and vertex buffers stay
 // in place. Keep full bounds for Three's coarse culling on future frames.
-function cellsFor(mesh, offset, cellSize, guard) {
+function cellsFor(mesh, offset, cellSize, guard, extent) {
   const g = mesh.geometry;
   const inst = mesh.isInstancedMesh;
   const cells = new Map();
@@ -257,6 +257,7 @@ function cellsFor(mesh, offset, cellSize, guard) {
     cell.items = null;
     // Includes the slight swaying of dinner guests and the near clip margin.
     cell.box.expandByScalar(0.13);
+    if (extent) extent.union(cell.box);
     if (overview) overview.union(cell.box);
   }
   let first = true,
@@ -394,6 +395,7 @@ export function landmarkVisibility(
     top: offset.y + h,
   }));
   const batches = [];
+  const extent = guard > 0 ? new T.Box3() : null;
   for (const root of groups)
     root.traverse((mesh) => {
       if (
@@ -402,9 +404,9 @@ export function landmarkVisibility(
         !mesh.geometry.attributes.finish
       )
         return;
-      batches.push(cellsFor(mesh, offset, cellSize, guard));
+      batches.push(cellsFor(mesh, offset, cellSize, guard, extent));
     });
-  if (guard > 0) return streetView(camera, walls, batches, guard);
+  if (guard > 0) return streetView(camera, walls, batches, guard, extent);
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
     last = new T.Matrix4();
@@ -426,7 +428,7 @@ export function landmarkVisibility(
 // The cached frustum includes all positions in a small eye box, and all
 // rotations inside a short arc. Occlusion uses the opposite rule. A wall
 // hides an object only if it covers it from every corner of the eye box.
-function streetView(camera, walls, batches, guard) {
+function streetView(camera, walls, batches, guard, extent) {
   const eye = new T.Vector3(Infinity, 0, 0),
     rotation = new T.Quaternion();
   const projection = new T.Matrix4(),
@@ -501,11 +503,27 @@ function streetView(camera, walls, batches, guard) {
     for (const w of walls) {
       const axis = w.x ? eye.x : eye.z,
         d = Math.abs(w.plane - axis);
+      // Project only walls between the eye and some part of the batch.
+      // The envelope includes the sway margin of every cell in this group.
+      const a = extent.min,
+        b = extent.max;
+      const far =
+        w.plane > axis
+          ? (w.x ? b.x : b.z) - w.plane
+          : w.plane - (w.x ? a.x : a.z);
+      if (far <= 0) continue;
       if (d < guard + 0.08 || !cone.intersectsBox(w.box)) continue;
       const u = w.x ? eye.z : eye.x;
       w.positive = w.plane > axis;
       w.l = lower(w.left - u + guard, d);
       w.r = upper(w.right - u - guard, d);
+      // The widest possible projected interval contains the near edge
+      // and the expanded edge at maximum depth. Reject disjoint blocks.
+      if (
+        (w.x ? b.z : b.x) < w.left + Math.min(0, w.l * far) ||
+        (w.x ? a.z : a.x) > w.right + Math.max(0, w.r * far)
+      )
+        continue;
       w.b = lower(w.y - eye.y + guard, d);
       w.t = upper(w.top - eye.y - guard, d);
       active.push(w);

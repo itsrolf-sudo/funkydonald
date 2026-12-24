@@ -409,6 +409,13 @@ export function architecturalMaterial(instrument, kind = "estate") {
       ${
         civic
           ? `
+        if(finish<23.5){
+          vColor.rgb*=vColor.rgb;
+        }else if(finish<26.5){
+          vec3 bytes=floor(color.rgb*255.+.5);
+          vColor.xy=(bytes.xy*16.+vec2(floor(bytes.z/16.),mod(bytes.z,16.)))/vec2(3072.,2048.);
+          vColor.z=0.;
+        }
         if(finish>26.5){
           float phase=position.x*4.2+position.y*.85-worldTime*4.3;
           float sway=.103*sin(phase)+.032*sin(phase*1.71);
