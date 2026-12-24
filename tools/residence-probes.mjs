@@ -52,6 +52,10 @@ for (const dc of [true, false]) {
       }
     }
   }
+  // Reflectance groups feed the two-bounce diffuse bake. Warm surfaces
+  // include walnut, parquet and brass. Pale plaster and marble return sky.
+  const warm = new Set([1, 5, 6, 7, 8, 14, 16, 18, 19, 22]);
+  const pale = new Set([0, 2, 4, 11, 15, 20, 21]);
   scene.traverse((mesh) => {
     if (
       !mesh.isMesh ||
@@ -87,7 +91,7 @@ for (const dc of [true, false]) {
           vertex(k, A),
           vertex(k + 1, B),
           vertex(k + 2, C),
-          f === 9 ? 2 : 1,
+          f === 9 ? 2 : warm.has(f) ? 5 : pale.has(f) ? 9 : 1,
         );
       }
     }

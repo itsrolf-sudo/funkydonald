@@ -47,6 +47,10 @@ patina=np.maximum(0,-mineral-.85)
 # fields to keep the other swatches independent of material revisions.
 float_marks = ridge(mineral + .56*rock, .18) * np.tanh(nd.gaussian_filter(dust,(.6,4),mode="wrap")*5)
 void = np.clip(pits*(.63+.34*patina), 0, 1.6)
+# Finer dragged grooves break into short ridges where lime accumulates.
+drag=nd.gaussian_filter(dust,(.58,7.),mode='wrap')*6
+aggregate=np.clip(1.8*abs(drag)-1.08,0,1)*np.tanh(mineral)
+float_marks+=.66*aggregate-.32*ridge(mineral,.075)
 emit(1+rock*.79-.16*void-.077*patina+.02*mineral+.051*float_marks,
      .84*rock-.23*void+.057*patina+.069*float_marks)
 # 1 overlapping clay half-round barrel tiles, with a scalloped lip
@@ -62,6 +66,11 @@ tile=rng.normal(size=(4,6))[np.floor(y).astype(int)%4,np.floor(x+.5).astype(int)
 # Efflorescence follows the raised edges and rain accumulates underneath.
 bloom=joint(y-.105,.059)*np.maximum(0,mineral+.59)
 rain=joint(y+.049,.067)*(.88+.38*patina)
+# The edge is thicker than the body and the glaze wears to a dark
+# brown slip along the crown. Keep the channel open between tiles.
+roll_wear=joint(x,.113)*np.maximum(.25,.86+.31*mineral)
+underlap+=.49*joint(x-.5,.129)*(.89+.13*tile)
+clay+=.54*joint(y-.133,.021)*np.maximum(0.,roll)+roll_wear
 emit((.96+.79*rock+.105*tile+.192*roll-.49*edge-.26*underlap+.17*joint(y-.05,.023)
       +.084*clay+.081*bloom-.167*rain)*oxide,
      roll*2.85-edge*.64-.64*underlap+.34*rock+.78*(y%1)+.125*clay+.057*bloom)
@@ -85,6 +94,12 @@ lance=np.maximum(mx,my)+4*np.minimum(mx,my)
 leaf=np.clip((.234-lance)*64,0,1)*np.clip((keystone-.144)*65,0,1)
 wire=joint(u*2-.026,.006)+joint(v*2-.026,.006)
 vein=ridge(branch+.055,.022)*np.maximum(0,1-patina)
+# A brecciated seam branches twice, with translucent calcite islands.
+calcite=np.sin(tau*(v*3-u)+delta*1.84+.49*mineral)
+branching=ridge(calcite,.047)*ridge(streak,.394)
+marble+=.076*ridge(calcite-.091,.123)-.186*branching-.037*ridge(calcite,.19)
+# Double brass keyline and green stone darts around the field.
+wire=.81*wire+.72*(joint(2*u-.072,.008)+joint(2*v-.072,.008))*np.maximum(0,1-3*keystone)
 emit(marble-.39*seam-.42*star+.086*leaf+.07*vein,
      -.42*seam+.048*rock+.085*filigree+.13*leaf-.067*wire-.022*fork,
      .62*wire+.75*filigree+.51*star+.89*leaf+.19*vein)
@@ -99,6 +114,10 @@ wood+=.052*np.tanh(1.43*mineral)-.095*pore
 knot=np.hypot(np.sin(tau*u)*.52,np.sin(tau*v+.21*delta))
 figure=np.cos(46*knot+delta*2)*np.exp(-knot*3.)
 wood+=.176*figure+.031*np.sin(a*2+figure)
+# Alternating slip-matched cuts and narrow pale medullary rays.
+flame=np.sin(tau*(v*8+u*2)+2*delta+.48*curl)
+fleck=ridge(flame,.09)*np.maximum(0.,np.tanh(4*fibres))
+wood+=.085*fleck+.056*np.tanh(1.3*flame)+.039*figure-.028*pore
 emit(wood,.17*wood+.047*fibres-.063*pore)
 # 4 interlaced gilt rosettes in stepped octagonal coffers
 x,y=u-.5,v-.5
@@ -117,7 +136,15 @@ cove=ridge(octagon-.438,.015)
 # Pearls in the cove and fluted acanthus tips on the rosette.
 pearls=ridge(octagon-.431,.014)*np.maximum(0,np.cos(theta*88))**2
 fan=ridge(r-.258-.045*np.cos(8*theta),.037)*(.5+.5*np.cos(theta*56))**3
-emit(.80+.25*pearls+.125*fan+.34*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
+# Interwoven gilt strapwork and a punched ground on the stepped
+# border. Keep the interlace separate from the central rosette.
+braid=np.sin(24*theta)
+lace1=ridge(r-.358-.018*braid,.0062)
+lace2=ridge(r-.358+.018*braid,.0062)
+twist=np.maximum(lace1,lace2)*(.86+.14*np.cos(48*theta))
+shells=ridge(octagon-.456,.023)*np.maximum(0,np.cos(theta*64+.51*np.sin(octagon*114)))**3
+fillet+=twist*.64+shells*.67
+emit(.80+.23*twist+.115*shells+.25*pearls+.125*fan+.34*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
      .64*fillet+.33*lotus+.46*bead+np.tanh((octagon-.394)*68)+.44*leaf+.84*rose-.69*cove+.46*pearls+.34*fan,
      .84*pearls+.43*fan+fillet+lotus+bead+.58*leaf+.9*rose+.82*ridge(octagon-.455,.004))
 # 5 damask runner: interlocking palmettes, trellis, woven edges
@@ -129,6 +156,14 @@ petals=(r<.11)*(.54+.43*np.cos(theta*10))
 leaf=ridge(np.hypot(abs(x)-.346,abs(y)-.35)-.052,.018)
 trefoil=ridge(abs(np.sin(2*tau*u)*np.sin(2*tau*v))-.285,.059)
 fringe=ridge(r-.286,.015)*(.5+.5*np.cos(theta*40))
+# Satin floral centres, scalloped guard stripe and small serrated leaves.
+border=.5-np.maximum(abs(x),abs(y))
+guard=ridge(border-.041,.005)+ridge(border-.091,.008)
+guard+=ridge(border-.065-.013*np.sin(10*tau*(x+y)),.006)
+chain=np.maximum(0,np.cos(32*theta+np.sin(19*r)*3))**4
+vine=ridge(r-.294-.017*np.sin(16*theta),.025)*chain
+bloom+=.53*guard+.66*vine
+fringe+=.38*ridge(r-.102,.016)*chain
 emit(.87+.17*a*b+.086*dust+.06*noise(140,80)+.11*trefoil-.17*fringe,.16*lace+.066*dust+.071*bloom,
      .31*lace+.59*bloom+.67*leaf+petals+.17*trefoil+.68*fringe)
 # 6 brushed brass, burnished highlights and faint hairline scratches
@@ -178,8 +213,14 @@ emit(veneer-.25*edge+.31*diamond,.139*veneer-.16*edge-.093*seam*(~frame)+.099*ba
 # 10 wall panelling with cockbead and raised fields
 d=np.maximum(abs(u-.5),abs(v-.5))
 edge=bands(d,[.375,.433,.49],.006)
-emit(wood.T*(.96-.29*edge)+.24*ridge(d-.41,.012),
-    .13*wood.T-.42*edge+np.tanh((.4-d)*55),.75*ridge(d-.423,.005))
+# Mitred rails with a carved leaf and bead along each side.
+along=np.where(abs(u-.5)>abs(v-.5),v,u)
+figured=np.where((abs(u-.5)>abs(v-.5))|(d<.375),wood.T,wood)
+bead=ridge(d-.402,.012)*np.maximum(0,np.cos(tau*along*36))**2
+flute=ridge(d-.464,.016)*(.5+.5*np.cos(50*tau*along))**2
+edge+=.34*flute-.37*bead
+emit(figured*(.96-.29*edge)+.24*ridge(d-.41,.012),
+    .13*wood.T-.42*edge+np.tanh((.4-d)*55),.75*ridge(d-.423,.005)+.65*bead+.41*flute)
 # 11 fine natural leather, cellular cracks
 from scipy.spatial import cKDTree
 dist=cKDTree(rng.uniform(0,1,(1700,2)),boxsize=1).query(np.dstack((u,v)),k=2)[0]
@@ -193,6 +234,12 @@ floret=ridge(r-.117-.045*np.cos(6*theta),.011)
 stripe=joint(u*2,.011)+joint(u*2+.055,.006)
 tendril=ridge(r-.197-.117*np.cos(4*theta),.011)
 damask=(r<.316)*(.5+.5*np.cos(12*theta+np.sin(30*r)))**3
+# Brocaded paired fronds on a climbing tendril. Alternate the lustre
+# down either side of each spine to read as cut and uncut velvet.
+spine=np.abs(x)-.285-.079*np.sin(2*tau*v)
+rib=joint(16*v-spine*3.7,.131)*ridge(spine,.093)
+damask+=.79*rib+.39*ridge(spine,.009)
+tendril+=.37*rib
 emit(.997-.092*(silk<0)+.027*dust+.075*damask,.11*stripe+.06*scroll+.017*dust+.081*tendril,
      .47*stripe+.24*scroll+.51*floret+.5*tendril+.13*damask)
 # 13 sawn trim
@@ -212,8 +259,10 @@ edge=joint(x,.049)+joint(y,.049)
 tuck=np.hypot((x+.5)%1-.5,(y+.5)%1-.5)
 nap=(np.sin(np.pi*x)*np.sin(np.pi*y))**2
 button=ridge(tuck,.057)
-emit(.82+.36*np.sqrt(nap)-.23*edge+.06*dust+.13*button,
-     2.2*nap-.28*edge+.2*button+.039*dust,
+stitch=(joint(x+.039,.009)*joint(24*y,.23)+joint(y+.039,.009)*joint(24*x,.23))
+draw=ridge(tuck-.105,.097)*np.maximum(0,np.cos(14*np.arctan2(np.sin(tau*x),np.sin(tau*y))))**3
+emit(.82-.094*draw+.147*stitch+.36*np.sqrt(nap)-.23*edge+.06*dust+.13*button,
+     2.2*nap-.21*draw+.09*stitch-.28*edge+.2*button+.039*dust,
      np.clip((.068-tuck)*95,0,1))
 image=Image.fromarray(np.vstack([np.hstack(tiles[i:i+4]) for i in range(0,16,4)]))
 dst=Path('dist/assets')

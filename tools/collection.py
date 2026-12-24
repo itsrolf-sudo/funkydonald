@@ -33,7 +33,10 @@ def star(x,y,r,c):
 def satin(img):
     # Broad roll and finer bias thread, filtered to the final size.
     v,u=np.indices((img.height,img.width))
-    light=.983+.055*np.sin(u*.031+np.sin(v*.018))+.045*np.cos(.32*u+v*.37)+.048*np.sin(v*1.43)
+    # Warp, weft and reflected light across the high point of a fold.
+    phase=u*.029+np.sin(v*.018)+.62*np.cos(u*.015-v*.005)
+    highlight=np.maximum(0,np.cos(phase+.3))**5
+    light=.969+.081*np.sin(phase)+.083*highlight+.044*np.cos(.32*u+v*.37)+.048*np.sin(v*1.43)
     return Image.fromarray(np.clip(np.array(img)*light[...,None],0,255).astype('uint8'))
 navy,cream,gold,shade,red='#102749','#fff8df','#e5b758','#825323','#b6263b'
 i,d=canvas(988,520,cream)
@@ -41,6 +44,13 @@ for row in range(7):d.rectangle((0,80*row,988,80*row+39),red)
 d.rectangle((0,0,395,279),navy)
 for j in range(9):
     for k in range(6-j%2):star(33+33*(j%2)+66*k,28+28*j,13,cream)
+# Raised double-fold hems and joined stripes.
+for y in range(40,520,40):
+    x=396 if y<280 else 0
+    d.line((x,y,988,y),'#913540',2)
+    d.line((x,y+2,988,y+2),'#f3cfbb',1)
+for x in (966,981):
+    for y in range(0,520,7):d.line((x,y,x,y+4),'#d2a982',2)
 add(0,satin(i))
 # An embroidered version of the existing satirical seal.
 i,d=canvas(1024,1024,navy)
@@ -96,7 +106,12 @@ add(3,Image.new('RGB',(24,24),'#f8edda'))
 for j,s in enumerate(['CABINET ROOM','OVAL OFFICE','RESIDENCE','SITUATION ROOM','DEAL ROOM','STATE DINING ROOM','PRESS ROOM','EAST ROOM']):
     i,d=canvas(960,192,navy)
     for k,w in [(4,8),(21,3)]:d.rounded_rectangle((k,k,959-k,191-k),13,outline=gold,width=w)
-    label(480,94,s, min(80,1090//len(s)),cream)
+    for x in (45,915):
+        for y in (44,148):
+            d.ellipse((x-9,y-9,x+9,y+9),shade,outline=gold,width=3)
+            d.line((x-4,y-5,x+4,y+4),cream,2)
+    label(482,98,s,min(80,1090//len(s)),shade)
+    label(480,94,s,min(80,1090//len(s)),cream)
     add(4+j,i)
 i,d=canvas(800,400,navy)
 d.ellipse((12,8,788,392),'#245389',outline=cream,width=9)
@@ -113,10 +128,25 @@ d.polygon([(400,48),(455,52),(455,71),(400,68)],cream)
 label(400,277,'THE WHITE HOUSE',47,cream)
 label(400,331,'W A S H I N G T O N',21,cream)
 add(12,i)
+# The thin gilt liner sits inside the modeled museum frames. Successive
+# inclines shade opposing edges, casting a narrow lip over the canvas.
+def framed(id,img):
+    width,height=boxes[str(id)][2:]
+    img=img.resize((width*3,height*3),Image.Resampling.LANCZOS)
+    pen=ImageDraw.Draw(img)
+    for q,(light,dark) in enumerate([('#462409','#8b5e21'),('#ebcc81','#6b4316'),('#ffecbb','#c09a49'),('#8f5b23','#edc57c'),('#251710','#54412b')]):
+        a=q*3; b=img.width-a-1; c=img.height-a-1
+        pen.line([(a,c),(a,a),(b,a)],light,3)
+        pen.line([(b,a),(b,c),(a,c)],dark,3)
+    for x in range(13,img.width-9,14):
+        for y in (8,img.height-8):pen.ellipse((x-3,y-3,x+3,y+3),'#fff2b5')
+    for y in range(13,img.height-9,14):
+        for x in (8,img.width-8):pen.ellipse((x-3,y-3,x+3,y+3),'#fff2b5')
+    add(id,img)
 for j,k in enumerate(['lansdowne','lincoln','jefferson','adams']):
-    add(14+j*.5 if j%2 else 14+j//2,Image.open(dst/(k+'.jpg')).convert('RGB'))
+    framed(14+j*.5 if j%2 else 14+j//2,Image.open(dst/(k+'.jpg')).convert('RGB'))
 for j,k in enumerate(['andes','lagoon','oxbow','turner','sierra']):
-    add(16+j,Image.open(io.BytesIO(fetch(k))).convert('RGB'))
+    framed(16+j,Image.open(io.BytesIO(fetch(k))).convert('RGB'))
 markets=rects("import {tiles} from './src/civicTiles.js';console.log(JSON.stringify(tiles))")
 ticker=Image.open(dst/'civic-lite.webp')
 for j,k in enumerate(['quotes','terminal','depth']):

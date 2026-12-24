@@ -51,19 +51,33 @@ function stone(tiers, level) {
       // Cut-stone voussoirs take slightly different mineral hues.
       // The coastal frieze alternates ivory glaze and cobalt lozenges.
       const band = pigment === glaze;
+      // Flutes turn the normal as the radius falls and rises. A narrow
+      // lobed underside emerges in alternating light and shade.
+      const lobed = reed > 0 && r1 > 0.106;
+      const taper = lobed ? 0.206 : 0;
       c.setHex(pigment);
       for (let j = 0; j < count; j++) {
         const a = (tau * j) / count,
           x = Math.cos(a),
           z = Math.sin(a);
         const ridge = j % 2 === 0 ? 1 : 1 - reed;
-        const stoneTone = cap ? 0.951 + 0.048 * Math.cos(3 * a + 1.31) : 1;
+        const stoneTone = cap ? 0.922 + 0.073 * Math.cos(3 * a + 1.31) : 1;
+        const cut = j % 2 === 0 ? 1 : -1;
         for (let k = 0; k < 2; k++) {
           const r = (k ? r1 : r0) * ridge,
-            ao = (k ? t1 : t0) * ridge * stoneTone;
-          if (band) c.setHex((k + j) % 2 ? glaze : 0xe9dcaa);
+            ao =
+              (k ? t1 : t0) * ridge * stoneTone * (lobed && cut < 0 ? 0.77 : 1);
+          if (band)
+            c.setHex((k + j) % 2 ? glaze : j % 4 < 2 ? 0x98c9bb : 0xf9e3b4);
           p.push(x * r, k ? h1 : h0, z * r);
-          n.push(x * horizontal, vertical, z * horizontal);
+          // A second gilded highlight on the scalloped undercut.
+          const relief = taper * cut * (k ? 0.63 : 1);
+          const q = 1 / Math.sqrt(1 + relief * relief);
+          n.push(
+            (x * horizontal + z * relief) * q,
+            vertical * q,
+            (z * horizontal - x * relief) * q,
+          );
           finish.push(mat);
           color.push(c.r * ao, c.g * ao, c.b * ao);
         }
@@ -88,16 +102,15 @@ function stone(tiers, level) {
           [0.986, -0.016, 0, 0.38],
           [1, 0.037, travertine, 0.76],
           [0.982, 0.052, bright, 1],
-          [0.958, 0.057, cream, 0.64],
-          [0.948, 0.071, wet, 0.67],
-          [0.944, 0.158, coastal ? glaze : travertine, 0.9],
-          [0.964, 0.17, gold, 0.88],
+          [0.948, 0.064, wet, 0.49],
+          [0.943, 0.157, coastal ? glaze : travertine, 0.95],
+          [0.961, 0.167, coastal ? gold : cream, 0.92],
           [0.99, 0.192, travertine, 0.82],
           [0.99, 0.221, cream, 1],
           [0.978, 0.234, bright],
           [0.894, 0.234, cream, 1, true],
           [0.881, 0.22, bright],
-          [0.87, 0.059, wet, 0.61],
+          [0.87, 0.059, wet, 0.43],
         ]
       : [
           [1, -0.014, 0, 0.48],
@@ -150,14 +163,14 @@ function stone(tiers, level) {
           [0.113, h + 0.054, gold, 0.85],
           [0.068, h + step * 0.46, cream, 0.52],
           [0.114, y - 0.083, travertine, 0.65],
-          [r * 0.73, y - 0.066, bright, 0.93],
+          [r * 0.69, y - 0.072, bright, 0.93],
           [r, y - 0.019, gold],
           [r, y, bright],
           [r * 0.87, y + 0.001, cream],
           [0.069, y - 0.018, wet, 0.71],
         ],
         cut,
-        0.078,
+        0.093,
       );
     } else {
       lathe(
@@ -227,10 +240,12 @@ function basin(top, level, bowls) {
   }
   function disk(r, y, count) {
     const first = p.length / 3;
-    put(0, y, 0, 0, 1, 0, 0, 0, 0);
+    // The disk radius occupies a spare flow component on flat water.
+    // It lets each spill bowl shade its own shallow rim.
+    put(0, y, 0, 0, 1, 0, 0, r, 0);
     for (let i = 0; i < count; i++) {
       const a = (tau * i) / count;
-      put(r * Math.cos(a), y, r * Math.sin(a), 0, 1, 0, 0, 0, 0);
+      put(r * Math.cos(a), y, r * Math.sin(a), 0, 1, 0, 0, r, 0);
       index.push(first, first + 1 + ((i + 1) % count), first + i + 1);
     }
   }
@@ -379,7 +394,7 @@ const flowMotion = `
     float pressure=sin(flow.y*${motion.wave.toFixed(1)}-worldTime*${motion.speed.toFixed(1)}+flow.z);
     float mist=step(1.12,flow.x);
     float fall=flow.y*(1.-flow.y)*4.;
-    transformed+=normal*(pressure*(.0027+.011*mist));
+    transformed+=normal*(pressure*(.0027+.011*mist)*fall);
     transformed.y+=(.014+.038*mist)*sin(worldTime*3.7+flow.z*7.)*fall;
     transformed.xz+=mist*fall*vec2(.026*sin(pressure*2.+flow.z),.023*cos(flow.z+worldTime*3.));
   }
@@ -406,7 +421,12 @@ const ripples = `
     foam*=.446+.554*bubbles;
     float ring=cos(dist*113.-worldTime*10.+slope.y*8.);
     float pattern=sin(53.*radius+worldTime*8.);
-    slope+=normalize(localPool+vec2(.0001))*pattern*.036+ring*.067*max(.0,1.-dist*2.);
+    // Resolve ripples about the actual nozzle impact instead of
+    // offsetting both axes identically along the world diagonal.
+    vec2 outward=localPool/max(.0001,radius);
+    vec2 tangent=vec2(-outward.y,outward.x);
+    vec2 wake=(outward*dp.x+tangent*dp.y)/max(.024,dist);
+    slope+=outward*pattern*.036+wake*ring*.087*max(.0,1.-dist*2.);
     normal=normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
     vec3 reflected=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
     float facing=clamp(dot(normal,eyeDir),0.,1.);
@@ -416,13 +436,23 @@ const ripples = `
     float glint=pow(max(0.,dot(reflected,normalize(vec3(.294,.261,-1.)))),220.);
     float caustic=1.-smoothstep(.012,.204,abs(swell.x-chop.y+.109*pattern));
     caustic*=.48+.52*bubbles;
-    float rim=1.-smoothstep(.812,.887,radius);
-    vec3 turquoise=mix(vec3(.021,.144,.154),vec3(.091,.39,.384),caustic);
+    float lip=radius/max(vFlow.y,.01);
+    float rim=1.-smoothstep(.895,.998,lip);
+    float bowl=1.-step(.5,vFlow.y);
+    // Light transmitted through the shell of each tier. Let the spill
+    // brighten at the rim and keep the pool beneath the stand shaded.
+    float shelf=smoothstep(.82,.964,lip);
+    foam=max(foam,bowl*shelf*(.244+.477*bubbles));
+    vec3 turquoise=mix(vSite.z<0.?vec3(.039,.133,.137):vec3(.016,.157,.173),
+      vec3(.11,.416,.394),caustic);
+    turquoise*=.66+.34*smoothstep(.082,.349,lip);
+    turquoise+=vec3(.135,.145,.089)*(bowl*.66+shelf*.39);
     // The dark blue band below the coping refracts with each wave.
     float tileRow=smoothstep(.735,.799,radius+slope.x*.143);
     vec2 tile=vec2(a*12.73,radius*14.)+slope*.52;
     float grout=smoothstep(.42,.5,max(abs(fract(tile.x)-.5),abs(fract(tile.y)-.5)));
     turquoise=mix(turquoise,vec3(.015,.112,.186)+grout*.171,tileRow);
+    foam=max(foam,(1.-bowl)*.327*bubbles*smoothstep(.854,.87,radius+slope.x*.145));
     diffuseColor.rgb=mix(turquoise,vec3(.74,.88,.82),foam)*(.36+.64*rim)*(1.-.63*fresnel);
     totalEmissiveRadiance+=fresnel*horizon*.84+vec3(2.2,1.64,.81)*glint*sunlightAt(vSite)
       +vec3(.07,.43,.44)*(.11+.72*dusk)*(foam+.32*caustic+.48*radius);
@@ -430,6 +460,9 @@ const ripples = `
   }else{
     float pulse=sin(vFlow.y*91.-worldTime*25.+vFlow.z*4.)*.5+.5;
     float shine=1.-abs(dot(normal,eyeDir));
+    vec3 skyRay=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
+    float spark=pow(max(0.,dot(skyRay,normalize(vec3(.294,.261,-1.)))),32.);
+    totalEmissiveRadiance+=vec3(2.71,2.26,1.482)*spark*(1.-dusk)*(.83+.17*pulse);
     float bead=smoothstep(1.3,1.8,vFlow.x);
     float aeration=clamp(vFlow.y*vFlow.y+.3*bead,0.,1.);
     diffuseColor.rgb=mix(vec3(.112,.319,.386),vec3(.77,.899,.962),.4*pulse+.43*aeration+.16*shine);

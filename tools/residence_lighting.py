@@ -5,7 +5,7 @@ import gzip
 import subprocess
 from pathlib import Path
 import numpy as np
-from scipy.ndimage import gaussian_filter as blur, map_coordinates
+from scipy.ndimage import gaussian_filter as blur, map_coordinates, shift
 
 occupancy = subprocess.check_output(["node","tools/residence-probes.mjs"])
 volumes = np.frombuffer(occupancy, np.uint8).reshape((2,24,112,160))
@@ -17,7 +17,9 @@ for i, solid in enumerate(volumes):
     shape=solid.shape
     def array(): return np.zeros(shape,dtype='f')
     mask=(solid&1).astype('f')
-    emissive=(solid>>1).astype('f')
+    emissive=((solid>>1)&1).astype('f')
+    amber=((solid>>2)&1).astype('f')
+    pearl=((solid>>3)&1).astype('f')
     reach=array()
     # Multiscale hemispherical occlusion around static furnishings and columns.
     near=blur(mask,1.12)
@@ -25,7 +27,17 @@ for i, solid in enumerate(volumes):
     # Retain a narrow band at contact points and a broad penumbra around
     # capitals, cornices and casework. No screen-space depth pass.
     contact=blur(mask,.63)
-    ao=np.clip(1.105-contact*.415-near*.94-bounce*.655,.12,1)
+    # Trace low and high rays into the upper hemisphere. The largest
+    # hit on each path counts once even along the length of a cornice.
+    upper=array()
+    for j in range(10):
+        angle=j*np.pi*.2
+        vector=np.array([.434 if j%2 else .825,np.cos(angle),np.sin(angle)])
+        hit=array()
+        for dist,source,weight in [(1.12,contact,1.),(2.3,near,.87),(5.4,bounce,.69)]:
+            hit=np.maximum(hit,shift(source,-vector*dist,order=1,mode='constant')*weight)
+        upper+=hit*.1
+    ao=np.clip(1.103-contact*.447-near*.716-bounce*.486-upper*.396,.115,1)
     # The baked point-light volume used to allow a fixture to illuminate
     # the next room through an intact wall. Trace to the nearest point on
     # the emitting rectangle. Use a slightly wider blocker for penumbrae.
@@ -70,6 +82,10 @@ for i, solid in enumerate(volumes):
         edge=np.clip((w*.5-abs(sx))*6+.5,0,1)*np.clip((h*.5-abs(sy))*6+.5,0,1)
         sash=np.minimum(abs(sy-h/6),abs(sy+h/6))
         bars=(.29+.71*np.clip(abs(sx)*6.5,0,1))*(.39+.61*np.clip(sash*6.,0,1))
+        # The two entry arches in Palm Beach have curved fanlights.
+        if not dc and abs(a)<6:
+            crown=((sx/(w*.5))**2+(np.maximum(0,sy-h*.148)/(h*.352))**2)
+            edge*=np.clip((1.11-crown)*5.6,0,1)
         beam=edge*bars*np.clip(depth*3,0,1)*np.clip(1-depth*.089,0,1)
         reach[:]=np.where(beam>key,depth,reach)
         key[:]=np.maximum(key,beam)
@@ -95,6 +111,13 @@ for i, solid in enumerate(volumes):
             for u in [4.9,10.3,14.5]:lamp(sign*u,2.74,2.5,.72,1.26)
         # Bounce from the Office cove and the side entrances of Cross Hall.
         lamp(0,3.75,-3.67,.87,2.04)
+        # The recessed cove above the desk returns diffuse light.
+        radius=np.hypot(x*.847,z+4.04)
+        warm+=.79*np.exp(-((radius-4.04)/.81)**2-((y-3.99)/.57)**2)
+        for a in [-13.5,-8.5,8.5,13.5]:
+            lamp(a,3.29,.29,.57,1.03)
+        for a in [-6.8,6.8]:
+            lamp(a,3.11,8.18,.54,1.27)
         for side in (-1,1):
             sky[:]+=transmit(side*15.86,1.87,2.5,
                 np.maximum(0,1.3/(1+.31*((x-side*15.86)**2+(y-1.87)**2+(z-2.5)**2))-.16))
@@ -118,13 +141,18 @@ for i, solid in enumerate(volumes):
             for a in [8.5,12.5,16.3,19.5]:lamp(sign*a,.65,-12.37,.47,.99)
             lamp(-17.5+sign*2.4,1.43,-10.68,.64,.83)
         window(0,2,12,3.2,3.82,1.37,False)
+        # Bright poolside light through the tall east windows.
+        for c in (-8.,0.,8.):
+            sky+=transmit(20.83,2.41,c,1.48*np.maximum(0.,
+                1./(1.+.144*(x-20.83)**2+.21*(y-2.41)**2+.18*(z-c)**2)-.116))
+        for a in (-5.96,5.96):
+            warm+=.39*np.exp(-((x-a)/.88)**2-((y-4.55)/.6)**2-(z/11.86)**8)
     # March sunlight back toward the glazing at bake time. This lets the
     # small furniture and jambs cast filtered shadows within the lit bays.
     # Diffuse bounced light around occupied lamp voxels. The larger lobes
     # above account for the broad chandeliers, not each small pendant.
     warm+=.84*blur(emissive,1.74)+2.4*blur(emissive,3.24)
     shadow=array()
-    from scipy.ndimage import shift
     for step in range(1,37):
         sample=shift(mask,(-.261*step/(3.5*.25),step,-.294*step/(3.5*.30)),order=1,mode="constant")
         # Only geometry before the active pane can shade this sample.
@@ -135,6 +163,20 @@ for i, solid in enumerate(volumes):
     # A second, broader wash along sunlit jambs and floor patches.
     sky+=.085*blur(key,2.5)
     warm+=.34*blur(key*near,2.16)
+    # Exchange diffuse energy between surfaces and the air cells that
+    # see them. Prevent travel through partitions at each transport step.
+    def spread(flux):
+        irradiance=flux
+        for _ in range(4):
+            irradiance=blur(irradiance,.86)*(.99-.64*mask)
+        return irradiance
+    incident=sky+1.46*key
+    reflected=spread(incident*(.79*pearl+.28*amber))
+    sky+=1.4*reflected+.68*spread(reflected*pearl)
+    # Keep bounced daylight in the sky channel so it fades at dusk.
+    lamps=warm*(.48*amber+.73*pearl)+.32*emissive
+    first=spread(lamps)
+    warm+=1.48*first+.64*spread(first*(amber+pearl))
     # Slightly open the midtones on dressed stone. Keep deep cavities
     # under casework dark where a sharp contact meets a larger occluder.
     ao=np.clip(ao+.134*(1-ao)*ao-.106*near*contact,.108,1.)
@@ -145,7 +187,9 @@ for i, solid in enumerate(volumes):
         indirect=light.copy()
         for _ in range(6):
             indirect=.24*light+.76*blur(indirect*(1-mask*.77),1.8)
-        return np.sqrt((indirect*.52+.48*light)*.81)
+        flux=(indirect*.46+.54*light)*.82
+        # Preserve falloff around chandeliers in the 8-bit grid.
+        return np.sqrt(np.minimum(.62,flux)+.38*(-np.expm1(-np.maximum(0,flux-.62)/.38)))
     packed=np.stack([ao,diffuse(warm),diffuse(sky),blur(key,.48)],axis=-1)
     output.append(np.uint8(np.round(np.clip(packed,0,1)*63)*4+3))
 payload=gzip.compress(np.array(output).tobytes(),compresslevel=8,mtime=0)

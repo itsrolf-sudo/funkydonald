@@ -677,3 +677,81 @@ runs exceeds small differences like this. The additional surface shader
 work needs testing on physical hardware. These measurements exclude
 rasterization, driver time, the rest of the game and mobile thermal
 effects. They cannot establish a 60 FPS frame rate.
+
+## White House and Palm Beach finishes
+
+The public source photographs, artwork credits and rebuild order appear in
+[Residence architecture and art pass](#residence-architecture-and-art-pass).
+This revision also draws on the [White House elevations](https://commons.wikimedia.org/wiki/File:White_House_north_and_south_sides.jpg),
+[East Room](https://commons.wikimedia.org/wiki/File:WHClintonEastroom.jpg),
+[Oval Office](https://commons.wikimedia.org/wiki/File:View_of_Oval_Office_in_2017.jpg),
+[Cross Hall](https://commons.wikimedia.org/wiki/File:White-house-floor1-cross-Hall.jpg),
+[Mar-a-Lago Club photographs](https://www.maralagoclub.com/) and the
+[Historic American Buildings Survey](https://www.loc.gov/pictures/item/fl0181/).
+Both buildings keep the campaign's compact proportions and room arrangements.
+The private salons, underground vault and campaign upgrades are fictional.
+
+- At the White House, look up for the returns on the Ionic capitals,
+  standing roof seams and radial transoms. In the Oval Office the carved
+  drawer faces sit under the flag pair and graduated curtain fringe.
+  A palmette fills the centre of the ceiling. The East Room has new
+  cut-glass baskets, chains of crystal drops and gilded mirrors. Each
+  portrait has an inner gilt liner and a pool of light over the canvas.
+- In Palm Beach, fanlights have copper ribs and glazed inserts. Bronze
+  pulls, leaf marquetry and the inlaid monogram dress the entry. Inside,
+  look for the verde antique marble border, embroidered braid, pleated
+  valances, reception bell, guest folio and glassware. The pool terrace
+  has adjustable teak loungers. Stamped ingots and Art Deco ceiling ribs
+  belong to the vault.
+- Both gardens use new flower profiles, shaped benches, stone edging
+  and urns. Water wakes follow the existing fountain impact positions.
+  All 86 garden collision bounds were checked against the previous build.
+- Sculpted and woven finishes use the same 16 mipmapped swatches as
+  before. The residence light field traces upper hemisphere occlusion
+  over three distances and spreads two bounces from pale and amber
+  materials. Sunlight through the fanlights follows their arched shape.
+  The same six samples in the existing atmospheric pass pick up sky,
+  lamps, direct light and local occlusion. No additional shadow map or
+  full-screen pass is required. The 28 gallery and six vehicle reflection
+  captures contain static scenery. Glazing projects the transmitted ray
+  into a separate room or garden. Movable actors are absent from mirrors.
+- Both sets of museum coordinates now share the civic sheet's 12-bit
+  packing convention for mixed Palm Beach meshes. The respective widths
+  are 2048 and 1536 pixels. The separate White House paintings retain
+  their dedicated UVs. Keep the GPU decode in sync with the exporter.
+  Existing parallel downloads, staged uploads and room shader warmup
+  remain in place. The visibility cache tests the current gates of the
+  resort batches and their parents before rebuilding index ranges.
+  `node tools/check-residences.mjs` checks the atlas, appearance of
+  unlocked items under a stationary camera and the two shadow ranges.
+
+### Matched residence views against v85
+
+Five alternating Node 24 runs of `node tools/profile-landmarks.mjs --motion --json`
+compare v85 (`7d5b0a4`) with this pass. Totals cover seven camera setups
+at each residence. Shadow totals include both cascades. The last two
+columns are the median across runs of each moving-camera CPU update
+statistic, in milliseconds. Buffer sizes include geometry and instances.
+
+| Location | Build | Main draws | Main triangles | Shadow draws | Shadow triangles | Buffer bytes | Median ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| White House | v85 | 174 | 193,758 | 130 | 104,959 | 5,263,325 | 0.00875 | 0.18405 |
+| White House | v86 | 171 | 172,641 | 130 | 104,383 | 5,348,136 | 0.00782 | 0.19132 |
+| Mar-a-Lago | v85 | 81 | 232,743 | 67 | 268,924 | 5,246,805 | 0.00503 | 0.24212 |
+| Mar-a-Lago | v86 | 81 | 230,531 | 67 | 264,240 | 4,989,027 | 0.00617 | 0.17204 |
+
+Across the 14 cameras, main triangles declined 5.5% and shadow triangles
+declined 1.4%. The DC builder needs 84,811 additional buffer bytes.
+Palm Beach saves 257,778 bytes. Together they save 172,967 bytes.
+DC moving p95 rose by 0.00727 ms and the resort moving median rose by
+0.00114 ms. Small timing differences fluctuate across runs. The nine
+texture and lighting outputs retain their original dimensions. Transfer
+increased 53,591 bytes on the KTX2 path or 127,067 bytes on the WebP
+fallback, before accounting for the application bundle.
+
+These are processor timings for the individual landmark updates. They
+exclude GPU and driver work, fragment-shader cost, the remaining game
+systems and mobile thermal limits. Ten daylight and ten dusk views were
+reviewed using the offline EGL scenery renderer. It omits moving crowds,
+the full sky, water animation and the live post-processing chain. A 60 FPS
+claim requires full-game measurements on target hardware.

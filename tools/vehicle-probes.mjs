@@ -114,9 +114,8 @@ for (const dc of civic ? [true] : [true, false]) {
           ? a.finish.getX(a.finish.isInstancedBufferAttribute ? k : j)
           : 20;
         if (g.userData.civicInk) readCivicInk(d, step + 9, d[step + 12]);
-        if (g.userData.resortPigment && d[step + 12] < 22.5) {
-          for (let ch = 9; ch <= 11; ch++) d[step + ch] **= 2;
-        }
+        if (g.userData.resortPigment)
+          readCivicInk(d, step + 9, d[step + 12], true);
         if (m.name === "gardenFloor") d[step + 12] = 30;
         if (m.name === "Botanical borders") {
           d[step + 12] = 40 + a.finish.getX(k);

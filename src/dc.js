@@ -337,6 +337,28 @@ export function washington(scene, instrument, camera) {
     set.list.push([dummy.matrix.clone(), c, kind]);
   };
   const box = (...args) => obj(unitBox, ...args);
+  // Splayed reveals have a central flat and two sloping returns. Keep
+  // the cross-section continuous along the exposed edge. The ends seat
+  // inside the adjoining mouldings and the back meets the masonry.
+  const bead = new T.PlaneGeometry(1, 1, 3, 1);
+  {
+    const a = bead.attributes.position;
+    const tone = [];
+    for (let i = 0; i < a.count; i++) {
+      const k = i % 4;
+      const light = [0.61, 0.963, 1, 0.62][k];
+      a.setXYZ(
+        i,
+        [-0.5, -0.39, 0.39, 0.5][k],
+        a.getY(i),
+        k === 1 || k === 2 ? 0.5 : -0.5,
+      );
+      tone.push(light, light, light);
+    }
+    bead.computeVertexNormals();
+    bead.setAttribute("color", new T.Float32BufferAttribute(tone, 3));
+  }
+  const fillet = (...a) => obj(bead, ...a);
   // Flat moulding and lead strips share a two-triangle profile. The six-sided
   // pins in the room set terminate inside a candle, collar or table top.
   const pin = new T.CylinderGeometry(0.5, 0.5, 1, 6, 1, true);
@@ -361,7 +383,9 @@ export function washington(scene, instrument, camera) {
       ...args,
     );
 
-  const orb = (...args) => obj(ball, ...args);
+  // The small cut brass finials share the faceted crystal casting.
+  const orb = (...args) =>
+    obj(mat === indoor && args[3] < 0.28 ? crystal : ball, ...args);
   const pad = (...a) => obj(cushion, ...a);
   const gem = (...a) => obj(crystal, ...a);
   const wall = (x, z, w, d, h = 4.9, y = 2) => walls.push({ x, z, w, d, h, y });
@@ -745,7 +769,7 @@ export function washington(scene, instrument, camera) {
         );
         box(x, y - h * 0.5 - 0.05, face, 1.56, 0.116, 0.32, stone);
         for (const s of [-1, 1]) {
-          box(x + s * 0.615, y, face, 0.075, h + 0.08, 0.14, ivory);
+          fillet(x + s * 0.615, y, face, 0.099, h + 0.114, 0.165, ivory, yaw);
           relief(
             x + s * 0.685,
             y,
@@ -792,7 +816,46 @@ export function washington(scene, instrument, camera) {
           0xaea48f,
           yaw,
         );
-        box(x, y + h * 0.5 + 0.205, face, 1.64, 0.082, 0.236, ivory);
+        fillet(
+          x,
+          y + h * 0.5 + 0.173,
+          face,
+          0.119,
+          1.64,
+          0.236,
+          ivory,
+          yaw,
+          halfPI,
+        );
+        relief(
+          x,
+          y + h * 0.5 + 0.054,
+          face + dir * 0.083,
+          0.139,
+          0.123,
+          ivory,
+          yaw,
+        );
+        for (const s of [-1, 1]) {
+          relief(
+            x + s * 0.451,
+            y - h * 0.5 - 0.171,
+            face + dir * 0.018,
+            0.125,
+            0.154,
+            stone,
+            yaw,
+          );
+          relief(
+            x + s * 0.451,
+            y - h * 0.5 - 0.141,
+            face + dir * 0.038,
+            0.172,
+            0.067,
+            ivory,
+            yaw,
+          );
+        }
       }
       if (Math.abs(i) > 2) {
         if (i % 2) {
@@ -875,8 +938,25 @@ export function washington(scene, instrument, camera) {
       if (d === 1 && Math.abs(j) < 3) continue;
       const x = 56 + 2.4 * j;
       box(x, 9.01, -108 + d * 7.792, 0.91, 0.39, 0.123, ivory);
-      box(x, 9.01, -108 + d * 7.851, 0.752, 0.31, 0.077, glass);
-      box(x, 9.01, -108 + d * 7.917, 0.042, 0.31, 0.044, stone);
+      relief(
+        x,
+        9.01,
+        -108 + d * 7.892,
+        0.765,
+        0.323,
+        glass,
+        d > 0 ? 0 : Math.PI,
+      );
+      for (const c of [-1, 0, 1])
+        relief(
+          x + c * 0.183,
+          9.01,
+          -108 + d * 7.912,
+          c ? 0.021 : 0.049,
+          0.319,
+          stone,
+          d > 0 ? 0 : Math.PI,
+        );
     }
     for (const y of [8.083, 8.429, 8.925])
       box(56 + 16 * d, y, -108, 0.61, 0.123, 18.34, ivory);
@@ -918,7 +998,56 @@ export function washington(scene, instrument, camera) {
     rail(6.226, 8.733, 0.887, 0.096, 0.127, ivory);
     rail(6.226, 8.51, 0.197, 0.411, 0.18, stone);
   }
-  // Double volutes on the Ionic capitals and cast-iron entry pendants.
+  // The paired Ionic volutes run back into the abacus. Each roll has
+  // a shaded return and a raised spiral curling into the central eye.
+  // Bake the spiral's relief and occlusion into the two repeated casts.
+  const volute = new T.CylinderGeometry(0.5, 0.5, 1, 10);
+  {
+    const { position: p, normal: n } = volute.attributes;
+    const colors = [];
+    for (let j = 0; j < p.count; j++) {
+      const radial = Math.hypot(p.getX(j), p.getZ(j));
+      if (radial < 0.1) p.setY(j, p.getY(j) * 0.93);
+      const v = radial < 0.1 ? 0.37 : n.getY(j) > 0.9 ? 0.943 : 0.82;
+      colors.push(v, v, v);
+    }
+    volute.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    const spiral = new T.PlaneGeometry(1, 1, 12, 1);
+    const pos = spiral.attributes.position,
+      tint = [];
+    for (let i = 0; i < pos.count; i++) {
+      const t = pos.getX(i) + 0.5;
+      const a = 0.81 - 2.6 * t * Math.PI;
+      const r = 0.422 - 0.34 * t + pos.getY(i) * (0.137 - 0.041 * t);
+      pos.setXYZ(
+        i,
+        r * Math.cos(a),
+        0.52 - 0.021 * t + 0.005 * pos.getY(i),
+        -r * Math.sin(a),
+      );
+      const b = i < 13 ? 1 : 0.613;
+      tint.push(b, b, b);
+    }
+    spiral.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+    spiral.computeVertexNormals();
+    const n0 = p.count;
+    const joined = [
+      ...volute.index.array,
+      ...spiral.index.array.map((i) => i + n0),
+    ];
+    for (const key of ["position", "normal", "color"]) {
+      const attr = volute.attributes[key];
+      volute.setAttribute(
+        key,
+        new T.Float32BufferAttribute(
+          [...attr.array, ...spiral.attributes[key].array],
+          3,
+        ),
+      );
+    }
+    volute.setIndex(joined);
+    volute.deleteAttribute("uv");
+  }
   for (let j = 0; j < 6; j++) {
     const a = (j / 5 - 0.5) * 2.48;
     for (const [x, z, yaw] of [
@@ -928,8 +1057,7 @@ export function washington(scene, instrument, camera) {
       for (const s of [-1, 1]) {
         const u = x + 0.319 * s * Math.cos(yaw),
           v = z - 0.319 * s * Math.sin(yaw);
-        cyl(u, 7.455, v, 0.273, 0.714, 0.273, ivory, yaw, 0, Math.PI / 2);
-        cyl(u, 7.455, v, 0.159, 0.744, 0.159, trim, yaw, 0, Math.PI / 2);
+        obj(volute, u, 7.455, v, 0.301, 0.721, 0.301, ivory, yaw, 0, halfPI);
       }
     }
   }
@@ -1044,7 +1172,36 @@ export function washington(scene, instrument, camera) {
         0,
         a,
       );
-    // Shallow slate roof, leaded ridge and chimney pots.
+    // Shallow slate roof, leaded ridge and chimney pots. Standing seams
+    // fold down over the eaves and stop short of the lead ridge cap.
+    for (let j = -14; j <= 14; j++) {
+      const x = 56 + 1.016 * j;
+      relief(
+        x,
+        9.612,
+        -108 + side * 3.881,
+        0.041,
+        7.706,
+        0x989ca0,
+        0,
+        0,
+        -halfPI + side * 0.081,
+        8,
+      );
+    }
+    for (const v of [-1, 1]) {
+      const x = 56 + side * 6;
+      const z = -108 + v * 9.307;
+      const yaw = v > 0 ? 0 : Math.PI;
+      for (let i = -2; i <= 2; i++) {
+        relief(x + i * 0.067, 6.087, z, 0.029, 2.821, 0xc4bcaa, yaw);
+        relief(x + i * 0.067, 2.273, z, 0.029, 2.836, 0xc4bcaa, yaw);
+      }
+      for (const y of [3.849, 7.612]) {
+        fillet(x, y, z, 0.127, 0.63, 0.194, ivory, yaw, halfPI);
+        relief(x, y - 0.122, z + 0.031 * v, 0.517, 0.084, trim, yaw);
+      }
+    }
     box(
       56,
       9.568,
@@ -1151,7 +1308,16 @@ export function washington(scene, instrument, camera) {
         const h = y < 3 ? 2.51 : 2.126;
         for (const k of [-1, 1]) {
           relief(x, y, z + k * 0.173, 0.037, h, ivory, side * halfPI);
-          box(x, y, z + k * 0.579, 0.108, h + 0.103, 0.082, ivory);
+          fillet(
+            x,
+            y,
+            z + k * 0.579,
+            0.102,
+            h + 0.142,
+            0.146,
+            ivory,
+            side * halfPI,
+          );
         }
         for (let r = -1; r <= 1; r++)
           relief(
@@ -1164,7 +1330,17 @@ export function washington(scene, instrument, camera) {
             side * halfPI,
           );
         for (const k of [-1, 1])
-          box(x, y + k * (h * 0.5 + 0.08), z, 0.21, 0.11, 1.35, stone);
+          fillet(
+            x,
+            y + k * (h * 0.5 + 0.062),
+            z,
+            0.145,
+            1.339,
+            0.21,
+            stone,
+            side * halfPI,
+            halfPI,
+          );
       }
     }
   }
@@ -1236,20 +1412,62 @@ export function washington(scene, instrument, camera) {
   function oil(tile, x, y, z, w, h, angle = 0) {
     const u = Math.sin(angle),
       v = Math.cos(angle);
-    for (const [front, margin, d, c] of [
-      [0.041, 0.287, 0.082, walnut],
-      [0.092, 0.193, 0.043, gold],
-      [0.124, 0.091, 0.033, 0x5b381e],
-      [0.143, 0.041, 0.02, gold],
-    ])
-      box(x + u * front, y, z + v * front, w + margin, h + margin, d, c, angle);
+    box(
+      x + u * 0.041,
+      y,
+      z + v * 0.041,
+      w + 0.287,
+      h + 0.287,
+      0.082,
+      walnut,
+      angle,
+    );
+    // The glazing and canvas recess behind the four raised gilded rails.
+    // The darker red-bole ground peeks through along the inner edge.
+    relief(
+      x + u * 0.086,
+      y,
+      z + v * 0.086,
+      w + 0.226,
+      h + 0.226,
+      0x623818,
+      angle,
+      0,
+      0,
+      7,
+    );
+    for (const side of [-1, 1]) {
+      const dx = side * (w / 2 + 0.062),
+        dy = side * (h / 2 + 0.062);
+      fillet(
+        x + dx * v + u * 0.132,
+        y,
+        z - dx * u + v * 0.132,
+        0.121,
+        h + 0.233,
+        0.109,
+        gold,
+        angle,
+      );
+      fillet(
+        x + u * 0.132,
+        y + dy,
+        z + v * 0.132,
+        0.121,
+        w + 0.008,
+        0.109,
+        gold,
+        angle,
+        halfPI,
+      );
+    }
     // Recessed fillet and corner palmettes in the gilt moulding.
     for (const side of [-1, 1]) {
-      const a = side * (w / 2 + 0.109);
+      const a = side * (w / 2 + 0.113);
       relief(
-        x + a * v + 0.107 * u,
+        x + a * v + 0.175 * u,
         y,
-        z - a * u + 0.107 * v,
+        z - a * u + 0.175 * v,
         0.022,
         h + 0.209,
         0x9c6439,
@@ -1261,9 +1479,9 @@ export function washington(scene, instrument, camera) {
       for (const sign of [-1, 1]) {
         const b = side * (w / 2 + 0.074);
         gem(
-          x + b * v + 0.137 * u,
+          x + b * v + 0.192 * u,
           y + sign * (h / 2 + 0.074),
-          z - b * u + 0.137 * v,
+          z - b * u + 0.192 * v,
           0.084,
           0.111,
           0.044,
@@ -1277,9 +1495,9 @@ export function washington(scene, instrument, camera) {
     }
     panel(tile, x + 0.157 * u, y, z + 0.157 * v, w, h, angle);
     box(
-      x + 0.111 * u,
+      x + 0.193 * u,
       y - h / 2 - 0.092,
-      z + 0.111 * v,
+      z + 0.193 * v,
       w * 0.31,
       0.059,
       0.064,
@@ -1464,6 +1682,33 @@ export function washington(scene, instrument, camera) {
       }
     }
   }
+  // Glazed, radial transoms crown the smaller Cross Hall doorways.
+  // Each arched fan terminates inside the stepped lintel.
+  for (const dir of [-1, 1]) {
+    const z = dir > 0 ? -106.767 : -104.233;
+    const yaw = dir > 0 ? 0 : Math.PI;
+    for (const x of dir > 0 ? [42.5, 47.5, 64.5, 69.5] : [43, 49, 66]) {
+      relief(x, 3.919, z, 1.678, 0.351, 0x413420, yaw, 0, 0, 3);
+      for (let i = -3; i <= 3; i++) {
+        const a = i * 0.383,
+          dx = 0.796 * Math.sin(a),
+          dy = 0.321 * Math.cos(a);
+        relief(
+          x + dx * 0.5,
+          3.763 + dy * 0.5,
+          z + dir * 0.008,
+          0.019,
+          Math.hypot(dx, dy),
+          gold,
+          yaw,
+          -dir * Math.atan2(dx, dy),
+          0,
+          8,
+        );
+      }
+      gem(x, 3.791, z + dir * 0.025, 0.217, 0.142, 0.074, gold);
+    }
+  }
   // Bordered red Cross Hall runner and sunken gold-leaf ceiling coffers.
   for (const x of [44, 50, 56, 62, 68]) {
     for (const d of [-1, 1]) {
@@ -1510,6 +1755,11 @@ export function washington(scene, instrument, camera) {
       box(a, 0.459, -107.243, 0.955, 0.462, 0.035, stone);
     }
     box(56 + side * 2.148, 1.818, -107.179, 0.276, 3.57, 0.228, ivory);
+    for (const x of [2.72, 3.85, 4.931]) {
+      const a = 56 + side * x;
+      relief(a, 2.356, -107.172, 1.051, 2.264, 0xb8a783, Math.PI);
+      relief(a, 2.356, -107.181, 0.986, 2.195, 0xf7efd8, Math.PI, 0, 0, 21);
+    }
     box(56 + side * 2.148, 1.78, -107.313, 0.157, 3.236, 0.051, trim);
     box(56 + side * 2.148, 1.78, -107.349, 0.118, 3.198, 0.026, stone);
     box(56 + side * 2.148, 0.172, -107.301, 0.396, 0.284, 0.239, stone);
@@ -1602,19 +1852,34 @@ export function washington(scene, instrument, camera) {
       [4.205, 0.048, 0.214, 0xe2cc99, 20],
       [4.326, 0.169, 0.283, ivory, 20],
     ])
-      box(
-        x + u * d * 0.47,
-        y,
-        z + v * d * 0.47,
-        w,
-        h,
-        d,
-        col,
-        angle,
-        0,
-        0,
-        kind,
-      );
+      if (h > 1 || h < 0.03) {
+        relief(
+          x + u * d * 0.97,
+          y,
+          z + v * d * 0.97,
+          w,
+          h,
+          col,
+          angle,
+          0,
+          0,
+          kind,
+        );
+      } else {
+        fillet(
+          x + u * d * 0.61,
+          y,
+          z + v * d * 0.61,
+          h,
+          w,
+          d * 0.78,
+          col,
+          angle,
+          halfPI,
+          0,
+          kind,
+        );
+      }
   }
   for (const x of [42.5, 47.5, 64.5, 69.5])
     lining(x, -116.84, 4.82, 0, x === 47.5 ? 0xbbc8c4 : ivory);
@@ -1635,7 +1900,7 @@ export function washington(scene, instrument, camera) {
     lining(x, -101.5, 4.81, theta * Math.PI * 0.5, x < 46 ? 0xd3c6a3 : ivory);
   // A pleated, cinched fabric strip costs fewer triangles than stacked ellipsoids.
   function drapery(side, swag) {
-    const fold = new T.PlaneGeometry(1, 1, swag ? 10 : 12, 4),
+    const fold = new T.PlaneGeometry(1, 1, swag ? 12 : 14, 4),
       { position: p } = fold.attributes;
     const cols = [];
     for (let i = 0; i < p.count; i++) {
@@ -1652,7 +1917,7 @@ export function washington(scene, instrument, camera) {
           0.402 + 0.016 * pleat - 0.051 * Math.cos(4 * Math.PI * v) * sag,
         );
       } else {
-        const width = 0.702 - 0.388 * pull;
+        const width = 0.738 - 0.411 * pull + 0.039 * Math.cos(5.6 * v);
         p.setXYZ(
           i,
           side * (1.197 - width * (side === 1 ? 1 - u : u)),
@@ -1663,7 +1928,12 @@ export function washington(scene, instrument, camera) {
       const light = swag
         ? 0.88 - 0.286 * Math.cos(v * 4 * Math.PI) - 0.09 * pleat
         : 0.869 + 0.218 * pleat - 0.081 * v;
-      cols.push(light, light, light);
+      const braid = swag ? v === 1 : side === 1 ? u === 0 : u === 1;
+      cols.push(
+        light,
+        light * (braid ? 0.811 : 0.983),
+        light * (braid ? 0.518 : 0.941),
+      );
     }
     fold.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
     fold.computeVertexNormals();
@@ -1744,13 +2014,33 @@ export function washington(scene, instrument, camera) {
     ];
     const detail = (a, y, b, w, h, d, c, k = 20) => {
       const [u, v] = bay(a, b);
-      box(u, y, v, w, h, d, c, t, 0, 0, k);
+      if (w < 0.1) fillet(u, y, v, w, h, d, c, t, 0, 0, k);
+      else if (h < 0.1) fillet(u, y, v, h, w, d, c, t, halfPI, 0, k);
+      else box(u, y, v, w, h, d, c, t, 0, 0, k);
     };
     detail(0, 2.204, 0.084, 1.958, 3.57, 0.033, 0xfff7dd, 17);
     // Gilt fastenings at the corners of the embroidered folds.
     for (const k of [-1, 1]) {
       const [qx, qz] = bay(k * 1.128, 0.469);
       gem(qx, 3.739, qz, 0.18, 0.219, 0.104, gold, t);
+    }
+    // Graduated fringe. Follow the hanging hem in each bay, with
+    // sewn rosettes at the two ties and raised gold-thread cords.
+    for (let i = -6; i <= 6; i++) {
+      const f = i / 6;
+      const [u, v] = bay(f * 0.898, 0.433);
+      relief(
+        u,
+        3.267 + 0.248 * f * f,
+        v,
+        0.059,
+        0.093,
+        gold,
+        t,
+        0.31 * f,
+        0,
+        8,
+      );
     }
     const [px, pz] = bay(0, 0.114);
     panel(3, px, 2.204, pz, 1.905, 3.49, t);
@@ -1849,17 +2139,54 @@ export function washington(scene, instrument, camera) {
           0xeacc80,
           -side * halfPI,
         );
-        box(
-          56 + side * 5.72,
+        const az = z - 0.577 + (j % 8) * 0.164;
+        const leather = [
+          0x391d21,
+          navy,
+          0x796852,
+          0x645449,
+          0x40504a,
+          0xad7330,
+          wood,
+        ][(j + i) % 7];
+        fillet(
+          56 + side * 5.704,
           row + height * 0.5,
-          z - 0.577 + (j % 8) * 0.164,
-          0.23,
+          az,
+          0.156,
           height,
-          0.135,
-          [0x391d21, navy, 0x796852, 0x645449, 0x40504a, 0xad7330, wood][
-            (j + i) % 7
-          ],
+          0.201,
+          leather,
+          -side * halfPI,
+          0,
+          0,
+          7,
         );
+        relief(
+          56 + side * 5.713,
+          row + height,
+          az,
+          0.137,
+          0.211,
+          0xd8c19e,
+          -side * halfPI,
+          0,
+          -halfPI,
+          19,
+        );
+        if (!(j % 3))
+          relief(
+            56 + side * 5.599,
+            row + 0.25 * height,
+            az,
+            0.117,
+            0.019,
+            0xc0944c,
+            -side * halfPI,
+            0,
+            0,
+            8,
+          );
       }
     }
     const fx = 56 + side * 2.34;
@@ -2064,6 +2391,32 @@ export function washington(scene, instrument, camera) {
       box(x, 0.557 + s * 0.201, -113.252, 0.362, 0.019, 0.037, gold);
       box(x + s * 0.181, 0.557, -113.252, 0.017, 0.387, 0.033, gold);
     }
+    // Raised acanthus carving within the four recessed oak drawer faces.
+    for (const side of [-1, 1]) {
+      relief(
+        x + side * 0.119,
+        0.575,
+        -113.239,
+        0.022,
+        0.154,
+        0xb57438,
+        0,
+        0,
+        0,
+        7,
+      );
+      for (const dir of [-1, 1])
+        relief(
+          x + side * 0.098,
+          0.575 + dir * 0.126,
+          -113.237,
+          0.096,
+          0.031,
+          gold,
+          0,
+          -side * dir * 0.718,
+        );
+    }
     gem(x, 0.575, -113.236, 0.171, 0.222, 0.063, gold);
     for (let j = 0; j < 4; j++) {
       const a = 0.5 * Math.PI * j;
@@ -2097,6 +2450,22 @@ export function washington(scene, instrument, camera) {
         7,
       );
     }
+  }
+  // Cast bronze escutcheon with projecting laurel tips around the seal.
+  for (let j = 0; j < 24; j++) {
+    const a = (TAU * j) / 24;
+    relief(
+      56 + 0.245 * Math.sin(a),
+      0.56 + 0.263 * Math.cos(a),
+      -113.231,
+      0.024,
+      0.071,
+      gold,
+      0,
+      -a + 0.52,
+      0,
+      8,
+    );
   }
   for (let i = -14; i <= 14; i++)
     relief(56 + i * 0.114, 0.947, -113.309, 0.059, 0.046, 0xaf7849, 0, 0, 0, 7);
@@ -2254,6 +2623,25 @@ export function washington(scene, instrument, camera) {
       halfPI,
       kind,
     );
+  // The Oval ceiling's central palmette is a ring of overlapping
+  // acanthus leaves, picked out in ochre against ivory plaster.
+  for (let j = 0; j < 24; j++) {
+    const t = (TAU * j) / 24,
+      r = j % 2 ? 0.93 : 0.73;
+    relief(
+      56 + r * Math.sin(t),
+      4.076,
+      -111.59 + r * Math.cos(t),
+      0.142,
+      0.364,
+      j % 2 ? 0xeccd8b : 0xdcb468,
+      t + 0.369,
+      0,
+      halfPI,
+      20,
+    );
+  }
+  panel(1, 56, 4.072, -111.59, 1.121, 1.121, 0, halfPI, circle);
   for (let j = 0; j < 40; j++) {
     const t = (j * TAU) / 40;
     for (const [r, y, depth, col] of [
@@ -2413,6 +2801,37 @@ export function washington(scene, instrument, camera) {
     }
     cyl(x, 3.94, z, 0.062, 1.1, 0.062, gold);
     if (grand) {
+      // Dress the crown with three flared courses of gilt and crystal.
+      // The arms curve outward into the longer pendant drops below.
+      for (let j = 0; j < 16; j++) {
+        const a = (TAU * j) / 16,
+          dx = Math.sin(a),
+          dz = Math.cos(a);
+        gem(
+          x + 0.28 * dx,
+          3.979,
+          z + 0.28 * dz,
+          0.075,
+          0.274,
+          0.071,
+          j % 2 ? 0xffdf90 : gold,
+          a,
+          0,
+          -0.715,
+        );
+        gem(
+          x + 0.395 * dx,
+          3.269,
+          z + 0.395 * dz,
+          0.084,
+          0.376,
+          0.081,
+          j % 2 ? 0xe2eff2 : 0xfbe7c6,
+          a,
+          0,
+          0.581,
+        );
+      }
       // Crystal chains descend in a scallop between the candle cups.
       for (let j = 0; j < 24; j++) {
         const t = (j * TAU) / 24;
@@ -2628,7 +3047,20 @@ export function washington(scene, instrument, camera) {
           const a = x + s * (w * 0.5 - 0.337),
             b = z - d * 0.5 + ((j + 0.5) * d) / Math.ceil(d);
           box(a, 0.921, b, 0.498, 0.022, 0.619, c === navy ? walnut : navy);
-          box(a, 0.937, b, 0.322, 0.015, 0.413, ivory, 0.071);
+          relief(a, 0.944, b, 0.322, 0.413, ivory, 0.071, 0, -halfPI, 19);
+          for (const edge of [-1, 1])
+            relief(
+              a + 0.226 * edge,
+              0.934,
+              b,
+              0.009,
+              0.574,
+              0xd4b16b,
+              0,
+              0,
+              -halfPI,
+              8,
+            );
           box(a + 0.086, 0.951, b, 0.024, 0.012, 0.296, gold, 0.171);
           // Embossed stationery, name tents and individual water glasses.
           for (const row of [-1, 0, 1])
@@ -3057,6 +3489,44 @@ export function washington(scene, instrument, camera) {
     box(x, 2.612, -103.607, 1.542, 2.315, 0.039, 0xa79775, 0, 0, 0, 3);
     box(x, 3.902, -103.636, 1.964, 0.113, 0.324, gold);
     gem(x, 4.012, -103.631, 0.639, 0.213, 0.272, gold);
+    // Mirror crowns have an alternating row of gilt lambrequins with
+    // a fan of palm leaves at each corner and a bead on the jamb.
+    for (const side of [-1, 1]) {
+      const u = x + side * 0.837;
+      fillet(u, 2.597, -103.588, 0.085, 2.424, 0.143, gold);
+      for (const dir of [-1, 1]) {
+        const y = 2.579 + dir * 1.087;
+        relief(u, y, -103.503, 0.14, 0.14, 0x996a2a, 0, Math.PI * 0.25, 0, 8);
+        gem(u, y, -103.494, 0.09, 0.111, 0.067, gold);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = side * (0.23 * i + 0.19);
+        gem(
+          x + side * 0.598 + 0.112 * Math.sin(a),
+          3.919 + 0.137 * Math.cos(a),
+          -103.539,
+          0.081,
+          0.263,
+          0.104,
+          gold,
+          0,
+          -a,
+        );
+      }
+    }
+    for (let j = -6; j <= 6; j++)
+      relief(
+        x + j * 0.122,
+        3.777,
+        -103.573,
+        0.084,
+        0.142 + (j % 2 ? 0.048 : 0),
+        gold,
+        0,
+        0,
+        0,
+        8,
+      );
     // Mantel clock and bracket feet. Hands are individual blued-steel inlays.
     box(x, 1.408, -103.581, 0.603, 0.115, 0.19, walnut);
     cyl(x, 1.651, -103.588, 0.398, 0.172, 0.398, gold, 0, 0, halfPI);
@@ -3477,18 +3947,35 @@ export function washington(scene, instrument, camera) {
     group.position,
     [exteriorTrim],
     sightlines,
-    0.28,
-    3.5,
+    0.386,
+    3.49,
   );
   const cullRooms = landmarkVisibility(
     camera,
     group.position,
     [rooms],
     sightlines,
-    0.14,
-    3.19,
+    0.189,
+    3.07,
   );
 
+  // The upper storey and south elevation have opaque glass. The only
+  // clear sight lines between the public rooms and the lawn pass through
+  // the front entrance and Cross Hall doors. Pad the jambs and lintels
+  // generously so a turn on the threshold can never clip nearby trim.
+  const outsideView = new T.Frustum(),
+    doorMatrix = new T.Matrix4();
+  const openings = [
+    new T.Box3(new T.Vector3(54, 1.85, -99.5), new T.Vector3(58, 6.05, -98.5)),
+    ...[40, 72].map(
+      (x) =>
+        new T.Box3(
+          new T.Vector3(x - 0.5, 1.85, -107.4),
+          new T.Vector3(x + 0.5, 6.05, -103.6),
+        ),
+    ),
+  ];
+  const outsideVisible = (door) => outsideView.intersectsBox(door);
   const houseCount = batches.length;
   begin(58, -141, 276);
   const shaft = new T.CylinderGeometry(1.45, 2.13, 1, 4);
@@ -3574,6 +4061,26 @@ export function washington(scene, instrument, camera) {
     }
     const eye = camera?.position || p;
     porticoLevel((eye.x - 56) ** 2 + (eye.z + 108) ** 2);
+    // Only non-casting detail is eligible. Keep the complete masonry
+    // active for both cascades, even when it faces away from the camera.
+    if (
+      camera &&
+      eye.x > 40.58 &&
+      eye.x < 71.42 &&
+      eye.y > 2.11 &&
+      eye.y < 6.18
+    ) {
+      if (eye.z < -117.6) rooms.visible = false;
+      else if (eye.z > -116.4 && eye.z < -99.6 && exteriorTrim.visible) {
+        outsideView.setFromProjectionMatrix(
+          doorMatrix.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          ),
+        );
+        exteriorTrim.visible = openings.some(outsideVisible);
+      }
+    }
     if (rooms.visible) cullRooms();
     if (exteriorTrim.visible) cullTrim();
     const closed = s.bank >= 1e6;

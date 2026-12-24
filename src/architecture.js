@@ -98,17 +98,27 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
   vec3 dir=normalize(vec3(.294,.261,-1.));
-  vec3 windowKey=vec3(3.04,2.246,1.49)*sun*(.14+max(0.,dot(n,dir)));
+  // The tall panes act as a cool area source above the warm sun patch.
+  // A shallower angle catches the illuminated return of the jamb.
+  float side=clamp(abs(n.z)+.53*abs(n.x),0.,1.);
+  vec3 windowKey=(dc?vec3(3.08,2.39,1.69):vec3(3.31,2.25,1.29))*
+                 sun*(.119+max(0.,dot(n,dir)));
   // Pearl plaster bounces more cool sky, warm stucco absorbs blue.
   vec3 lampTint=dc?vec3(1.42,.972,.593):vec3(1.68,.907,.371);
   vec3 tungsten=lampTint*warm*(.81+.34*n.y);
-  vec3 fill=bounce+vec3(.81,1.035,1.25)*sky*(.66+.49*facing);
-  vec3 lit=mix(radiance,.54*radiance+base*(fill+windowKey),inside);
+  vec3 skylight=(dc?vec3(.874,1.052,1.29):vec3(.73,1.073,1.31))*sky;
+  vec3 fill=bounce+skylight*(.542+.54*facing+.198*side);
+  vec3 lit=mix(radiance,.502*radiance+base*(fill+windowKey),inside);
+  // Light reflected by the terrace under the porticoes, most visible
+  // on downward-facing cornices and lintels in shade.
+  lit+=base*(1.-inside)*fade*(1.-evening)*(.082-.071*n.y)*
+       (dc?vec3(1.06,.984,.852):vec3(1.28,.874,.438));
   lit+=base*tungsten*fade;
   // Lamp glints in the polished floor and brass trim, sampled at the
   // mirror direction rather than baked into the colour of the stone.
   if(inside>.0 && gloss>.34){
-    vec3 refl=reflect(normalize(p-cameraPosition),n);
+    vec3 eye=normalize(cameraPosition-p);
+    vec3 refl=reflect(-eye,n);
     vec3 fixture=vec3(54.,4.38,64.);
     if(dc){
       if(local.z<1.) fixture=vec3(abs(local.x)<6.?56.:56.+sign(local.x)*(abs(local.x)>11.?13.5:8.5),5.31,-112.);
@@ -119,16 +129,20 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
       else fixture=vec3(54.+sign(local.x)*(abs(local.x)>14.?17.5:10.5),5.25,64.+8.*clamp(floor(local.z/8.+.5),-1.,1.));
     }
     vec3 ray=fixture-p;
-    float spread=1.-max(0.,dot(refl,normalize(ray)));
+    float range2=max(.012,dot(ray,ray));
+    float spread=1.-clamp(dot(refl,ray*inversesqrt(range2)),0.,1.);
     // A soft pool from the crystal basket and a sharper reflection of
     // the central lamp. Glossy elbows and dark polished floors resolve both.
-    float lobe=spread*mix(49.,188.,gloss);
+    float lobe=spread*mix(56.,249.,gloss)*clamp(.21+.057*range2,.41,1.52);
     float pool=1./(1.+lobe+lobe*lobe*.35);
-    float glint=pool*pool*gloss;
-    float energy=min(1.,.27+2.8*warm);
+    // Two profiles for the outer crystal drops and the central candle.
+    float rim=1./(1.+6.*(lobe-.59)*(lobe-.59));
+    float glint=(pool*pool+.307*rim)*gloss;
+    float energy=min(1.12,.27+2.8*warm)*min(1.19,24./(8.+range2));
     float skySide=max(0.,abs(refl.z)-.5*abs(refl.y));
-    lit+=sheen*inside*gloss*(lampTint*(.96*pool+1.28*glint)*energy+
-          vec3(.44,.48,.56)*sky*skySide);
+    float fresnel=1.-clamp(dot(eye,n),0.,1.);
+    lit+=sheen*inside*gloss*(lampTint*(.78*pool+1.57*glint)*energy+
+          .53*skylight*skySide)*(1.+.66*fresnel*fresnel);
   }
   // Airborne light remains confined to the window transmission volume.
   vec3 dust=vec3(.118,.086,.056)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
@@ -191,8 +205,13 @@ export function roomLighting(s, kind) {
     }else if(px.x>1536. && px.y>682.){
       outgoingLight=diffuseColor.rgb*1.48+outgoingLight*.15;
     }else if(px.x<1024. && px.y>578.){
-      // A small picture light along the upper frame.
-      outgoingLight+=diffuseColor.rgb*vec3(.31,.243,.174)*(1.52-smoothstep(586.,1005.,px.y));
+      // Warm frame lights fall off toward the skirts. The narrow
+      // shadow from the inner rail follows all four edges of the oil.
+      vec2 edge=abs(vec2(fract(px.x/256.),(px.y-584.)/432.)-.5);
+      float cut=1.-.241*smoothstep(.392,.473,max(edge.x,edge.y*.96));
+      float wash=(1.-smoothstep(.034,.52,edge.x))*(1.-smoothstep(605.,980.,px.y));
+      outgoingLight=outgoingLight*cut+diffuseColor.rgb*
+          (vec3(.158,.137,.112)+vec3(.53,.391,.248)*wash);
     }
   #endif
   outgoingLight*=floorContact(vSite,playerPos);`
@@ -244,6 +263,9 @@ const finishGLSL = `
     q*=vec2(cfg.y,(axes.z>axes.x?shape.z:shape.x)<0.?-cfg.y:cfg.y);
   }
   if(ft==2 && !floorPlane)q=plan.yx*.36;
+  // Continue the veneer along a drawer face but shift the grain on
+  // separate banks of cabinetry to avoid identical runs of walnut.
+  if(ft==7 && !floorPlane)q.x+=.473*floor((front?fP.z:fP.x)*.34);
   if(ft==18)q=plan*vec2(1.12,.86);
   if(ft==3||ft==17)q.y=clamp((fP.y-.3)*.255,.03,.97);
   if(ft==5||ft==6)q+=vec2(.5);
@@ -284,6 +306,11 @@ const finishGLSL = `
       pigment*=mix(vec3(.78,.81,.835),vec3(1.02,1.,.983),smoothstep(.42,1.,tone));
       roughnessFactor=clamp(.21+.25*(1.-tone)+.15*abs(grad.y),.16,.46);
     }
+  }else if(ft==1){
+    // Mineral deposits accumulate in the channel of each barrel tile.
+    float oxide=smoothstep(.67,1.13,tone);
+    pigment*=mix(vec3(.853,.734,.611),vec3(1.052,1.117,1.124),oxide);
+    roughnessFactor=clamp(.802-.256*oxide+.17*abs(grad.y),.48,.88);
   }else if(ft==3){
     vec3 rr=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     float sky=smoothstep(-.13,.26,rr.y);
@@ -300,6 +327,11 @@ const finishGLSL = `
     float openPore=1.-smoothstep(.55,1.14,tone);
     pigment*=mix(vec3(1.05,1.,.99),vec3(.903,.79,.69),openPore);
     roughnessFactor=.218+.206*openPore+.105*abs(grad.y);
+    if(ft==7){
+      float fibre=abs(grad.y)*.72+.22*(1.-nv);
+      pigment+=vec3(.078,.033,.01)*fibre;
+      roughnessFactor=clamp(roughnessFactor-.058*fibre,.171,.435);
+    }
     if(ft==16){
       pigment=mix(pigment,vec3(.61,.314,.106),gilt*.79);
       roughnessFactor-=.054*gilt;
@@ -332,8 +364,12 @@ const waterfront = `
     vec3 ink=texture2D(museumMap,vColor.xy).rgb;
     bool screen=fKind>23.5;
     normal=normalize(mat3(viewMatrix)*shape);
-    diffuseColor.rgb=ink*(screen?.21:.98);
-    totalEmissiveRadiance=ink*(screen?1.28:.082);
+    // A shaded top rail and reflected light from the gilded liner.
+    vec2 crop=(vColor.xy*vec2(2048.,1024.)-vec2(1032.,8.))/vec2(512.,340.);
+    vec2 skirt=abs(fract(crop)-vec2(.484,.476));
+    float giltLight=(1.-smoothstep(.28,.489,skirt.x))*(1.-smoothstep(.05,.79,fract(crop.y)));
+    diffuseColor.rgb=ink*(screen?.21:1.-.235*smoothstep(.389,.471,max(skirt.x,skirt.y)));
+    totalEmissiveRadiance=ink*(screen?vec3(1.28):vec3(.09)+vec3(.422,.264,.149)*giltLight);
     roughnessFactor=screen?.19:.6;
     metalnessFactor=0.;
   }else if(ft==10){
@@ -401,11 +437,21 @@ export function architecturalMaterial(instrument, kind = "estate") {
         `
       #include <begin_vertex>
       fP=position;fN=normal;fKind=finish;
-      ${outside ? `
+      ${
+        outside
+          ? `
       #ifdef USE_COLOR
-        if(finish<22.5)vColor.rgb*=vColor.rgb;
+        if(finish<22.5){
+          vColor.rgb*=vColor.rgb;
+        }else{
+          vec3 bytes=floor(color.rgb*255.+.5);
+          vColor.xy=(bytes.xy*16.+vec2(floor(bytes.z/16.),mod(bytes.z,16.)))/vec2(4096.,2048.);
+          vColor.z=0.;
+        }
       #endif
-      ` : ""}
+      `
+          : ""
+      }
       ${
         civic
           ? `

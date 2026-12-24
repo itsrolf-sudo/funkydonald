@@ -384,6 +384,7 @@ export function landmarkVisibility(
   occluders,
   guard = 0,
   cellSize = 3,
+  trackVisibility = false,
 ) {
   if (!camera) return () => {};
   const walls = occluders.map(([x, plane, left, right, h]) => ({
@@ -404,9 +405,12 @@ export function landmarkVisibility(
         !mesh.geometry.attributes.finish
       )
         return;
-      batches.push(cellsFor(mesh, offset, cellSize, guard, extent));
+      const pack = cellsFor(mesh, offset, cellSize, guard, extent);
+      if (trackVisibility) pack.mesh = mesh;
+      batches.push(pack);
     });
-  if (guard > 0) return streetView(camera, walls, batches, guard, extent);
+  if (guard > 0)
+    return streetView(camera, walls, batches, guard, extent, trackVisibility);
   const frustum = new T.Frustum(),
     view = new T.Matrix4(),
     last = new T.Matrix4();
@@ -428,7 +432,7 @@ export function landmarkVisibility(
 // The cached frustum includes all positions in a small eye box, and all
 // rotations inside a short arc. Occlusion uses the opposite rule. A wall
 // hides an object only if it covers it from every corner of the eye box.
-function streetView(camera, walls, batches, guard, extent) {
+function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   const eye = new T.Vector3(Infinity, 0, 0),
     rotation = new T.Quaternion();
   const projection = new T.Matrix4(),
@@ -481,13 +485,28 @@ function streetView(camera, walls, batches, guard, extent) {
   }
   const lower = (n, d) => n / (n > 0 ? d - guard : d + guard);
   const upper = (n, d) => n / (n < 0 ? d - guard : d + guard);
+  // Palm Beach has independent distance and campaign gates for rooms,
+  // furnishings and grounds. Skip their index work while closed. A newly
+  // opened batch must become current even with a motionless camera.
+  const gated = trackVisibility && batches.length <= 31;
+  let lastMask = 0;
   return () => {
+    let mask = -1;
+    if (gated) {
+      mask = 0;
+      for (let i = 0; i < batches.length; i++) {
+        const m = batches[i].mesh;
+        if (m.visible && m.parent?.visible !== false) mask |= 1 << i;
+      }
+    }
     if (
+      !(mask & ~lastMask) &&
       eye.distanceToSquared(camera.position) < guard * guard &&
       Math.abs(rotation.dot(camera.quaternion)) > cosHalf &&
       projection.equals(camera.projectionMatrix)
     )
       return;
+    lastMask = mask;
     eye.copy(camera.position);
     rotation.copy(camera.quaternion);
     projection.copy(camera.projectionMatrix);
@@ -528,6 +547,8 @@ function streetView(camera, walls, batches, guard, extent) {
       w.t = upper(w.top - eye.y - guard, d);
       active.push(w);
     }
-    for (const compact of batches) compact(visible, eye);
+    for (let i = 0; i < batches.length; i++) {
+      if (mask & (1 << i)) batches[i](visible, eye);
+    }
   };
 }

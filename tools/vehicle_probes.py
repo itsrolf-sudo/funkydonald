@@ -17,7 +17,15 @@ if (fKind>22.5 && fKind<24.5){
   vec3 art=pow(texture(museumMap,C.xy).rgb,vec3(2.2));
   diffuseColor.rgb=art*(fKind>23.5?.21:.98);
   normal=normalize(fN);
-  totalEmissiveRadiance=art*(fKind>23.5?1.28:.082);
+  vec2 px=C.xy*vec2(2048.,1024.);
+  float frame=0.;
+  if(px.x<1024. && px.y>578.){
+    frame=(1.-smoothstep(.034,.52,abs(fract(px.x/256.)-.5)))*(1.-smoothstep(605.,980.,px.y));
+  }else if(px.x>=1024.){
+    vec2 crop=fract((px-vec2(1032.,8.))/vec2(512.,340.));
+    frame=(1.-smoothstep(.28,.489,abs(crop.x-.484)))*(1.-smoothstep(.05,.79,crop.y));
+  }
+  totalEmissiveRadiance=art*(fKind>23.5?vec3(1.28):vec3(.098)+vec3(.431,.318,.162)*frame);
   metalnessFactor=0.;roughnessFactor=fKind>23.5?.19:.6;
 }
 """
@@ -141,6 +149,12 @@ sky+=channel(.067*np.sin(24*y+2*np.sin(x*8)+z*12)+.056*np.cos(36*y+np.sin(z*18))
 sky=np.where(channel(y<0),[.126,.149,.065],sky)
 def capture(vao,eye):
     result=sky.copy()
+    if not civic and eye[2]>0:
+        # Warm coastal haze with a cooler zenith and reflected sky below
+        # the water line on the ocean side of the Palm Beach captures.
+        horizon=np.exp(-np.square(y/.155))
+        result+=channel(horizon)*[.082,.114,.136]+channel(elevation)*[-.053,.042,.139]
+        result=np.where(channel((y<0)&(x>.49)),[.039,.203,.212],result)
     p["cameraPosition"].value=eye
     for face,side,up,active,rows,cols in axes:
         f.clear(0,0,0,0)

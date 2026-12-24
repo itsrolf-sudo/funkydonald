@@ -1,3 +1,4 @@
+import { readCivicInk } from "../src/civic.js";
 import { SUN } from "../src/land.js";
 import {
   landmarkVisibility,
@@ -92,8 +93,11 @@ scene.traverse((mesh) => {
   for (let i = 0; i < finish.count; i++) {
     const f = finish.getX(i);
     if (f !== 23 && f !== 24) continue;
-    const u = color.getX(i) * 2048,
-      v = color.getY(i) * 1024;
+    const ink = [color.getX(i), color.getY(i), color.getZ(i)];
+    readCivicInk(ink, 0, f, true);
+    const u = ink[0] * 2048,
+      v = ink[1] * 1024;
+    assert(Number.isInteger(u) && Number.isInteger(v));
     let id = f === 23 ? 16 : 21;
     for (; id <= (f === 23 ? 20 : 23); id++) {
       const [x, y, w, h] = paintingRect(id);
@@ -114,10 +118,7 @@ for (const name of [
   assert(geometry.userData.resortPigment);
   const { color, finish } = geometry.attributes;
   assert(color.normalized);
-  assert.equal(
-    color.array.BYTES_PER_ELEMENT,
-    finish.array.some((id) => id >= 23) ? 2 : 1,
-  );
+  assert.equal(color.array.BYTES_PER_ELEMENT, 1);
 }
 assert.equal(home.fountains.length, 3);
 assert.equal(city.fountains.length, 2);
@@ -292,6 +293,45 @@ for (const dest of [
       }
       assert.equal(hit, ((x / 4) % 2 === 0) === z > 0);
     }
+  }
+}
+// Unlock a room with the camera stationary after looking away from
+// the geometry. Both a hidden mesh and a hidden parent must wake up.
+{
+  const view = new T.PerspectiveCamera(40, 1, 0.1, 60);
+  const wing = new T.Group();
+  const panel = new T.Mesh(
+    new T.PlaneGeometry(2, 2),
+    new T.MeshBasicMaterial(),
+  );
+  panel.geometry.setAttribute(
+    "finish",
+    new T.Uint8BufferAttribute([1, 1, 1, 1], 1),
+  );
+  wing.add(panel);
+  const update = landmarkVisibility(
+    view,
+    new T.Vector3(),
+    [wing],
+    [],
+    0.255,
+    3.62,
+    true,
+  );
+  view.position.z = 4;
+  for (const item of [panel, wing]) {
+    view.lookAt(0, 0, 8);
+    view.updateMatrixWorld();
+    update();
+    assert.equal(panel.geometry.drawRange.count, 0);
+    item.visible = false;
+    view.lookAt(0, 0, 0);
+    view.updateMatrixWorld();
+    update();
+    assert.equal(panel.geometry.drawRange.count, 0);
+    item.visible = true;
+    update();
+    assert.equal(panel.geometry.drawRange.count, 6);
   }
 }
 console.log(

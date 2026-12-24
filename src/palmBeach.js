@@ -201,6 +201,74 @@ export function portals(b) {
       tile(b, 2.058 * a, 1.096 + i * 0.449, -12.311, 0.163, pi);
     stamp(cove, coralLight, 20, a * 3.3, 2.755, 12.45, 1.143, 1.19, 1);
   }
+  // Raked copper ribs below the cathedral fanlights and folded acanthus
+  // sprays to either side of the roundel. The leaves emerge from the
+  // arch spring rather than crossing the path through the twin doors.
+  for (const s of sides) {
+    for (let i = -2; i <= 2; i++) {
+      const a = i * 0.536;
+      panel(
+        gold,
+        8,
+        s * 3.3 + 0.46 * Math.sin(a),
+        4.15 + 0.195 * Math.cos(a),
+        12.328,
+        0.028,
+        0.422 * (1 + 0.913 * Math.sin(a) ** 2),
+        1,
+        0,
+        0,
+        -Math.atan2(0.97 * Math.sin(a), 0.49 * Math.cos(a)),
+      );
+      const angle = i * 0.58;
+      stamp(
+        foliate,
+        i % 2 ? gold : honey,
+        8,
+        s * (1.04 + 0.48 * Math.sin(angle)),
+        1.077 + 0.184 * Math.cos(angle),
+        -12.262,
+        0.634,
+        0.837,
+        0.722,
+        0,
+        pi,
+        s * angle,
+      );
+    }
+    stamp(
+      bloom,
+      bronze,
+      8,
+      s * 1.04,
+      1.046,
+      -12.268,
+      0.185,
+      0.174,
+      0.384,
+      0,
+      pi,
+    );
+    // Thin muntins follow the brass leading on the rectangular bays.
+    panel(bronze, 8, 3.3 * s, 4.157, 12.345, 1.956, 0.047);
+    for (const x of [2.71, 6.4]) {
+      for (const k of sides)
+        panel(
+          iron,
+          8,
+          x * s + k * 0.093,
+          2.335,
+          -13.037,
+          0.022,
+          0.421,
+          1,
+          0,
+          pi,
+          0.075 * k,
+        );
+      panel(iron, 8, x * s, 2.197, -13.055, 0.31, 0.028, 1, 0, pi);
+    }
+  }
   const trim = [
     [-12.206, pi, 4.4],
     [14.82, 0, 4.56],
@@ -227,7 +295,7 @@ const bracket = new T.Shape()
 const corbel = new T.ExtrudeGeometry(bracket, {
   depth: 0.24,
   bevelEnabled: false,
-  curveSegments: 4,
+  curveSegments: 3,
 })
   .translate(0, 0, -0.12)
   .rotateY(-half);
@@ -285,6 +353,22 @@ export function belvedere(b) {
         yaw,
       );
       panel(fossil, 20, ...point(u, 17.579, 2.84), 1.692, 0.11, 1, 0, yaw);
+      for (const y of [9.9, 12.28]) {
+        panel(honey, 20, ...point(u, y, 3.247), 0.844, 0.054, 1, 0, yaw);
+      }
+      // Glazed cobalt accents on the ashlar above each opening.
+      stamp(
+        fan,
+        blue,
+        3,
+        ...point(u, 13.061, 3.22),
+        0.364,
+        0.234,
+        0.055,
+        0,
+        yaw,
+      );
+      panel(bronze, 8, ...point(u, 13.153, 3.244), 0.044, 0.23, 1, 0, yaw);
       // Reveal each arch behind its outer molding. The hollow upper storey
       // remains visible from both axes in the silhouette.
       for (const k of sides) {
@@ -499,7 +583,90 @@ export function carvedHall(b) {
       stamp(cross, coralLight, 2, x, 0.042, z, 0.319, 0.319, 0.01, -half);
     }
   }
+  // Swagged brocade lambrequins in the arcade bays. The top edge
+  // tucks into the carved capitals, clear of the mirror and enamel.
+  for (const s of sides) {
+    const yaw = -half * s;
+    for (const z of [-4, 4]) {
+      for (const k of sides) {
+        stamp(
+          draped,
+          bronze,
+          8,
+          6.508 * s,
+          4.039,
+          z + 0.581 * k,
+          0.643,
+          1.29,
+          0.674,
+          0,
+          yaw,
+        );
+        stamp(
+          draped,
+          garnet,
+          22,
+          6.492 * s,
+          4.079,
+          z + 0.581 * k,
+          0.648,
+          1.259,
+          0.708,
+          0,
+          yaw,
+        );
+      }
+      stamp(pendant, gold, 8, 6.462 * s, 4.08, z, 0.462, 0.668, 0.397, 0, yaw);
+    }
+    for (let i = -5; i <= 5; i++) {
+      const z = i * 2.027;
+      // Slim rhombus-shaped verde antique tesserae join the gilt border.
+      panel(jade, 2, 2.238 * s, 0.036, z, 0.284, 0.284, 1, -half, pi / 4);
+      panel(bronze, 8, 2.238 * s, 0.038, z, 0.156, 0.156, 1, -half, pi / 4);
+      for (const k of sides)
+        panel(
+          0x693f29,
+          2,
+          2.238 * s,
+          0.036,
+          z + k * 0.524,
+          0.031,
+          0.783,
+          1,
+          -half,
+        );
+    }
+  }
   for (const z of [-5.2, 0, 5.2]) {
+    // Individual colored glass pendants and a rising gilded fan crown
+    // link the outer ring visually to the canopy at the ceiling.
+    for (let i = 0; i < 8; i++) {
+      const a = i * pi * 0.25 + 0.393;
+      stamp(
+        foliate,
+        i % 2 ? honey : gold,
+        8,
+        0.876 * Math.sin(a),
+        4.041,
+        z + 0.876 * Math.cos(a),
+        0.724,
+        0.639,
+        0.666,
+        -0.53,
+        a,
+      );
+      stamp(
+        jewel,
+        i % 2 ? 0xffddad : 0xffbe72,
+        9,
+        1.121 * Math.sin(a),
+        3.844,
+        z + 1.121 * Math.cos(a),
+        0.037,
+        0.119,
+        0.037,
+      );
+    }
     // A cut-crystal central bulb and pierced lower crown.
     stamp(pearl, 0xffde9f, 9, 0, 3.756, z, 1.179, 1.39, 1.179);
     for (let i = 0; i < 12; i++) {
@@ -854,6 +1021,61 @@ export function suites(b) {
       }
     }
   }
+  // Embroidered throw with a wide scalloped silk braid and concentric
+  // blossoms. Gold piping follows the tester across the top.
+  for (let i = -4; i <= 4; i++) {
+    const u = -17.5 + i * 0.38;
+    stamp(
+      i % 2 ? cross : bloom,
+      0xda9749,
+      19,
+      u,
+      1.066,
+      -9.227,
+      0.177,
+      0.249,
+      0.009,
+      -half,
+    );
+    stamp(
+      cross,
+      garnet,
+      22,
+      u,
+      1.071,
+      -9.227,
+      0.111,
+      0.165,
+      0.002,
+      -half,
+      pi / 4,
+    );
+    panel(honey, 8, u, 3.259, -8.257, 0.125, 0.125, 1, 0, 0, pi / 4);
+  }
+  for (const s of sides) {
+    const u = -17.5 + s * 0.456;
+    stamp(draped, 0xcd935a, 22, u, 1.396, -9.967, 0.213, 0.595, 0.052);
+    stamp(jewel, gold, 8, u, 1.281, -9.958, 0.045, 0.083, 0.027);
+  }
+  // Gold liner and chain of light under each plaster salon cornice.
+  for (const x of [-17.5, -10.5, 10.5, 17.5]) {
+    for (const z of [-8, 0, 8]) {
+      for (const k of sides) {
+        panel(
+          0xfde7b6,
+          9,
+          x,
+          4.353,
+          z + k * 3.72,
+          6.717,
+          0.028,
+          1,
+          0,
+          k > 0 ? pi : 0,
+        );
+      }
+    }
+  }
   // A sunburst on the private cinema's screen, echoing the entrance.
   stamp(bloom, bronze, 8, -17.5, 2.45, 4.57, 0.816, 0.816, 0.442);
   stamp(bloom, walnut, 18, -17.5, 2.45, 4.59, 0.703, 0.703, 0.47);
@@ -901,6 +1123,8 @@ const trim = surface(
   [0, 5, 1, 5, 6, 1, 1, 6, 2, 6, 7, 2, 2, 7, 3, 7, 8, 3, 3, 8, 4, 8, 9, 4],
 );
 const tray = new T.CylinderGeometry(1, 1, 1, 16);
+const drink = new T.CylinderGeometry(1, 0.768, 1, 10, 1, true);
+const lime = new T.CircleGeometry(1, 8);
 export function parasol({ stamp, rod }, x, z) {
   for (let i = 0; i < 12; i++) {
     const a = (i * pi) / 6;
@@ -917,12 +1141,49 @@ export function parasol({ stamp, rod }, x, z) {
       true,
     );
   }
+  // Laminated teak seat-support rails with brass adjusting pins.
+  for (const k of sides) {
+    const centre = z + k * 0.806;
+    for (const s of sides) {
+      const v = centre + s * 0.377;
+      rod(cedar, 7, [x + 0.286, 0.357, v], [x + 1.138, 0.974, v], 0.057, true);
+      rod(honey, 8, [x + 0.803, 0.358, v], [x + 0.917, 0.796, v], 0.039, true);
+      stamp(
+        lime,
+        gold,
+        8,
+        x + 0.907,
+        0.813,
+        v + s * 0.035,
+        0.048,
+        0.048,
+        1,
+        0,
+        s > 0 ? 0 : pi,
+      );
+    }
+  }
   // Table fitted to the existing support pole, clear of both loungers.
   stamp(tray, cedar, 7, x, 0.621, z, 0.367, 0.068, 0.367);
   stamp(tray, fossil, 2, x, 0.661, z, 0.354, 0.026, 0.354);
   for (const k of sides) {
-    stamp(tray, blue, 3, x + 0.203 * k, 0.785, z, 0.073, 0.226, 0.073);
-    stamp(tray, coral, 3, x + 0.203 * k, 0.899, z, 0.067, 0.009, 0.067);
+    const u = x + 0.203 * k;
+    stamp(drink, blue, 3, u, 0.785, z, 0.073, 0.226, 0.073);
+    stamp(
+      lime,
+      k > 0 ? 0xe98944 : 0xfece6c,
+      3,
+      u,
+      0.898,
+      z,
+      0.073,
+      0.073,
+      1,
+      -half,
+    );
+    stamp(lime, 0x86aa35, 19, u, 0.906, z - 0.061, 0.052, 0.052, 1, 0, 0);
+    stamp(lime, 0xffee88, 19, u, 0.906, z - 0.06, 0.042, 0.042, 1, 0, 0);
+    stamp(lime, 0x86aa35, 19, u, 0.906, z - 0.063, 0.052, 0.052, 1, 0, pi);
     rod(
       silk,
       0,
@@ -998,6 +1259,39 @@ export function strongRoom({ stamp, box, panel }, s) {
         0,
         yaw,
         pi / 4,
+      );
+    }
+  }
+  // Deco chevrons on the ceiling and a central rib inside each
+  // side pilaster pick up the continuous working lights.
+  for (const j of [-4, -2, 0, 2, 4]) {
+    const v = j * 2;
+    panel(0xaf8241, 8, s * 11.585, 4.488, v, 0.474, 3.883, 1, 0, -s * half);
+    stamp(
+      bloom,
+      gold,
+      8,
+      s * 11.54,
+      5.953,
+      v,
+      0.294,
+      0.365,
+      0.245,
+      0,
+      -s * half,
+    );
+    for (const k of sides) {
+      panel(
+        bronze,
+        8,
+        s * 3.14,
+        7.773,
+        v + 0.425 * k,
+        1.827,
+        0.118,
+        1,
+        half,
+        s * k * 0.446,
       );
     }
   }

@@ -36,13 +36,18 @@ vec3 transmittedGarden(vec3 p, vec3 ray) {
   bool dc=p.z<0.;
   vec3 q=p-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
   int id=(!dc && q.x>20.)?27:((dc?10:25)+(q.z>0.?1:0));
-  vec3 r=q+ray*31.-captureEye[id];
-  r.y=r.y*.89-1.24;
+  // The lawn and nearby palms present different focal distances.
+  // Keep lateral movement at the window, compress only the far canopy.
+  vec3 r=q+ray*(id==27?19.:dc?32.:27.)-captureEye[id];
+  r.y=r.y*.92-(id==27?.45:1.06);
   r/=max(1e-5,dot(abs(r),vec3(1.)));
   vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
   vec2 cell=vec2(id%7,id/7);
   vec3 garden=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),.15).rgb;
-  vec3 daylight=vec3(.085,.107,.111)+garden*garden*vec3(2.96,3.16,3.39);
+  vec3 daylight=vec3(.061,.073,.093)+garden*garden*
+      (dc?vec3(2.68,2.94,3.02):vec3(2.88,3.24,3.39));
+  // The thin curtain scatters high sky more than low garden detail.
+  daylight+=vec3(.086,.096,.12)*smoothstep(.0,.47,ray.y);
   return mix(daylight,vec3(.026,.057,.119)+garden*vec3(.061,.138,.256),evening);
 }
 vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
@@ -87,7 +92,7 @@ vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
   r/=max(1e-5,dot(abs(r),vec3(1.)));
   vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
   vec2 cell=vec2(id%7,id/7);
-  float mip=clamp(rough*5.5+length(p-cameraPosition)*.025-.29,.3,2.95);
+  float mip=clamp(rough*rough*9.6+length(p-cameraPosition)*.027-.06,.2,2.8);
   vec3 sampled=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),mip).rgb;
   return sampled*sampled*3.*mix(vec3(1.),outer?vec3(.22,.3,.42):vec3(1.04,.86,.69),evening);
 }`;
@@ -96,6 +101,17 @@ export const reflectFinish = `
   bool pool=ft==10 && fP.x<31. && axes.y>.63;
   bool glaze=ft==3 || ft==17;
   bool metal=ft==8;
+  if(ft==9 && fP.y>2.32){
+    // A lit crystal drop transmits the candle core, with a cool reflection
+    // on the bevel. The direction changes from facet to facet as we move.
+    vec3 flashRay=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    float align=abs(dot(flashRay,vec3(.294,.478,-.828)));
+    float spark=smoothstep(.859,.997,align);
+    float bevel=1.-nv;
+    float proximity=1.-smoothstep(8.,22.,length(vViewPosition));
+    vec3 prism=vec3(.622,.873,1.24)*(bevel*bevel+.86*spark*spark);
+    outgoingLight+=prism*proximity*(.59+.27*evening);
+  }
   bool polished=(ft==2 || ft==16 || ft==7 || ft==18) && floorPlane;
   if((pool || glaze || metal || polished) && dot(vViewPosition,vViewPosition)<48.*48.){
     vec3 R=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
@@ -104,7 +120,11 @@ export const reflectFinish = `
     grazing*=grazing;
     float nearWeight=1.-smoothstep(34.,48.,length(vViewPosition));
     vec3 reflection=galleryLight(vSite,R,roughnessFactor,pool);
-    if(ft==17)outgoingLight=mix(outgoingLight,transmittedGarden(vSite,normalize(vSite-cameraPosition)),.91*nearWeight);
+    if(ft==17){
+      vec3 view=normalize(vSite-cameraPosition);
+      vec3 through=transmittedGarden(vSite,normalize(view+vec3(grad.x,grad.y,0.)*.096));
+      outgoingLight=mix(outgoingLight,through,.9*nearWeight);
+    }
     if(ft==3 && axes.y<.2 && length(vViewPosition)<29.){
       // Opposite ray through the glazing. Move the sample beyond the
       // exterior wall and project it into the furnished room behind it.
@@ -114,15 +134,22 @@ export const reflectFinish = `
       vec3 extent=dc?vec3(15.62,4.3,8.71):vec3(20.66,4.85,11.57);
       vec3 pane=vSite-origin;
       float level=1.-smoothstep(extent.y+.05,extent.y+.31,pane.y);
-      vec3 local=clamp(pane,-extent,extent);
       vec3 look=normalize(vSite-cameraPosition);
+      // Travel through the reveal to the interior plane. Project both
+      // sash and side glazing into the appropriate room at oblique angles.
+      float dz=front?abs(pane.z)-extent.z:abs(pane.x)-extent.x;
+      float dep=clamp(dz/max(.23,abs(front?look.z:look.x)),0.,.87);
+      vec3 local=clamp(pane+look*dep,-extent,extent);
       float pass=(1.-smoothstep(15.,29.,length(vViewPosition)))*level;
       vec3 behind=galleryLight(origin+local,look,.144,false);
-      vec3 reveal=behind*mix(vec3(.32,.39,.44),vec3(1.09,.804,.57),evening);
+      vec3 reveal=behind*mix(vec3(.401,.453,.484),vec3(1.16,.883,.651),evening);
       outgoingLight=mix(outgoingLight,outgoingLight*.35+reveal,pass*(1.-grazing));
     }
     vec3 f0=metal?diffuseColor.rgb*.887:vec3(pool?.086:glaze?.162:ft==2?.096:.062);
-    vec3 f=mix(f0,vec3(metal?.95:glaze?.61:.47),grazing)*nearWeight;
+    // Preserve the grazing glint along the edge of marble while
+    // keeping rougher veins and damaged gold leaf less reflective.
+    float energy=1.-roughnessFactor*(glaze?.19:.57);
+    vec3 f=mix(f0*energy,vec3(metal?.96:glaze?.692:.585),grazing)*nearWeight;
     outgoingLight=outgoingLight*(1.-f*(metal?.14:.68))+reflection*f;
   }
 `;

@@ -63,7 +63,6 @@ export function builder(material) {
   const channel = packed
     ? (v) => Math.round(Math.sqrt(v) * 65535)
     : (v) => Math.round(v * 65535);
-  let prints = false;
   let v = [],
     f = [],
     color = [],
@@ -95,7 +94,6 @@ export function builder(material) {
     const red = channel(c.r),
       green = channel(c.g),
       blue = channel(c.b);
-    if (g.userData.print) prints = true;
     const { unique, order } = profile(g);
     for (const j of unique) {
       p.fromBufferAttribute(position, j).applyMatrix4(m);
@@ -134,17 +132,19 @@ export function builder(material) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
     g.setAttribute("normal", new T.Int8BufferAttribute(ns, 3, true));
-    if (civic) {
-      // Fixed art fits in two 12-bit coordinates, aligned to half-texels
-      // on the 1536 x 1024 atlas. Split each into eight high and four
+    if (packed) {
+      // Both art sheets fit two 12-bit coordinates at half-texel steps.
+      // All panels have a gutter. Split each into eight high and four
       // low bits. Flags also carry wind weights, so keep those batches
       // at 16 bits and leave the flag's three channels untouched.
-      const flags = f.includes(27);
+      const flags = civic && f.includes(27);
+      const start = civic ? 24 : 23;
+      const width = civic ? 3072 : 4096;
       const scale = flags ? 257 : 1;
       for (let i = 0; i < f.length; i++) {
         const j = i * 3;
-        if (f[i] >= 24 && f[i] < 27) {
-          const u = Math.round((color[j] * 3072) / 65535);
+        if (f[i] >= start && f[i] < 27) {
+          const u = Math.round((color[j] * width) / 65535);
           const v = Math.round((color[j + 1] * 2048) / 65535);
           color[j] = (u >> 4) * scale;
           color[j + 1] = (v >> 4) * scale;
@@ -155,16 +155,11 @@ export function builder(material) {
       }
       const Attr = flags ? T.Uint16BufferAttribute : T.Uint8BufferAttribute;
       g.setAttribute("color", new Attr(color, 3, true));
-      g.userData.civicInk = true;
-    } else if (packed && !prints) {
-      for (let i = 0; i < color.length; i++)
-        color[i] = Math.round(color[i] / 257);
-      g.setAttribute("color", new T.Uint8BufferAttribute(color, 3, true));
+      if (civic) g.userData.civicInk = true;
+      else g.userData.resortPigment = true;
     } else {
       g.setAttribute("color", new T.Uint16BufferAttribute(color, 3, true));
     }
-    prints = false;
-    if (packed && !civic) g.userData.resortPigment = true;
     g.setAttribute("finish", new T.Uint8BufferAttribute(f, 1));
     g.setIndex(indices);
     v = [];

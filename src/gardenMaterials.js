@@ -61,7 +61,10 @@ export function gardenLight(shader, kind) {
         vec3 tint=coat.rgb*mix(vec3(1.),detail,.18+.59*turf);
         // Adjacent mowing passes bend the lawn in alternating directions.
         vec2 swath=vSite.z<0.?vec2(.82,.57):vec2(.33,-.94);
-        tint*=1.+.049*turf*sin(dot(swath,vSite.xz)*2.64);
+        float stripe=sin(dot(swath,vSite.xz)*2.64);
+        float roll=dot(normalize(cameraPosition-vSite).xz,swath);
+        // Bent grass reflects more strongly toward the mower's return.
+        tint*=1.+turf*stripe*(.031+.065*roll);
         // Resolve the narrow raked joints lost to the distant paving bake.
         // Follow the exact course spacing and the radial fountain paving
         // in garden_ground.py. Reuse the terrain normal for stone pores.
@@ -84,12 +87,22 @@ export function gardenLight(shader, kind) {
           vec2 index=p/vec2(.78,.47);
           index.x+=mod(floor(index.y),2.)*.5;
           vec2 seam=(fract(index+.5)-.5)*vec2(.78,.47);
-          if(roundPaving)seam=vec2((fract(radius*2.4+.5)-.5)/2.4,.1);
+          // Lay the coping in concentric runs of alternating lengths.
+          // Shift the seam by half a block at each successive course.
+          if(roundPaving){
+            float row=floor(radius*2.4), blocks=8.+4.*row;
+            float angle=atan(delta.y,delta.x+.00001)*.15915494;
+            index=vec2(radius*2.4,blocks*angle+row*.5);
+            seam=(fract(index+.5)-.5)*vec2(.416667,radius*6.283185/blocks);
+          }
           float pixel=clamp(dot(vViewPosition,vViewPosition)*.000052,.002,.019);
           vec2 cut=1.-smoothstep(vec2(.001),vec2(.014+pixel),abs(seam));
           tint*=1.-course*.26*max(cut.x,cut.y)*(.003/(.003+pixel));
+          vec2 tile=floor(index);
+          float fossil=fract(dot(tile,vec2(.239147,.635237)));
+          tint*=1.+course*.065*(fossil-.5);
           relief=seam*cut;
-          if(roundPaving)relief=delta*relief.x/max(radius,.1);
+          if(roundPaving)relief=(delta*relief.x+vec2(-delta.y,delta.x)*relief.y)/max(radius,.1);
           relief*=course*(.27/(.003+pixel));
         }
         diffuseColor.rgb=mix(diffuseColor.rgb,tint,location.z);
@@ -147,8 +160,14 @@ export function plantedMaterial(instrument) {
       vec3 anchor=(modelMatrix*vec4(instanceMatrix[3].xyz,1.)).xyz;
       float patchTint=fract(dot(anchor.xz,vec2(.744,.561)))-.5;
       vEnergy=finish.y*(vec3(1.)+patchTint*vec3(.18,-.06,-.14));
-      if(tile==14.)vEnergy*=vec3(1.,1.1,1.17);
-      transformed.x+=(tile>12.?.025:.039)*wave(anchor.xz+anchor.y*.7)*uv.y*uv.y;
+      if(tile==14.)vEnergy*=vec3(1.,1.12,1.13);
+      // Distinguish new sunlit growth from the shaded shoots near the
+      // bed. Keep the upper foliage moving with the meadow breeze.
+      float openAir=smoothstep(.03,.91,uv.y);
+      vEnergy*=mix(vec3(.81,.919,1.058),vec3(1.065,1.023,.93),openAir);
+      float gust=wave(anchor.xz+anchor.y*.7)*uv.y*uv.y;
+      transformed.x+=(tile>12.?.025:.039)*gust;
+      transformed.z+=gust*(uv.x-.5)*.052;
     `,
       );
     s.fragmentShader =
@@ -171,15 +190,20 @@ export function plantedMaterial(instrument) {
           `
       #include <normal_fragment_maps>
       vec3 upView=mat3(viewMatrix)*vec3(0.,1.,0.);
-      normal=normalize(normal*.53+upView*.82-vec3(clamp(contour,vec2(-.15),vec2(.15)),0.));
+      vec2 edgeSlope=clamp(contour,vec2(-.18),vec2(.18));
+      normal=normalize(normal*.53+upView*.82-vec3(edgeSlope,0.)*1.21);
       float edge=1.-max(.0,dot(normal,normalize(vViewPosition)));
       // Give waxy upper leaves a cooler sky glint. Retain the direct
       // light's shadowed transmission and darken the clump at the soil.
       float leaf=smoothstep(.012,.14,petals.g-petals.r);
       float crown=smoothstep(.01,.84,vBed.w);
-      diffuseColor.rgb*=.83+.17*crown;
-      totalEmissiveRadiance+=diffuseColor.rgb*(.048+.124*vBed.w+.09*edge)
-        +vec3(.029,.043,.061)*edge*edge*leaf*crown*(.64+.48*vein);
+      float tissue=smoothstep(.018,.39,vein);
+      diffuseColor.rgb*=.81+.125*crown+.081*tissue;
+      // The thin edge of a petal transmits warmer light. Waxy leaves
+      // receive cool sky light on the ridge of the folded blade.
+      float rim=edge*edge*crown;
+      totalEmissiveRadiance+=diffuseColor.rgb*(.048+.124*vBed.w+.069*edge)
+        +mix(vec3(.097,.051,.028)*tissue,vec3(.037,.053,.081)*(.64+.48*vein),leaf)*rim;
     `,
         );
   };
@@ -215,12 +239,16 @@ export function gardenTrim(instrument) {
       vec2 q=vec2(abs(n.z)>abs(n.x)?vSite.x:vSite.z,vSite.y);
       if(abs(n.y)>.73)q=vSite.xz;
       if(abs(vTrim-1.)<.45){
-        vec2 b=q*.84;
+        // Offset the crossing branch texture to avoid a rectangular
+        // tiling rhythm on long topiary runs and break up the sheared top.
+        vec2 b=mat2(.818,-.228,.228,.818)*q;
         vec2 u=.752+fract(b)*.246;
         vec3 hedge=textureGrad(botany,u,dFdx(b)*.246,dFdy(b)*.246).rgb;
         float h=dot(hedge,vec3(.33,.59,.08));
-        normal=normalize(normal-vec3(dFdx(h),dFdy(h),0.)*.72);
-        diffuseColor.rgb*=hedge*(.71+max(0.,n.y)*.52+min(.14,h));
+        normal=normalize(normal-vec3(dFdx(h),dFdy(h),0.)*.93);
+        float air=smoothstep(.035,.46,vSite.y-(vSite.z<0.?2.:1.));
+        diffuseColor.rgb*=hedge*(.68+max(0.,n.y)*.51+min(.17,h))*(.64+.36*air);
+        diffuseColor.rgb*=mix(vec3(.82,.975,1.031),vec3(1.064,1.,.897),max(n.y,0.));
         totalEmissiveRadiance+=diffuseColor.rgb*.09;
         roughnessFactor=.89;
       }else if(vTrim>7.5){
@@ -239,19 +267,29 @@ export function gardenTrim(instrument) {
         roughnessFactor=.22;
         totalEmissiveRadiance+=diffuseColor.rgb*.075;
       }else if(abs(vTrim-5.)<.45){
-        float core=.49+.51*abs(dot(normal,normalize(vViewPosition)));
-        totalEmissiveRadiance+=vec3(1.,.59,.178)*core*core*(1.36+gardenEvening*6.);
-        roughnessFactor=.15;
+        // Frosted seeded glass with a honey-coloured edge and a white
+        // flame core. The heat stays in the existing HDR radiance pass.
+        float core=.4+.6*abs(dot(normal,normalize(vViewPosition)));
+        vec3 amber=mix(vec3(1.,.369,.075),vec3(1.,.781,.41),core*core);
+        totalEmissiveRadiance+=amber*core*core*(1.39+gardenEvening*6.);
+        roughnessFactor=.24-.124*core;
       }else if(vTrim>2.5 && vTrim<4.5){
-        metalnessFactor=.69;
-        roughnessFactor=.28;
-        totalEmissiveRadiance+=diffuseColor.rgb*(.13+.28*max(n.y,0.));
+        float brass=step(3.5,vTrim);
+        float tilt=.5+.5*n.y;
+        metalnessFactor=.57+.287*brass;
+        roughnessFactor=.38-.113*brass-.064*tilt;
+        totalEmissiveRadiance+=diffuseColor.rgb*(.098+.323*tilt*tilt);
       }else{
         vec2 grain=vTrim<.5?q*.42:(vTrim>5.?q.yx:q)*vec2(.53,.061);
         float tex=texture2D(meadowMacro,grain).g;
-        diffuseColor.rgb*=.8+min(.43,tex*1.21);
-        normal=normalize(normal-vec3(dFdx(tex),dFdy(tex),0.)*.48);
-        roughnessFactor=(vTrim<.5?.61:.79)-min(.19,tex*.31);
+        float wood=step(5.5,vTrim);
+        // Fine pores run along the varnished slats. The vertical grain
+        // and darker occlusion are reserved for trunks.
+        float pores=.8+min(.43,tex*1.21);
+        diffuseColor.rgb*=pores;
+        vec2 slope=vec2(dFdx(tex),dFdy(tex));
+        normal=normalize(normal-vec3(slope,0.)*(.46+.2*wood));
+        roughnessFactor=(vTrim<.5?.61:.79)-min(.19,tex*.31)-.284*wood;
       }
     `,
       );

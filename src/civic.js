@@ -9,12 +9,14 @@ import { marketCrash } from "./civicLight.js";
 import { landmarkVisibility } from "./landmarkVisibility.js";
 
 // Offline exporters and tests use the same vertex decode as the shader.
-export function readCivicInk(out, offset, id) {
-  if (id < 24) {
+export function readCivicInk(out, offset, id, resort = false) {
+  if (id < (resort ? 23 : 24)) {
     for (let j = offset; j < offset + 3; j++) out[j] *= out[j];
   } else if (id < 27) {
     const low = Math.round(out[offset + 2] * 255);
-    out[offset] = (Math.round(out[offset] * 255) * 16 + (low >> 4)) / 3072;
+    out[offset] =
+      (Math.round(out[offset] * 255) * 16 + (low >> 4)) /
+      (resort ? 4096 : 3072);
     out[offset + 1] =
       (Math.round(out[offset + 1] * 255) * 16 + (low & 15)) / 2048;
     out[offset + 2] = 0;
