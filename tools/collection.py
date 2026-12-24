@@ -105,7 +105,12 @@ add(2,i)
 add(3,Image.new('RGB',(24,24),'#f8edda'))
 for j,s in enumerate(['CABINET ROOM','OVAL OFFICE','RESIDENCE','SITUATION ROOM','DEAL ROOM','STATE DINING ROOM','PRESS ROOM','EAST ROOM']):
     i,d=canvas(960,192,navy)
-    for k,w in [(4,8),(21,3)]:d.rounded_rectangle((k,k,959-k,191-k),13,outline=gold,width=w)
+    # Enamel and a raised, two-tone brass bead catch the recessed lamp.
+    for k,w,c in [(3,9,shade),(4,5,cream),(8,4,gold),(17,4,shade),(21,3,gold)]:
+        d.rounded_rectangle((k,k,959-k,191-k),14,outline=c,width=w)
+    for x in (42,918):
+        d.polygon([(x,72),(x+10,96),(x,120),(x-10,96)],gold)
+        d.line((x-7,96,x,77,x,113),cream,3)
     for x in (45,915):
         for y in (44,148):
             d.ellipse((x-9,y-9,x+9,y+9),shade,outline=gold,width=3)
@@ -133,11 +138,25 @@ add(12,i)
 def framed(id,img):
     width,height=boxes[str(id)][2:]
     img=img.resize((width*3,height*3),Image.Resampling.LANCZOS)
+    # Glazed canvas sits just behind the gilded slip. A deeper shadow
+    # under the head rail falls away in physical pixels, at atlas build time.
+    yy,xx=np.indices((img.height,img.width),dtype='f')
+    inset=np.minimum.reduce((xx,yy,img.width-1-xx,img.height-1-yy))
+    penumbra=1.-.31*np.exp(-np.maximum(inset-14,0)/8.)-.15*np.exp(-yy/34.)
+    img=Image.fromarray(np.uint8(np.array(img)*penumbra[...,None]))
     pen=ImageDraw.Draw(img)
     for q,(light,dark) in enumerate([('#462409','#8b5e21'),('#ebcc81','#6b4316'),('#ffecbb','#c09a49'),('#8f5b23','#edc57c'),('#251710','#54412b')]):
         a=q*3; b=img.width-a-1; c=img.height-a-1
         pen.line([(a,c),(a,a),(b,a)],light,3)
         pen.line([(b,a),(b,c),(a,c)],dark,3)
+    # Mitered leaf corner plates inside the modelled frame.
+    for x,s in [(12,1),(img.width-13,-1)]:
+        for y,t in [(12,1),(img.height-13,-1)]:
+            for u,v in ((3,45),(45,3),(21,21)):
+                pen.polygon([(x,y),(x+s*(u//2+6),y+t*(v//2-5)),
+                             (x+s*u,y+t*v),(x+s*(u//2-5),y+t*(v//2+6))],
+                            '#b68737',outline='#683f1c',width=2)
+                pen.line((x,y,x+s*u,y+t*v),'#ffdd96',3)
     for x in range(13,img.width-9,14):
         for y in (8,img.height-8):pen.ellipse((x-3,y-3,x+3,y+3),'#fff2b5')
     for y in range(13,img.height-9,14):

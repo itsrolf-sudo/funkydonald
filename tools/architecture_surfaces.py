@@ -51,8 +51,13 @@ void = np.clip(pits*(.63+.34*patina), 0, 1.6)
 drag=nd.gaussian_filter(dust,(.58,7.),mode='wrap')*6
 aggregate=np.clip(1.8*abs(drag)-1.08,0,1)*np.tanh(mineral)
 float_marks+=.66*aggregate-.32*ridge(mineral,.075)
-emit(1+rock*.79-.16*void-.077*patina+.02*mineral+.051*float_marks,
-     .84*rock-.23*void+.057*patina+.069*float_marks)
+# Sand inclusions in the skim coat break the straight edge left by a
+# plasterer's float. Keep the arrises smoother than the rough body.
+lime=ridge(mineral-.74,.29)*np.clip(.68+2.3*rock,.16,1.)
+trowel=nd.gaussian_filter(drag,(1.8,.95),mode="wrap")
+scar=np.maximum(0.,np.abs(trowel)-.75)*np.clip(.86-lime,0.,1.)
+emit(1+rock*.71-.181*void-.081*patina+.024*mineral+.049*float_marks+.046*lime-.091*scar,
+     .86*rock-.24*void+.057*patina+.069*float_marks+.072*lime-.124*scar)
 # 1 overlapping clay half-round barrel tiles, with a scalloped lip
 x=6*u
 roll=np.cos(tau*x)
@@ -71,6 +76,9 @@ rain=joint(y+.049,.067)*(.88+.38*patina)
 roll_wear=joint(x,.113)*np.maximum(.25,.86+.31*mineral)
 underlap+=.49*joint(x-.5,.129)*(.89+.13*tile)
 clay+=.54*joint(y-.133,.021)*np.maximum(0.,roll)+roll_wear
+# Mottled copper oxide and a tiny returned lip where two rolls meet.
+clay+=joint(y-.076,.022)*(.83-.37*roll)
+rain+=.44*ridge(roll+.79,.19)*np.clip(.47+mineral*.33,.14,1.)
 emit((.96+.79*rock+.105*tile+.192*roll-.49*edge-.26*underlap+.17*joint(y-.05,.023)
       +.084*clay+.081*bloom-.167*rain)*oxide,
      roll*2.85-edge*.64-.64*underlap+.34*rock+.78*(y%1)+.125*clay+.057*bloom)
@@ -100,6 +108,10 @@ branching=ridge(calcite,.047)*ridge(streak,.394)
 marble+=.076*ridge(calcite-.091,.123)-.186*branching-.037*ridge(calcite,.19)
 # Double brass keyline and green stone darts around the field.
 wire=.81*wire+.72*(joint(2*u-.072,.008)+joint(2*v-.072,.008))*np.maximum(0,1-3*keystone)
+# Thin shell fragments and inclusions in a branching mineral bed.
+fossil=ridge(np.sin(tau*(u*3+v)+.9*mineral)-.34*delta,.078)*ridge(streak-.33,.29)
+edge_glow=joint(2*u+.017,.007)+joint(2*v+.017,.007)
+marble+=.118*edge_glow-.23*fossil+.067*fossil*mineral
 emit(marble-.39*seam-.42*star+.086*leaf+.07*vein,
      -.42*seam+.048*rock+.085*filigree+.13*leaf-.067*wire-.022*fork,
      .62*wire+.75*filigree+.51*star+.89*leaf+.19*vein)
@@ -118,7 +130,11 @@ wood+=.176*figure+.031*np.sin(a*2+figure)
 flame=np.sin(tau*(v*8+u*2)+2*delta+.48*curl)
 fleck=ridge(flame,.09)*np.maximum(0.,np.tanh(4*fibres))
 wood+=.085*fleck+.056*np.tanh(1.3*flame)+.039*figure-.028*pore
-emit(wood,.17*wood+.047*fibres-.063*pore)
+# Open pores follow the undulating cut of the burl under the lacquer.
+burl=np.sin(18*knot+3*curl+np.cos(3*a)*.21)*ridge(knot-.35,.187)
+ray=ridge(fibres+.23*mineral,.23)*ridge(burl-.24,.29)
+wood+=.114*burl+.076*ray-.055*pore
+emit(wood,.185*wood+.043*fibres-.087*pore+.066*ray)
 # 4 interlaced gilt rosettes in stepped octagonal coffers
 x,y=u-.5,v-.5
 r,theta=np.hypot(x,y),np.arctan2(y,x)
@@ -143,7 +159,14 @@ lace1=ridge(r-.358-.018*braid,.0062)
 lace2=ridge(r-.358+.018*braid,.0062)
 twist=np.maximum(lace1,lace2)*(.86+.14*np.cos(48*theta))
 shells=ridge(octagon-.456,.023)*np.maximum(0,np.cos(theta*64+.51*np.sin(octagon*114)))**3
-fillet+=twist*.64+shells*.67
+# Quarter fans in each spandrel are carved in low relief, in the
+# space between the octagonal step and the square rail.
+angle=np.arctan2(.5-abs(y),.5-abs(x))
+radius=np.hypot(.5-abs(x),.5-abs(y))
+fan_leaf=ridge(radius-.113-.035*np.cos(angle*12),.031)*(.5+.5*np.cos(24*angle))**2
+spandrel=(fan_leaf+ridge(radius-.152,.006)+.62*ridge(radius-.059,.007))*(octagon>.49)
+fillet+=twist*.64+shells*.67+.91*spandrel
+leaf+=.85*spandrel
 emit(.80+.23*twist+.115*shells+.25*pearls+.125*fan+.34*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
      .64*fillet+.33*lotus+.46*bead+np.tanh((octagon-.394)*68)+.44*leaf+.84*rose-.69*cove+.46*pearls+.34*fan,
      .84*pearls+.43*fan+fillet+lotus+bead+.58*leaf+.9*rose+.82*ridge(octagon-.455,.004))
@@ -162,7 +185,11 @@ guard=ridge(border-.041,.005)+ridge(border-.091,.008)
 guard+=ridge(border-.065-.013*np.sin(10*tau*(x+y)),.006)
 chain=np.maximum(0,np.cos(32*theta+np.sin(19*r)*3))**4
 vine=ridge(r-.294-.017*np.sin(16*theta),.025)*chain
-bloom+=.53*guard+.66*vine
+# Split blossoms and leaf tips in the runner's negative space.
+scallop=abs(np.sin(4*theta))
+buds=ridge(r-.209+.043*scallop,.037)*(.5+.5*np.cos(24*theta))**2
+stalk=ridge(r-.336-.024*np.cos(theta*12),.006)
+bloom+=.53*guard+.66*vine+.78*buds+.64*stalk
 fringe+=.38*ridge(r-.102,.016)*chain
 emit(.87+.17*a*b+.086*dust+.06*noise(140,80)+.11*trefoil-.17*fringe,.16*lace+.066*dust+.071*bloom,
      .31*lace+.59*bloom+.67*leaf+petals+.17*trefoil+.68*fringe)
@@ -182,6 +209,11 @@ tint=rng.normal(size=(4,2))[np.floor(4*v).astype(int),np.floor(x).astype(int)%2]
 chips=np.maximum(0,pits+mineral*.29-1.28)
 bevel=(joint(x-.016,.01)+joint(4*v-.036,.019))*(.67+.19*mineral)
 shell=joint(4*v,.099)*np.maximum(0,noise(135)-.14)
+# Narrow tooling lines break above the darker mortar bed. Vary
+# their depth at the arris to avoid identical, ruler-straight blocks.
+punch=joint(4*v+.043,.014)*np.clip(.68+.38*mineral,.03,1.)
+tool=joint(x*61+np.sin(tau*4*v)*.34,.195)*np.maximum(0.,.6-.46*patina)
+seam+=.35*punch+.061*tool
 emit(.985-.41*seam+.036*tint+.56*rock-.052*pits+.021*noise(7,33)+.117*bevel-.061*shell-.08*chips,
      -.38*seam+.42*rock-.026*pits+.115*bevel-.08*shell-.091*chips)
 # 8 bias-cut velvet with ribbed nap
@@ -191,7 +223,11 @@ shoot=np.sin(tau*2*v+np.sin(tau*2*u))
 vine=ridge(np.cos(tau*2*u)+.65*shoot,.135)
 leaflet=ridge(r-.208-.076*np.cos(6*theta),.032)*(.55+.45*np.cos(theta*36))
 fleck=.098*vine+.15*leaflet
-emit(.965+.102*dust+.046*warp+.047*delta+fleck,.064*dust+.039*warp+fleck)
+# Satin bands over a cut pile. The third channel carries the thread
+# coverage already consumed by the curtain material.
+stems=ridge(np.cos(tau*2*u)-.48*shoot,.072)*ridge(np.sin(4*tau*v),.73)
+embroidery=.43*stems+.48*leaflet+.23*vine
+emit(.965+.087*dust+.046*warp+.047*delta+fleck,.064*dust+.039*warp+fleck+.17*stems,embroidery)
 # 9 alternating parquet blocks, 5 strips per block, side chamfer
 a,b=u*4,v*4
 crossed=(np.floor(a)+np.floor(b))%2==0
@@ -218,6 +254,11 @@ along=np.where(abs(u-.5)>abs(v-.5),v,u)
 figured=np.where((abs(u-.5)>abs(v-.5))|(d<.375),wood.T,wood)
 bead=ridge(d-.402,.012)*np.maximum(0,np.cos(tau*along*36))**2
 flute=ridge(d-.464,.016)*(.5+.5*np.cos(50*tau*along))**2
+# Stringing and corner rosettes cut into the mitred rail.
+corner=np.hypot(abs(u-.5)-.319,abs(v-.5)-.319)
+filament=ridge(d-.348,.005)+ridge(d-.356,.004)
+rosette=ridge(corner-.031,.005)+.84*ridge(corner,.014)
+bead+=.57*filament+.81*rosette
 edge+=.34*flute-.37*bead
 emit(figured*(.96-.29*edge)+.24*ridge(d-.41,.012),
     .13*wood.T-.42*edge+np.tanh((.4-d)*55),.75*ridge(d-.423,.005)+.65*bead+.41*flute)

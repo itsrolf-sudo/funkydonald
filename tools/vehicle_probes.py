@@ -123,7 +123,14 @@ v,u=(np.mgrid[:S,:S]+.5)*2/S-1
 y=1-np.abs(u)-np.abs(v)
 x=np.where(y>=0,u,(1-np.abs(v))*np.sign(u))
 z=np.where(y>=0,v,(1-np.abs(u))*np.sign(v))
-dirs=np.stack([x,y,z],-1)
+# The room sheet spends more angular resolution along the horizon.
+# Supersample the cube offline. Its size has no effect on the shipped map.
+sidePixels=N
+if rooms:
+    sidePixels=N*2
+    f=c.framebuffer([c.texture((sidePixels,sidePixels),4,dtype='f2')],c.depth_renderbuffer((sidePixels,sidePixels)))
+    f.use()
+dirs=np.stack([x,y/(1.74 if rooms else 1.),z],-1)
 dirs/=np.linalg.norm(dirs,axis=2,keepdims=True)
 axes=[]
 for i,axis in enumerate(np.eye(3)):
@@ -134,9 +141,9 @@ for i,axis in enumerate(np.eye(3)):
         active=(dirs@forward>0)&(np.argmax(abs(dirs),axis=-1)==i)
         vec=dirs[active]
         ps=vec/(vec@forward)[:,None]
-        cols=((ps@right)*.5+.5)*(N-1)
-        rows=((ps@up)*.5+.5)*(N-1)
-        axes.append((forward,right,up,active,np.rint(rows).astype(int),np.rint(cols).astype(int)))
+        cols=((ps@right)*.5+.5)*(sidePixels-1)
+        rows=((ps@up)*.5+.5)*(sidePixels-1)
+        axes.append((forward,right,up,active,rows,cols))
 
 # Hazy horizon and directional sky. Direct solar highlights stay dynamic.
 x,y,z=dirs.transpose(2,0,1)
@@ -162,8 +169,17 @@ def capture(vao,eye):
         p["right"].value=tuple(side)
         p["top"].value=tuple(up)
         vao.render()
-        linear=np.frombuffer(f.read(components=4,dtype='f4'),np.float32).reshape(N,N,4)[rows,cols]
-        result[active]=np.where(linear[:,3:]>0,linear[:,:3],result[active])
+        pixels=np.frombuffer(f.read(components=4,dtype='f4'),np.float32).reshape(sidePixels,sidePixels,4)
+        if rooms:
+            # Resolve radiance with premultiplied coverage at silhouettes.
+            iy,ix=rows.astype(int),cols.astype(int)
+            ty,tx=(rows-iy)[:,None],(cols-ix)[:,None]
+            ny,nx=np.minimum(iy+1,sidePixels-1),np.minimum(ix+1,sidePixels-1)
+            linear=(pixels[iy,ix]*(1-tx)+pixels[iy,nx]*tx)*(1-ty)+(pixels[ny,ix]*(1-tx)+pixels[ny,nx]*tx)*ty
+            result[active]=linear[:,:3]+(1-linear[:,3:])*result[active]
+        else:
+            linear=pixels[np.rint(rows).astype(int),np.rint(cols).astype(int)]
+            result[active]=np.where(linear[:,3:]>0,linear[:,:3],result[active])
     encoded=(np.sqrt(np.clip(result/3,0,1))*255+.5).astype('uint8')
     patch=np.pad(encoded,((8,8),(8,8),(0,0)),mode="symmetric")
     patch[:8]=patch[:8,::-1]

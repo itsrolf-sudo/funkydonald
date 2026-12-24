@@ -112,14 +112,18 @@ void main(){
    vec3 segment=rd*end;
    if(all(lessThan(max(abs(start),abs(start+segment)),bound))){
      vec3 glow=vec3(0.);
-     vec3 shaft=(dc?vec3(1.,.868,.67):vec3(1.,.755,.425))*
-        (.0032+.012*pow(max(0.,mu),6.))*(1.-evening);
-     vec3 lampFog=vec3(.0023,.00134,.00065)*(1.+.45*evening);
+     // Match the baked window direction. Keep the shaft distinct from
+     // the lower-contrast halo of the gallery lanterns after sunset.
+     float phase=max(0.,mu);
+     phase*=phase;
+     vec3 shaft=(dc?vec3(1.,.884,.705):vec3(1.,.814,.569))*
+        (.0048+.016*phase*phase*phase)*(1.-evening);
+     vec3 lampFog=vec3(.00256,.00156,.00083)*(1.+.44*evening);
      vec3 skyFog=vec3(.0006,.00075,.00093)*(1.-evening);
      for(int i=0;i<6;i++){
        vec3 uv=(cp+segment*((float(i)+jitter)/6.)).xzy/vec3(48.,32.,12.)+vec3(.5,.5,dc?.0208333:.5208333);
        vec4 f=texture(roomLight,uv);
-       glow+=(lampFog*f.g*f.g+shaft*f.a+skyFog*f.b)*(.57+.43*f.r);
+       glow+=(lampFog*f.g*f.g+shaft*f.a+skyFog*f.b*f.b)*(.47+.53*f.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00215*end));
      return;

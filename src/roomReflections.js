@@ -39,13 +39,15 @@ vec3 transmittedGarden(vec3 p, vec3 ray) {
   // The lawn and nearby palms present different focal distances.
   // Keep lateral movement at the window, compress only the far canopy.
   vec3 r=q+ray*(id==27?19.:dc?32.:27.)-captureEye[id];
-  r.y=r.y*.92-(id==27?.45:1.06);
+  // Inverse of the offline octahedron's elevation bias. Keep the
+  // geometry projected onto the same world-space horizon.
+  r.y=(r.y*.92-(id==27?.45:1.06))*1.74;
   r/=max(1e-5,dot(abs(r),vec3(1.)));
   vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
   vec2 cell=vec2(id%7,id/7);
   vec3 garden=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),.15).rgb;
-  vec3 daylight=vec3(.061,.073,.093)+garden*garden*
-      (dc?vec3(2.68,2.94,3.02):vec3(2.88,3.24,3.39));
+  vec3 daylight=vec3(.033,.048,.065)+garden*garden*
+      (dc?vec3(2.52,2.84,2.99):vec3(2.81,3.07,3.29));
   // The thin curtain scatters high sky more than low garden detail.
   daylight+=vec3(.086,.096,.12)*smoothstep(.0,.47,ray.y);
   return mix(daylight,vec3(.026,.057,.119)+garden*vec3(.061,.138,.256),evening);
@@ -89,6 +91,7 @@ vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
   vec3 delta=clamp(q-center,-halfBox+.04,halfBox-.04);
   vec3 D=(halfBox-sign(ray)*delta)/max(vec3(.0001),abs(ray));
   vec3 r=center+delta+ray*min(min(D.x,D.y),D.z)-captureEye[id];
+  r.y*=1.74;
   r/=max(1e-5,dot(abs(r),vec3(1.)));
   vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
   vec2 cell=vec2(id%7,id/7);
@@ -109,7 +112,10 @@ export const reflectFinish = `
     float spark=smoothstep(.859,.997,align);
     float bevel=1.-nv;
     float proximity=1.-smoothstep(8.,22.,length(vViewPosition));
-    vec3 prism=vec3(.622,.873,1.24)*(bevel*bevel+.86*spark*spark);
+    // Distinct opposing facets catch the wick and cooler window.
+    float wick=smoothstep(.873,.986,dot(flashRay,vec3(-.423,.801,.424)));
+    vec3 prism=vec3(.622,.873,1.24)*(bevel*bevel+.96*spark*spark)
+              +vec3(1.62,1.058,.53)*wick*wick;
     outgoingLight+=prism*proximity*(.59+.27*evening);
   }
   bool polished=(ft==2 || ft==16 || ft==7 || ft==18) && floorPlane;
@@ -149,6 +155,12 @@ export const reflectFinish = `
     // Preserve the grazing glint along the edge of marble while
     // keeping rougher veins and damaged gold leaf less reflective.
     float energy=1.-roughnessFactor*(glaze?.19:.57);
+    if(polished){
+      // Veins interrupt the longer reflected image between stone joints.
+      float seal=smoothstep(.42,1.,tone);
+      energy*=mix(.67,1.21,seal);
+      reflection*=mix(vec3(1.),vec3(1.143,1.066,.978),grazing);
+    }
     vec3 f=mix(f0*energy,vec3(metal?.96:glaze?.692:.585),grazing)*nearWeight;
     outgoingLight=outgoingLight*(1.-f*(metal?.14:.68))+reflection*f;
   }

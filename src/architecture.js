@@ -105,14 +105,18 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
                  sun*(.119+max(0.,dot(n,dir)));
   // Pearl plaster bounces more cool sky, warm stucco absorbs blue.
   vec3 lampTint=dc?vec3(1.42,.972,.593):vec3(1.68,.907,.371);
-  vec3 tungsten=lampTint*warm*(.81+.34*n.y);
-  vec3 skylight=(dc?vec3(.874,1.052,1.29):vec3(.73,1.073,1.31))*sky;
-  vec3 fill=bounce+skylight*(.542+.54*facing+.198*side);
-  vec3 lit=mix(radiance,.502*radiance+base*(fill+windowKey),inside);
+  // Cornices receive the reflected floor colour. Pale daylight from the
+  // grounds dominates surfaces that face the windows, even in lamplight.
+  vec3 tungsten=lampTint*warm*(.744+.366*n.y+.115*side);
+  vec3 skylight=(dc?vec3(.862,1.052,1.31):vec3(.735,1.075,1.365))*sky;
+  float east=(dc?0.:smoothstep(15.,20.,local.x)*max(n.x,0.));
+  float reveal=max(n.z*sign(local.z),east);
+  vec3 fill=bounce+skylight*(.433+.431*facing+.182*side+.445*reveal);
+  vec3 lit=mix(radiance,.453*radiance+base*(fill+windowKey),inside);
   // Light reflected by the terrace under the porticoes, most visible
   // on downward-facing cornices and lintels in shade.
-  lit+=base*(1.-inside)*fade*(1.-evening)*(.082-.071*n.y)*
-       (dc?vec3(1.06,.984,.852):vec3(1.28,.874,.438));
+  lit+=base*(1.-inside)*fade*(1.-evening)*(.126-.097*n.y)*
+       (dc?vec3(1.038,1.033,.985):vec3(1.24,.94,.616));
   lit+=base*tungsten*fade;
   // Lamp glints in the polished floor and brass trim, sampled at the
   // mirror direction rather than baked into the colour of the stone.
@@ -137,12 +141,16 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
     float pool=1./(1.+lobe+lobe*lobe*.35);
     // Two profiles for the outer crystal drops and the central candle.
     float rim=1./(1.+6.*(lobe-.59)*(lobe-.59));
-    float glint=(pool*pool+.307*rim)*gloss;
+    // Resolve the centre and the suspended crystal strands into two
+    // widths. Stretch the reflected light at shallow angles to the floor.
+    float glint=(pool*pool+.357*rim)*gloss;
     float energy=min(1.12,.27+2.8*warm)*min(1.19,24./(8.+range2));
     float skySide=max(0.,abs(refl.z)-.5*abs(refl.y));
     float fresnel=1.-clamp(dot(eye,n),0.,1.);
-    lit+=sheen*inside*gloss*(lampTint*(.78*pool+1.57*glint)*energy+
-          .53*skylight*skySide)*(1.+.66*fresnel*fresnel);
+    float streak=abs(refl.x*ray.z-refl.z*ray.x);
+    float strand=max(0.,1.-spread*13.)/(1.+streak*streak*11.);
+    lit+=sheen*inside*gloss*(lampTint*(.65*pool+1.65*glint+.39*strand)*energy+
+          .59*skylight*skySide)*(1.+.73*fresnel*fresnel);
   }
   // Airborne light remains confined to the window transmission volume.
   vec3 dust=vec3(.118,.086,.056)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
@@ -286,7 +294,7 @@ const finishGLSL = `
     // stark division at every repeat of the relief texture.
     float exposure=clamp(.5+shape.y*.37+.24*(tone-1.),0.,1.);
     if(ft==15 || ft==0) {
-      pigment*=mix(vec3(.898,.852,.774),vec3(1.045,1.04,1.022),exposure);
+      pigment*=mix(vec3(.896,.872,.81),vec3(1.059,1.05,1.038),exposure);
     }
     // Rain-darkened stones along the skirt and soft dirt under projecting lips.
     float patina=(1.-smoothstep(.08,.86,fP.y))*(1.-axes.y);
@@ -349,7 +357,11 @@ const finishGLSL = `
   }else if(ft==14 || ft==19){
     float rim=1.-nv;
     pigment*=mix(vec3(.61,.58,.605),vec3(1.087,1.048,1.),nv);
-    if(ft==14) pigment=mix(pigment,vec3(.76,.377,.071),gilt*.56);
+    if(ft==14){
+      // Embroidered silk threads pick up a warmer edge than the pile.
+      pigment=mix(pigment,vec3(.754,.435,.138),gilt*(.38+.35*rim));
+      metalnessFactor=.34*gilt;
+    }
     roughnessFactor=clamp(cfg.w-.18*rim,.31,.93);
     totalEmissiveRadiance+=(pigment+.016)*rim*rim*(ft==14?.64:.17);
   }else if(ft==17){
@@ -391,8 +403,15 @@ const waterfront = `
       vec2 bottom=(basinUV+waves.xz*.42+normalize(vViewPosition).xy*.085)*5.;
       vec2 line=abs(fract(bottom)-.5);
       float grout=smoothstep(.452,.497,max(line.x,line.y))*(1.-smoothstep(5.,15.,length(vViewPosition)));
+      float edgeShade=smoothstep(.0,.31,edge);
+      float meniscus=1.-smoothstep(.018,.086,edge+.069*waves.x);
+      float band=1.-smoothstep(.0,.09,abs(edge-.352+.04*waves.z));
       float lace=1.-smoothstep(.01,.073,abs(waves.x+waves.z-.09));
       vec3 tint=mix(vec3(.112,.602,.595),vec3(.012,.209,.269),deep);
+      // Dark blue waterline tiles and a thin refracted highlight on
+      // the coping. Reuse the current pair of normal samples.
+      tint*=mix(vec3(1.),vec3(.34,.56,.86),band*.86)*(.684+.316*edgeShade);
+      tint+=vec3(.26,.318,.324)*meniscus;
       float caustic=1.-smoothstep(.014,.119,abs(waves.x-.62*waves.z-.07));
       diffuseColor.rgb=tint*(.905+.29*lace+.155*grout+caustic*(.44-.22*deep))*(.65+.35*smoothstep(0.,.23,edge));
       roughnessFactor=.104;metalnessFactor=.025;

@@ -835,3 +835,72 @@ this small vary between runs. These measurements cover DC scene updates
 and render submissions only. They exclude GPU shading, driver overhead,
 the rest of the game and thermal limits. Sustained 60 FPS requires a
 separate hardware test.
+
+## White House and Mar-a-Lago light and detail
+
+[View twelve studies of the residences](./residences-v88.webp). White House
+views are on the left and Mar-a-Lago views on the right. These are offline
+EGL renders of the game geometry, materials, baked light and reflections.
+They omit the full sky, characters, dynamic shadows, particles and final
+post-processing. See [White House and Palm Beach finishes](#white-house-and-palm-beach-finishes)
+for reference photographs. Both buildings retain their playable layouts,
+with imagined details for private spaces.
+
+### What to look for
+
+- In Washington, follow the portico cornice past the fanlights and the
+  hanging lantern. The curved portico and the straight colonnade have
+  separate uplight positions. Inside, the Cross Hall, East Room mirrors
+  and Oval Office windows pick up light from different directions.
+  Gilt frames, marquetry, gathered curtains, brass chair details and
+  individual place settings give the rooms a finer scale.
+- In Palm Beach, the openwork tower screen, coral stone brackets,
+  patterned ceramics and glazed flower boxes carry down to the loggia.
+  Look for the ballroom proscenium, inlaid door panels, gilt canopy
+  fittings, dining silver and trophy cups. The pool reflects the palms,
+  with a narrow waterline against the tiles.
+- Follow the rose knots and cherry blossoms in Washington or the
+  bougainvillea and layered tropical beds in Palm Beach. The benches,
+  urns, fountain aprons and lanterns have new inset details.
+
+### Rendering decisions
+
+The offline bake softens penumbrae with blocker distance and adds contact
+shade at cornices, furniture and picture frames. The 28 reflection probes
+use a higher resolution bake and a horizon-weighted projection within the
+existing atlas dimensions. Daylight on glazing, stone and timber changes
+with the eye angle. The haze keeps its six samples. No additional live
+reflection cameras or shadow maps are needed.
+
+The resort groups details by storey, with narrower horizontal cells to
+separate the arcade from the rooms behind it. In Washington the column shafts skip the main pass when the
+player is indoors and the openings are out of view. Both shadow cascades
+retain their geometry. The residence tests check the draw ranges when
+looking away, back through the entrance and from the lawn. The garden
+visibility checks reuse the camera motion threshold.
+
+### Matched residence views against v87
+
+Five alternating Node 24 runs of `node tools/profile-landmarks.mjs --motion --json`
+compare v87 (`132defa`) with this pass. Totals cover seven camera setups
+at each residence. Shadow totals include both cascades. The last two
+columns are the median across runs of each moving-camera CPU update
+statistic, in milliseconds. Buffer sizes include geometry and instances.
+
+| Location | Build | Main draws | Main triangles | Shadow draws | Shadow triangles | Buffer bytes | Median ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| White House | v87 | 171 | 172,552 | 131 | 104,879 | 5,312,498 | 0.00776 | 0.18397 |
+| White House | v88 | 169 | 157,569 | 131 | 104,099 | 5,294,290 | 0.00735 | 0.17176 |
+| Mar-a-Lago | v87 | 81 | 230,531 | 67 | 264,240 | 4,989,027 | 0.00573 | 0.18806 |
+| Mar-a-Lago | v88 | 81 | 222,696 | 67 | 260,492 | 4,930,605 | 0.00626 | 0.17367 |
+
+The main pass submits 8.7% fewer triangles in Washington and 3.4% fewer
+in Palm Beach across these views. The 95th percentile update time fell at
+both sites. The resort median increased by 0.00053 ms, within the variation
+between runs. The texture and lighting files grew by 46,953 bytes on the
+KTX2 path or 70,937 bytes for WebP. The minified script grew by 11,321
+bytes before HTTP compression. The render sheet is outside the game build.
+
+These timings measure the landmark update on the CPU. Graphics hardware,
+the full game loop and browser frame pacing are outside this test. No
+hardware GPU was available for a device frame-rate measurement.

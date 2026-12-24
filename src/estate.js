@@ -64,6 +64,39 @@ function arch(r, n = 7) {
     curveSegments: n,
   }).translate(0, 0, -0.215);
 }
+// Woodwork seated against a wall and cornices meeting the ceiling
+// need no buried back or top face. Keep the crisp bevel normals.
+function moulding(...sides) {
+  const block = new T.BoxGeometry(),
+    p = [],
+    n = [],
+    ix = [];
+  for (const side of sides) {
+    let j = p.length / 3;
+    p.push(...block.attributes.position.array.slice(side * 12, side * 12 + 12));
+    n.push(...block.attributes.normal.array.slice(side * 12, side * 12 + 12));
+    ix.push(j, j + 2, j + 1, j + 2, j + 3, j + 1);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+  g.setIndex(ix);
+  return g;
+}
+const frontTrim = moulding(0, 1, 4),
+  corniceTrim = moulding(0, 1, 3, 4, 5),
+  rearTrim = moulding(0, 1, 5),
+  shelved = moulding(0, 1, 2, 4, 5);
+
+// A turned-in taper beneath each wrought-iron balcony.
+const consoleBlock = new T.CylinderGeometry(
+  Math.SQRT1_2,
+  0.278,
+  1,
+  4,
+  1,
+  true,
+).rotateY(Math.PI / 4);
 function hall(b, root, block) {
   const { box, stamp, orb, ring, flush } = b;
   // Caps on the stepped shafts are buried in their bases and capitals.
@@ -97,11 +130,12 @@ function hall(b, root, block) {
       5.1,
       d,
     );
-    box(maple, 18, x, 0.58, z, w + 0.035, 1.18, d + 0.035);
-    box(dark, 7, x, 0.134, z, w + 0.105, 0.26, d + 0.105);
+    b.post(maple, 18, x, 0.58, z, w + 0.035, 1.18, d + 0.035);
+    stamp(shelved, dark, 7, x, 0.134, z, w + 0.105, 0.26, d + 0.105);
     box(dark, 7, x, 1.12, z, w + 0.094, 0.108, d + 0.094);
     box(stone, 20, x, 4.65, z, w + 0.184, 0.29, d + 0.184);
-    box(gold, 8, x, 1.2, z, w + 0.07, 0.055, d + 0.07);
+    // The baseboard meets the narrower gold chair rail above.
+    stamp(shelved, gold, 8, x, 1.2, z, w + 0.07, 0.055, d + 0.07);
   }
   // The central arcade is open to a long, vaulted ballroom.
   for (const side of [-1, 1]) {
@@ -123,6 +157,39 @@ function hall(b, root, block) {
     // Brass kickplates, escutcheons and a hand-forged vertical pull on
     // the leaf backs visible when approaching from the ballroom.
     const yaw = rad * side;
+    // Inlaid Tuscan walnut on the inner faces, seen along the red runner.
+    for (const y of [1.069, 2.84]) {
+      b.panel(0x38160c, 7, 1.89 * side, y, 10.95, 1.714, 1.532, 1, 0, -yaw);
+      b.panel(0xce8d4e, 8, 1.885 * side, y, 10.95, 1.615, 1.426, 1, 0, -yaw);
+      b.panel(0x84472d, 18, 1.879 * side, y, 10.95, 1.552, 1.367, 1, 0, -yaw);
+      b.panel(
+        gold,
+        8,
+        1.874 * side,
+        y,
+        10.95,
+        0.65,
+        0.65,
+        1,
+        0,
+        -yaw,
+        Math.PI / 4,
+      );
+      b.panel(
+        0x2e4342,
+        3,
+        1.868 * side,
+        y,
+        10.95,
+        0.557,
+        0.557,
+        1,
+        0,
+        -yaw,
+        Math.PI / 4,
+      );
+      stamp(stud, 0xffd185, 8, 1.859 * side, y, 10.95, 0.065, 0.271, 0.191);
+    }
     b.panel(0x994b24, 8, side * 2.111, 0.227, 10.949, 2.063, 0.36, 1, 0, yaw);
     for (const y of [0.995, 2.43, 3.389]) {
       b.panel(
@@ -185,6 +252,7 @@ function hall(b, root, block) {
       Math.PI,
     );
   }
+  const silk = 0xffe6ac;
   for (let i = 0; i < 24; i++) {
     const angle = (i * tau) / 24;
     stamp(
@@ -203,8 +271,22 @@ function hall(b, root, block) {
     );
 
     const a = (i * tau) / 24;
+    // The radial field alternates sea-green and bronze under the monogram.
     b.panel(
-      gold,
+      i % 2 === 0 ? 0x447176 : 0x936128,
+      8,
+      0.71 * Math.cos(a),
+      2.47 + 0.71 * Math.sin(a),
+      -12.317,
+      0.344,
+      0.054,
+      1,
+      0,
+      Math.PI,
+      -a,
+    );
+    b.panel(
+      silk,
       8,
       Math.cos(a) * 1.16,
       2.47 + Math.sin(a) * 1.16,
@@ -420,7 +502,9 @@ function hall(b, root, block) {
   loggia(b);
   function casement(x, z, sign) {
     fanlight(b, x, z, sign);
-    box(maple, 7, x, 2.46, z, 2.28, 3.4, 0.19);
+    const yaw = sign > 0 ? 0 : Math.PI,
+      trim = sign > 0 ? frontTrim : rearTrim;
+    stamp(trim, maple, 7, x, 2.46, z, 2.28, 3.4, 0.19);
     const face = z + 0.11 * sign;
     b.panel(
       glass,
@@ -462,7 +546,7 @@ function hall(b, root, block) {
       );
     for (const y of [0.69, 4.22]) box(stone, 4, x, y, face, 2.56, 0.21, 0.39);
     for (const a of [-1, 1])
-      box(green, 7, x + a * 1.35, 2.46, z, 0.54, 3.3, 0.2);
+      stamp(trim, green, 7, x + a * 1.35, 2.46, z, 0.54, 3.3, 0.2);
     box(cream, 4, x, 0.57, z + 0.34 * sign, 2.56, 0.16, 0.89);
     // The central lozenges already have diagonal tracery. End stays
     // and alternating square balusters carry the projecting handrail.
@@ -503,6 +587,47 @@ function hall(b, root, block) {
         sign < 0 ? Math.PI : 0,
       );
     }
+    // Console brackets taper into the coral stone. Give each lintel a
+    // recessed turquoise ceramic frieze with a pale glazed lozenge.
+    for (const k of [-1, 1]) {
+      const u = x + k * 0.871;
+      stamp(
+        consoleBlock,
+        0xcc8a5c,
+        20,
+        u,
+        0.343,
+        z + 0.32 * sign,
+        0.263,
+        0.308,
+        0.612,
+      );
+      b.panel(
+        0x18575a,
+        3,
+        x + k * 0.705,
+        4.219,
+        z + 0.331 * sign,
+        0.962,
+        0.126,
+        1,
+        0,
+        yaw,
+      );
+      b.panel(
+        stone,
+        20,
+        x + k * 0.705,
+        4.219,
+        z + 0.337 * sign,
+        0.094,
+        0.094,
+        1,
+        0,
+        yaw,
+        0.785,
+      );
+    }
     for (const y of [0.78, 1.37])
       box(ink, 0, x, y, z + 0.7 * sign, 2.57, 0.065, 0.068);
   }
@@ -513,10 +638,49 @@ function hall(b, root, block) {
     }
   for (const side of [-1, 1])
     for (const z of [-10, -6, -2, 2, 6, 10]) {
-      box(maple, 7, 21.23 * side, 2.52, z, 0.11, 3.5, 2.6);
+      stamp(
+        frontTrim,
+        maple,
+        7,
+        21.23 * side,
+        2.52,
+        z,
+        2.6,
+        3.5,
+        0.11,
+        0,
+        side * rad,
+      );
       b.panel(glass, 3, 21.35 * side, 2.52, z, 2.32, 3.2, 1, 0, side * rad);
-      box(stone, 4, 21.37 * side, 2.52, z, 0.1, 3.22, 0.06);
+      b.panel(stone, 4, 21.414 * side, 2.52, z, 0.066, 3.22, 1, 0, side * rad);
       box(stone, 4, 21.37 * side, 0.84, z, 0.27, 0.22, 2.8);
+      // A sage tile ribbon runs the length of the ocean terrace.
+      b.panel(
+        0x315354,
+        3,
+        21.22 * side,
+        0.601,
+        z,
+        2.796,
+        0.176,
+        1,
+        0,
+        side * rad,
+      );
+      for (const k of [-1, 0, 1])
+        b.panel(
+          0xe7c18f,
+          20,
+          21.227 * side,
+          0.601,
+          z + k * 0.87,
+          0.123,
+          0.123,
+          1,
+          0,
+          side * rad,
+          0.785,
+        );
     }
   bellTower(b);
   terrace(b);
@@ -525,8 +689,29 @@ function hall(b, root, block) {
     box(stone, 4, side * 3.44, 13.49, -3, 0.95, 0.14, 6);
     box(stone, 4, 0, 13.49, -3 + side * 3.44, 6, 0.14, 0.95);
     for (let i = -10; i <= 10; i++) {
-      b.post(ink, 0, i * 0.3, 14.03, -3 + side * 3.86, 0.046, 1.06, 0.046);
-      b.post(ink, 0, side * 3.86, 14.03, -3 + i * 0.3, 0.046, 1.06, 0.046);
+      // Two-sided wrought straps faced with gilded diamond joints.
+      for (const yaw of [side * rad, side > 0 ? 0 : Math.PI]) {
+        const u = Math.sin(yaw),
+          v = Math.cos(yaw),
+          x = i * 0.3 * v + u * 3.86,
+          z = -3 - i * 0.3 * u + v * 3.86;
+        b.panel(ink, 8, x, 14.03, z, 0.051, 1.06, 1, 0, yaw);
+        b.panel(ink, 8, x, 14.03, z, 0.051, 1.06, 1, 0, yaw + Math.PI);
+        if (i % 5 === 0)
+          b.panel(
+            0xe5b467,
+            8,
+            x + u * 0.008,
+            14.066,
+            z + v * 0.008,
+            0.156,
+            0.156,
+            1,
+            0,
+            yaw,
+            0.785,
+          );
+      }
     }
     box(ink, 0, 0, 14.5, -3 + side * 3.86, 6.1, 0.09, 0.09);
     box(ink, 0, side * 3.86, 14.5, -3, 0.09, 0.09, 6.1);
@@ -561,14 +746,37 @@ function signs(parent) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   labels.forEach((str, i) => {
-    ctx.fillStyle = "#341214";
-    ctx.fillRect(0, i * 64, 512, 64);
-    ctx.strokeStyle = "#e8bf66";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(5, i * 64 + 4, 502, 56);
-    ctx.fillStyle = "#fff0ae";
+    const row = i * 64;
+    // Enamel and burnished gilt under an inset rim. All the lining,
+    // pin heads and lettering share the existing mipmapped sign sheet.
+    function band(stops) {
+      if (!ctx.createLinearGradient) return stops[0];
+      const gradient = ctx.createLinearGradient(0, row, 0, row + 64);
+      stops.forEach((t, k) => gradient.addColorStop(k / (stops.length - 1), t));
+      return gradient;
+    }
+    const gold = band(["#b6692b", "#ffe192", "#ffc568", "#915527", "#f8cd74"]);
+    ctx.fillStyle = band(["#210f11", "#5e241d", "#361319", "#230e0f"]);
+    ctx.fillRect(0, row, 512, 64);
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, row + 4, 504, 56);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(8, row + 8, 496, 48);
+    ctx.fillStyle = gold;
+    for (const x of [14, 494])
+      for (const y of [13, 47]) ctx.fillRect(x, row + y, 4, 4);
     ctx.font = "bold 39px Georgia, serif";
-    ctx.fillText(str, 256, i * 64 + 33, 480);
+    ctx.fillStyle = "#160907";
+    ctx.fillText(str, 257, row + 35, 458);
+    ctx.fillStyle = band([
+      "#efc37b",
+      "#fff6d1",
+      "#ffeaac",
+      "#ffd683",
+      "#bb7225",
+    ]);
+    ctx.fillText(str, 256, row + 33, 458);
   });
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
@@ -701,7 +909,7 @@ function safeFace(b, z) {
       );
 }
 function interiors(b, root, block) {
-  const { box, orb, ring, taper, stamp, flush } = b;
+  const { box, orb, ring, stamp, flush } = b;
   // Open-ended shafts and low-sided stems end inside their own fittings.
   const shaft = new T.CylinderGeometry(1, 1, 1, 12, 1, true);
   const pin = (c, k, x, y, z, r, h, d) =>
@@ -716,23 +924,22 @@ function interiors(b, root, block) {
       h,
       d,
     );
-  const rim = new T.RingGeometry(0.93, 1, 18),
+  const rim = new T.RingGeometry(0.93, 1, 16),
     globe = new T.SphereGeometry(
       1,
       12,
-      4,
+      3,
       0,
       Math.PI * 2,
       Math.PI * 0.466,
       Math.PI * 0.534,
     );
   const dish = new T.CylinderGeometry(1, 1, 1, 12),
-    collar = new T.TorusGeometry(1, 0.071, 3, 11),
+    collar = new T.TorusGeometry(1, 0.082, 3, 9),
     neck = new T.CylinderGeometry(1, 1, 1, 8, 1, true),
-    stop = new T.CylinderGeometry(1, 1, 1, 6),
     shoulder = new T.CylinderGeometry(0.435, 1, 1, 8, 1, true);
   const disk = (...a) => stamp(dish, ...a);
-  const porcelain = new T.CircleGeometry(1, 18);
+  const porcelain = new T.CircleGeometry(1, 16);
   const socket = new T.CylinderGeometry(0.68, 1, 1, 10, 1, true);
   const sconce = new T.LatheGeometry(
     [
@@ -743,19 +950,62 @@ function interiors(b, root, block) {
     ].map(([x, y]) => new T.Vector2(x, y)),
     8,
   );
+  // Reuse the same cross section for the deep gilded necks, with a
+  // brass fillet and a cooler green sliver reflected below the lamp.
+  const cuff = new T.LatheGeometry(
+    [
+      [0.275, 0],
+      [0.355, 0.035],
+      [0.393, 0.126],
+      [0.308, 0.175],
+    ].map(([r, y]) => new T.Vector2(r, y)),
+    10,
+  );
+  const gem = new T.CircleGeometry(1, 4);
+  const moon = new T.CircleGeometry(1, 9, Math.PI, Math.PI);
   const room = group(root, "The Palm Beach Club");
   signs(room);
   safeFace(b, -11.73);
   vaultFrame(b, -11.73);
-  box(red, 6, 0, 0.038, 2.15, 2.67, 0.012, 24.34);
+  b.panel(red, 6, 0, 0.044, 2.15, 2.67, 24.34, 1, -rad);
+  // Narrow woven edge and paired silk knots align with the brass stars
+  // along the sides of the reception runner. The aisle remains open.
   for (const side of [-1, 1]) {
-    box(gold, 8, side * 1.29, 0.046, 2.15, 0.062, 0.013, 24.34);
+    b.panel(0x542338, 22, 1.107 * side, 0.049, 2.15, 0.199, 24.34, 1, -rad);
+    for (let i = -6; i < 10; i++) {
+      const z = 1.505 * i;
+      b.panel(
+        0xe29a5a,
+        14,
+        side * 1.107,
+        0.052,
+        z,
+        0.112,
+        0.112,
+        1,
+        -rad,
+        0.785,
+      );
+    }
+  }
+  for (const side of [-1, 1]) {
+    b.panel(gold, 8, side * 1.29, 0.0525, 2.15, 0.062, 24.34, 1, -rad);
     for (const z of [-8, 0, 8]) {
-      box(side > 0 ? 0x145357 : red, 6, side * 14, 0.035, z, 12, 0.012, 2.57);
+      b.panel(
+        side > 0 ? 0x145357 : red,
+        6,
+        side * 14,
+        0.041,
+        z,
+        12,
+        2.57,
+        1,
+        -rad,
+      );
       for (const x of [10.5, 17.5]) {
         const u = x * side;
-        box(gold, 8, u, 4.82, z, 6.88, 0.18, 0.16);
-        box(gold, 8, u, 4.82, z, 0.16, 0.18, 7.9);
+        stamp(corniceTrim, gold, 8, u, 4.82, z, 6.88, 0.18, 0.16);
+        stamp(corniceTrim, gold, 8, u, 4.82, z, 0.16, 0.18, 7.9);
         stamp(socket, 0xc68a42, 8, u, 4.65, z, 0.85, 0.24, 0.85);
         stamp(rim, gold, 8, u, 4.525, z, 0.859, 0.859, 1, rad);
         stamp(porcelain, 0xb78442, 8, u, 4.529, z, 0.82, 0.82, 1, rad);
@@ -763,22 +1013,47 @@ function interiors(b, root, block) {
         // Daylit casements on the inside face.
         if (z !== 0) {
           const a = z > 0 ? 11.76 : -11.76;
-          box(maple, 7, u, 2.63, a, 3.26, 2.71, 0.09);
+          const trim = z > 0 ? rearTrim : frontTrim,
+            yaw = z > 0 ? Math.PI : 0;
+          stamp(trim, maple, 7, u, 2.63, a, 3.26, 2.71, 0.09);
           salonWindow(b, u, z);
-          box(0x9abba9, 17, u, 2.62, a * 0.995, 2.89, 2.43, 0.04);
+          b.panel(0x9abba9, 17, u, 2.62, a * 0.9933, 2.89, 2.43, 1, 0, yaw);
           for (const j of [-1, 0, 1])
-            box(stone, 4, u + j * 0.74, 2.6, a * 0.991, 0.082, 2.46, 0.054);
+            stamp(
+              trim,
+              stone,
+              4,
+              u + j * 0.74,
+              2.6,
+              a * 0.991,
+              0.082,
+              2.46,
+              0.054,
+            );
           box(stone, 4, u, 2.55, a * 0.991, 2.97, 0.087, 0.064);
+          b.panel(0xbd8640, 8, u, 2.55, a * 0.9877, 2.867, 0.016, 1, 0, yaw);
         }
       }
     }
     for (const z of [-10.8, -5.4, -2.54, 2.54, 5.4, 10.8]) {
       pin(stone, 2, side * 6.61, 2.45, z, 0.29, 4.89, 0.29);
-      for (const y of [0.22, 4.53])
-        pin(gold, 8, side * 6.61, y, z, 0.39, 0.32, 0.39);
+      // The lower cap is buried in the carved limestone socle and
+      // the upper cap terminates in the ceiling. A flared gilt cuff
+      // echoes the wave-shaped carving above the light.
+      stamp(shaft, 0xc38e4b, 8, side * 6.61, 4.53, z, 0.39, 0.32, 0.39);
+      stamp(cuff, gold, 8, side * 6.61, 0.362, z);
+      stamp(neck, 0x195252, 3, side * 6.61, 0.526, z, 0.307, 0.051, 0.307);
       box(gold, 8, side * 6.4, 2.45, z, 0.58, 0.16, 0.19);
       stamp(sconce, 0xffd589, 9, side * 6.11, 2.398, z);
       stamp(stud, gold, 8, side * 6.11, 2.91, z, 0.046, 0.076, 0.046);
+    }
+  }
+  // Articulated verde-antique plinths between the north portals.
+  for (const s of [-1, 1]) {
+    b.panel(0x184c47, 2, s * 2.317, 2.157, -11.558, 0.135, 3.23);
+    for (let i = -3; i <= 3; i++) {
+      const y = 2.158 + i * 0.436;
+      stamp(gem, i % 2 ? gold : stone, 8, s * 2.317, y, -11.551, 0.047, 0.132);
     }
   }
   ballroom(b);
@@ -788,11 +1063,11 @@ function interiors(b, root, block) {
   flush(room, "Gilded arcade and chandeliers", false);
   function desk(x, z, w, d = 1, h = 0.97) {
     block(x, z, w, d, h);
-    box(maple, 18, x, h * 0.5, z, w - 0.07, h, d - 0.05);
-    box(gold, 8, x, h - 0.09, z, w, 0.075, d);
+    b.post(maple, 18, x, h * 0.5, z, w - 0.07, h, d - 0.05);
+    stamp(corniceTrim, gold, 8, x, h - 0.09, z, w, 0.075, d);
     box(stone, 2, x, h, z, w + 0.06, 0.115, d + 0.06);
-    for (const j of [-0.39, -0.13, 0.13, 0.39])
-      b.panel(gold, 8, x + j * w, h * 0.48, z + d * 0.5, 0.058, h * 0.74);
+    for (const j of [-0.477, 0, 0.477])
+      b.panel(0xf0bd65, 8, x + j * w, h * 0.48, z + d * 0.5, 0.043, h * 0.74);
     // Walnut stringing and stepped fielded drawer fronts.
     for (const s of [-1, 1]) {
       const vz = z + s * d * 0.506;
@@ -837,8 +1112,8 @@ function interiors(b, root, block) {
   }
   function seats(x, z, w, shade = red) {
     block(x, z, w, 0.88, 1.08);
-    box(maple, 18, x, 0.234, z, w - 0.09, 0.336, 0.752);
-    box(gold, 8, x, 0.395, z, w, 0.047, 0.76);
+    stamp(corniceTrim, maple, 18, x, 0.234, z, w - 0.09, 0.336, 0.752);
+    b.post(gold, 8, x, 0.395, z, w, 0.047, 0.76);
     const count = Math.round(w / 1.32),
       dir = z < 0 ? 1 : -1;
     for (let i = 0; i < count; i++) {
@@ -889,12 +1164,37 @@ function interiors(b, root, block) {
   // A foil shoulder, wax seal and engraved paper label are all part
   // of the salon draw. Open bands end at the adjacent glass.
   const seal = new T.CircleGeometry(1, 6);
+  const topper = new T.CircleGeometry(1, 8);
+  // Open underneath, with a splayed rim and a black interior below it.
+  const cup = new T.LatheGeometry(
+    [
+      [0.062, 0],
+      [0.193, 0.16],
+      [0.243, 0.398],
+      [0.204, 0.404],
+    ].map(([r, y]) => new T.Vector2(r, y)),
+    9,
+  );
+  const lip = new T.CircleGeometry(0.205, 9);
+
   function bottle(x, y, z, j) {
     const shade = j % 2 ? 0x18371c : 0x571633;
     stamp(neck, shade, 3, x, y + 0.148, z, 0.083, 0.296, 0.083);
     stamp(shoulder, shade, 3, x, y + 0.337, z, 0.083, 0.082, 0.083);
     stamp(neck, shade, 3, x, y + 0.424, z, 0.036, 0.094, 0.036);
-    stamp(stop, j % 3 ? gold : red, 8, x, y + 0.473, z, 0.042, 0.036, 0.042);
+    stamp(neck, j % 3 ? gold : red, 8, x, y + 0.473, z, 0.042, 0.036, 0.042);
+    stamp(
+      topper,
+      j % 3 ? gold : red,
+      8,
+      x,
+      y + 0.491,
+      z,
+      0.042,
+      0.042,
+      1,
+      -rad,
+    );
     stamp(
       neck,
       j % 3 ? stone : 0xdaaf74,
@@ -955,7 +1255,8 @@ function interiors(b, root, block) {
     desk(-10.53, z, 5.4);
     for (let i = 0; i < 5; i++) {
       const x = -12.54 + i;
-      pin(dark, 0, x, 1.11, z, 0.22, 0.16, 0.22);
+      stamp(neck, dark, 7, x, 1.11, z, 0.22, 0.16, 0.22);
+      stamp(porcelain, dark, 7, x, 1.19, z, 0.22, 0.22, 1, -rad);
       pin(gold, 8, x, 1.37, z, 0.08, 0.48, 0.08);
       b.panel(
         0xe3a559,
@@ -969,13 +1270,25 @@ function interiors(b, root, block) {
         0,
         z > 8 ? Math.PI : 0,
       );
-      taper(gold, 8, x, 1.63, z, 0.24, 0.44, 0.24, Math.PI);
+      stamp(cup, 0xefaf4a, 8, x, 1.407, z);
+      stamp(lip, 0x60261b, 8, x, 1.806, z, 1, 1, 1, -rad);
       for (const s of [-1, 1])
         stamp(collar, gold, 8, x + 0.19 * s, 1.65, z, 0.14, 0.16, 0.14);
     }
   }
-  box(ink, 0, -17.5, 2.45, 4.25, 5.96, 3.29, 0.16);
-  box(0x225776, 9, -17.5, 2.45, 4.36, 5.65, 2.91, 0.04);
+  stamp(frontTrim, ink, 0, -17.5, 2.45, 4.25, 5.96, 3.29, 0.16);
+  b.panel(0x193e57, 9, -17.5, 2.45, 4.38, 5.65, 2.91);
+  // Stepped theatre proscenium and hand-applied gold edge.
+  for (const s of [-1, 1]) {
+    b.panel(0x862131, 22, -17.5 + 2.48 * s, 2.45, 4.412, 0.401, 3.131);
+    b.panel(0xeaad5f, 8, -17.5 + 2.271 * s, 2.45, 4.418, 0.032, 3.131);
+    for (let k = 0; k < 3; k++) {
+      const x = -17.5 + s * (0.478 + k * 0.926);
+      stamp(moon, gold, 8, x, 3.977, 4.419, 0.48, 0.243);
+      stamp(moon, red, 22, x, 3.982, 4.427, 0.48, 0.215);
+      stamp(gem, gold, 8, x, 3.763, 4.438, 0.029, 0.064);
+    }
+  }
   disk(gold, 8, -17.5, 2.45, 4.41, 1.19, 0.08, 1.19, rad);
   ring(stone, 8, -17.5, 2.45, 4.49, 0.95, 0.95, 0.95);
   for (const x of [-19.5, -17.5, -15.5])
@@ -998,14 +1311,25 @@ function interiors(b, root, block) {
   }
   // Private bedroom, bath and lounge.
   block(-17.5, -9.93, 3.7, 3.34, 0.98);
-  box(maple, 7, -17.5, 0.39, -9.93, 3.7, 0.77, 3.34);
+  b.post(maple, 7, -17.5, 0.39, -9.93, 3.7, 0.77, 3.34);
   box(red, 22, -17.5, 1.17, -11.43, 3.8, 2.32, 0.23);
   box(maple, 7, -17.5, 2.35, -11.43, 3.84, 0.13, 0.302);
   box(gold, 8, -17.5, 2.282, -11.291, 3.76, 0.037, 0.049);
   for (const s of [-1, 1])
     box(gold, 8, -17.5 + 1.73 * s, 1.64, -11.299, 0.038, 1.26, 0.052);
-  box(pearl, 0, -17.5, 0.83, -9.93, 3.71, 0.32, 3.35);
-  box(red, 6, -17.5, 1, -9.28, 3.74, 0.12, 1.97);
+  stamp(shelved, pearl, 14, -17.5, 0.83, -9.93, 3.71, 0.32, 3.35);
+  stamp(upholstered, 0xa42933, 14, -17.5, 1, -9.28, 3.74, 0.12, 1.97);
+  // Half-tester canopy with a silk inner lining, shadowed marquetry
+  // panels and a brass boss between the gathered twin drapes.
+  b.panel(0x88401e, 18, -17.5, 3.11, -9.84, 3.508, 2.909, 1, rad);
+  b.panel(0x973044, 22, -17.5, 3.096, -9.84, 3.276, 2.768, 1, rad);
+  stamp(moon, gold, 8, -17.5, 3.379, -8.081, 0.334, 0.39);
+  stamp(moon, 0x533a2f, 18, -17.5, 3.396, -8.076, 0.296, 0.364);
+  stamp(gem, gold, 8, -17.5, 3.203, -8.067, 0.111, 0.15);
+  for (const j of [-1, 1]) {
+    b.panel(0xe3b95d, 8, -17.5 + j * 1.551, 3.09, -9.846, 0.045, 2.703, 1, rad);
+    b.panel(0xd9af6a, 8, -17.5 + j * 0.992, 1.952, -11.286, 1.353, 0.062);
+  }
   for (const s of [-1, 1]) {
     orb(stone, 0, -17.5 + s * 0.84, 1.08, -10.79, 0.78, 0.29, 0.39);
     desk(-17.5 + s * 2.4, -10.68, 0.76);
@@ -1042,6 +1366,20 @@ function interiors(b, root, block) {
         stamp(porcelain, pearl, 2, x + j * 1.33, 0.907, a, 0.38, 0.38, 1, -rad);
         stamp(rim, gold, 8, x + j * 1.33, 0.91, a, 0.3, 0.3, 1, -rad);
         bottle(x + j * 1.33 + 0.46, 0.86, a - 0.28, j);
+        // Silver setting beside each gilt-rimmed plate.
+        const u = x + j * 1.33;
+        for (const q of [-1, 1])
+          b.panel(
+            0xf1dec6,
+            8,
+            u + 0.445 * q,
+            0.852,
+            a + 0.166,
+            0.043,
+            0.342,
+            1,
+            -rad,
+          );
       }
     }
   }
@@ -1314,8 +1652,10 @@ export function estate(scene, instrument, hero, camera) {
         [1, x, 9.31, 11.95, 4.85],
       ]),
     ],
-    0.255,
-    3.62,
+    // Group a storey vertically, but separate the shallow arcade
+    // from salon furnishings on the other side of its openings.
+    0.268,
+    [3.48, 5.8, 2.65],
     true,
   );
   const vault = treasury(vaultRoot, walls);
@@ -1502,17 +1842,83 @@ function landscape(root, b, block, hero, instrument) {
   const farPalms = flush(root, "Palms on the horizon", false);
   farPalms.material = palms.material;
   const gardens = group(root, "Atlantic promenade");
+  // Etched glass carriage lanterns on each entrance pier.
+  const carriage = new T.LatheGeometry(
+    [
+      [0.128, 0],
+      [0.331, 0.16],
+      [0.29, 0.649],
+      [0.065, 0.777],
+    ].map(([r, y]) => new T.Vector2(r, y)),
+    6,
+  );
   // Access on every side, with a broad portico drive on the south lawn.
   for (const s of [-1, 1]) {
-    box(clay, 1, s * 5.73, 0.024, 23.37, 0.36, 0.028, 20.82);
+    b.panel(clay, 1, s * 5.73, 0.038, 23.37, 0.36, 20.82, 1, -rad);
     for (const x of [3.58, 21.8]) {
       const a = s * x;
-      box(stone, 4, a, 1.77, 31.4, 1.04, 3.58, 1.04);
+      b.post(stone, 4, a, 1.77, 31.4, 1.04, 3.58, 1.04);
       box(cream, 4, a, 3.43, 31.4, 1.34, 0.27, 1.34);
-      orb(0xffc870, 9, a, 3.95, 31.4, 0.36, 0.45, 0.36);
+      stamp(carriage, 0xffcf91, 9, a, 3.56, 31.4);
+      stamp(
+        consoleBlock,
+        0x59402b,
+        8,
+        a,
+        4.267,
+        31.4,
+        0.732,
+        0.198,
+        0.732,
+        Math.PI,
+      );
+      b.panel(0x59402b, 8, a, 4.366, 31.4, 0.29, 0.29, 1, -rad);
+      stamp(stud, 0xe7b15b, 8, a, 4.431, 31.4, 0.084, 0.144, 0.084);
+      for (const face of [-1, 1]) {
+        const yaw = face > 0 ? 0 : Math.PI;
+
+        b.panel(
+          0xd5986b,
+          4,
+          a,
+          1.904,
+          31.4 + face * 0.535,
+          0.706,
+          2.397,
+          1,
+          0,
+          yaw,
+        );
+        b.panel(
+          0x154e51,
+          3,
+          a,
+          2.549,
+          31.4 + face * 0.541,
+          0.41,
+          0.41,
+          1,
+          0,
+          yaw,
+          0.785,
+        );
+        b.panel(
+          0xf6cd8f,
+          8,
+          a,
+          2.549,
+          31.4 + face * 0.547,
+          0.269,
+          0.269,
+          1,
+          0,
+          yaw,
+          0.785,
+        );
+      }
       block(a, 31.4, 1.04, 1.04, 3.6);
     }
-    box(cream, 4, 12.7 * s, 0.32, 31.4, 18, 0.64, 0.45);
+    stamp(shelved, cream, 4, 12.7 * s, 0.32, 31.4, 18, 0.64, 0.45);
     block(12.7 * s, 31.4, 18, 0.45, 2.36);
     for (const y of [0.87, 2.11])
       box(ink, 0, 12.7 * s, y, 31.4, 18, 0.072, 0.08);

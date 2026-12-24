@@ -153,6 +153,11 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
     g.index.count === 6 &&
     g.attributes.normal.getZ(0) === 1;
   const facing = flat || sheet;
+  // A long room can use different pitches across the bays, storeys and
+  // entrances. Choose the grid once at build time, not per frame.
+  const [dx, dy, dz] = Array.isArray(cellSize)
+    ? cellSize
+    : [cellSize, cellSize, cellSize];
   const step = inst ? 1 : 3;
   const length = inst ? mesh.count : Math.min(g.drawRange.count, g.index.count);
   for (let i = 0; i < length; i += step) {
@@ -166,9 +171,9 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
     }
     box.translate(offset).getCenter(center);
     const id =
-      Math.floor(center.x / cellSize) * 1e5 +
-      Math.floor(center.z / cellSize) * 100 +
-      Math.floor(center.y / cellSize);
+      Math.floor(center.x / dx) * 1e5 +
+      Math.floor(center.z / dz) * 100 +
+      Math.floor(center.y / dy);
     let cell = cells.get(id);
     if (!cell) {
       cell = { box: new T.Box3(), items: [], visible: false };

@@ -180,6 +180,37 @@ for (const site of [city, home]) {
     });
   }
 }
+// The shafts sit beyond the glazed exterior. A room with no visible
+// opening should use only their shadow range. Moving back to the lawn
+// must restore the modelling on the shafts and all the capital rings.
+const shafts = scene.getObjectByName("White House portico shafts");
+assert(shafts?.isInstancedMesh);
+for (const [eye, aim, shown] of [
+  [[56, 3.48, -108], [56, 3, -113], false],
+  [[56, 3.48, -108], [56, 3, -99], true],
+  [[42.5, 3.6, -108.1], [42.5, 3, -115], false],
+  [[53, 3.5, -87], [56, 6, -106], true],
+]) {
+  camera.position.fromArray(eye);
+  camera.lookAt(...aim);
+  camera.updateMatrixWorld();
+  city.update(1 / 60, 15, camera.position, {
+    bank: 0,
+    chapter: 1,
+    guests: 0,
+    scrutiny: 0,
+  });
+  const geo = shafts.geometry;
+  const beauty = { ...geo.drawRange };
+  assert.equal(beauty.count > 0, shown);
+  for (let i = 0; i < 2; i++) {
+    shafts.onBeforeShadow();
+    assert.deepEqual(geo.drawRange, geo.userData.shadowRange);
+    assert(geo.drawRange.count > 0);
+    shafts.onAfterShadow();
+    assert.deepEqual(geo.drawRange, beauty);
+  }
+}
 // Look away and back. Colour visibility can change without altering
 // the shared full index range used by either directional shadow cascade.
 const shell = scene.getObjectByName("Mar-a-Lago • belvedere and loggia");

@@ -37,7 +37,11 @@ for i, solid in enumerate(volumes):
         for dist,source,weight in [(1.12,contact,1.),(2.3,near,.87),(5.4,bounce,.69)]:
             hit=np.maximum(hit,shift(source,-vector*dist,order=1,mode='constant')*weight)
         upper+=hit*.1
-    ao=np.clip(1.103-contact*.447-near*.716-bounce*.486-upper*.396,.115,1)
+    # Contact under an overhanging cornice or chair back should be
+    # shorter and stronger than the broad penumbra on the ground.
+    overhead=shift(contact,(-1.08,0,0),order=1,mode="constant")
+    foot=near*overhead*(.55+.45*np.exp(-np.maximum(y,0.)*4))
+    ao=np.clip(1.096-contact*.403-near*.736-bounce*.465-upper*.408-.212*foot,.104,1)
     # The baked point-light volume used to allow a fixture to illuminate
     # the next room through an intact wall. Trace to the nearest point on
     # the emitting rectangle. Use a slightly wider blocker for penumbrae.
@@ -152,14 +156,51 @@ for i, solid in enumerate(volumes):
     # Diffuse bounced light around occupied lamp voxels. The larger lobes
     # above account for the broad chandeliers, not each small pendant.
     warm+=.84*blur(emissive,1.74)+2.4*blur(emissive,3.24)
+    # Approximate a finite emitter by filtering distant occluders
+    # more than near ones. This preserves the sharp foot of a table leg
+    # and casts a wider penumbra from a high rail or chandelier.
     shadow=array()
+    filters=[mask,blur(mask,.51),blur(mask,.89)]
     for step in range(1,37):
-        sample=shift(mask,(-.261*step/(3.5*.25),step,-.294*step/(3.5*.30)),order=1,mode="constant")
+        sample=shift(filters[0 if step<=3 else 1 if step<11 else 2],(-.261*step/(3.5*.25),step,-.294*step/(3.5*.30)),order=1,mode="constant")
         # Only geometry before the active pane can shade this sample.
         # Otherwise the solid exterior shell cancels the entire beam.
         visibility=np.clip((reach-step/3.5-.46)*4,0,1)
         shadow=np.maximum(shadow,sample*visibility*(1-step*.009))
-    key*=np.maximum(.105,1.-blur(shadow,.52))
+    key*=np.maximum(.087,1.-blur(shadow,.414))
+    # Long inclined light ribbons on the floor feed the lower hemisphere.
+    # Restrict this return to the floor's immediate neighbourhood to avoid
+    # brightening the upper trim when the sun strikes a cupboard.
+    sun_floor=key*np.exp(-np.square((y-.097)/.305))
+    sky+=.153*blur(sun_floor,(3.05,1.4,1.4))
+    key+=.167*blur(sun_floor,(1.35,1.89,1.89))
+    # Local coves and grazing uplights. Integrate these sources here to
+    # avoid runtime light lists. The low plinth lights stay warm at dusk.
+    def lobe(a,b,c,rx,ry,rz):
+        return np.exp(-(((x-a)/rx)**2+((y-b)/ry)**2+((z-c)/rz)**2))
+    if dc:
+        for side in [-1,1]:
+            # The six straight Ionic shafts and the six that follow
+            # the curved balcony have different footprints.
+            for j in range(3):
+                a=(j+.5)*2.48/5.
+                warm+=.52*lobe(side*(1.15+2.3*j),.45,12.19,.54,2.98,.86)
+                warm+=.47*lobe(side*5.81*np.sin(a),.57,-9-5.81*np.cos(a),.65,2.95,.69)
+            for u in (8.,12.7):
+                warm+=.24*lobe(side*u,.58,9.34,.89,2.16,.86)
+            # Soft raking light on the East Room mirrors and the
+            # opposite side of the Cross Hall gallery.
+            warm+=.28*lobe(10.2,3.86,6.5+2.*side,5.6,.57,.64)
+            warm+=.21*lobe(6.9*side,3.87,2.46,6.89,.53,.98)
+        sky+=.26*lobe(0,3.79,-4.1,4.67,.82,3.22)
+    else:
+        for side in [-1,1]:
+            for u in (2.95,6.24,10.7,17.41):
+                warm+=.36*lobe(side*u,.94,-12.26,.86,2.47,.98)
+            warm+=.48*lobe(side*6.43,4.41,0,.69,.73,10.7)
+            # Sky return on the pool arcade, gold on the ceiling.
+            sky+=.16*lobe(20.1,2.63,side*5.7,2.35,2.36,6.99)
+        warm+=.19*lobe(0,4.63,0,4.8,.65,10.56)
     # A second, broader wash along sunlit jambs and floor patches.
     sky+=.085*blur(key,2.5)
     warm+=.34*blur(key*near,2.16)
@@ -170,13 +211,16 @@ for i, solid in enumerate(volumes):
         for _ in range(4):
             irradiance=blur(irradiance,.86)*(.99-.64*mask)
         return irradiance
-    incident=sky+1.46*key
-    reflected=spread(incident*(.79*pearl+.28*amber))
-    sky+=1.4*reflected+.68*spread(reflected*pearl)
+    # Average co-located surfaces at a gilt or timber junction. Do
+    # not sum two albedos when trim touches the wall in the same cell.
+    area=np.maximum(1.,pearl+amber)
+    incident=sky+1.58*key
+    reflected=spread(incident*(.834*pearl+.305*amber)/area)
+    sky+=1.41*reflected+.76*spread(reflected*pearl)
     # Keep bounced daylight in the sky channel so it fades at dusk.
-    lamps=warm*(.48*amber+.73*pearl)+.32*emissive
+    lamps=warm*(.515*amber+.76*pearl)/area+.37*emissive
     first=spread(lamps)
-    warm+=1.48*first+.64*spread(first*(amber+pearl))
+    warm+=1.43*first+.69*spread(first*(amber+pearl)/area)
     # Slightly open the midtones on dressed stone. Keep deep cavities
     # under casework dark where a sharp contact meets a larger occluder.
     ao=np.clip(ao+.134*(1-ao)*ao-.106*near*contact,.108,1.)
@@ -190,7 +234,7 @@ for i, solid in enumerate(volumes):
         flux=(indirect*.46+.54*light)*.82
         # Preserve falloff around chandeliers in the 8-bit grid.
         return np.sqrt(np.minimum(.62,flux)+.38*(-np.expm1(-np.maximum(0,flux-.62)/.38)))
-    packed=np.stack([ao,diffuse(warm),diffuse(sky),blur(key,.48)],axis=-1)
+    packed=np.stack([ao,diffuse(warm),diffuse(sky),blur(key,.391)],axis=-1)
     output.append(np.uint8(np.round(np.clip(packed,0,1)*63)*4+3))
 payload=gzip.compress(np.array(output).tobytes(),compresslevel=8,mtime=0)
 Path("dist/assets/residences.bin.gz").write_bytes(payload)
