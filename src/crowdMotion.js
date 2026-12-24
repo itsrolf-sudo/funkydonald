@@ -1,3 +1,4 @@
+import { civicRig } from "./civicMotion.js";
 import { actorClock, callCue, envelope } from "./protestCues.js";
 import {
   cameraLift,
@@ -95,12 +96,12 @@ function aim(index, anchor, rest, base, target) {
     .setPosition(v.copy(anchor).applyQuaternion(q).negate().add(base));
   m[index].premultiply(rotate);
 }
-function monitor(weight, wide, tall) {
+function monitor(weight, wide, tall, x = 0.163, z = 0.014) {
   shoulder.set(0.218, 1.36, 0).applyMatrix4(m[0]);
   startElbow.set(0.261, 1.08, -0.015).applyMatrix4(m[6]);
   finger.set(0.249, 0.664, 0.119).applyMatrix4(m[12]);
   wrist
-    .set(0.163 * wide, 1.46 + 0.148 * tall, 0.014)
+    .set(x * wide, 1.46 + 0.148 * tall, z)
     .applyMatrix4(m[7])
     .lerp(finger, 1 - weight);
   const r1 = shoulder.distanceToSquared(startElbow),
@@ -220,11 +221,20 @@ function liftPlacard(actor, clock) {
   }
 }
 const stagedJoint = new T.Matrix4();
+const civicPose = civicRig(m, pivot, aim, monitor, write);
 // Movement state is based on distance travelled. Idle motion is sampled in
 // absolute seconds, so a culled person can return without a pose reset.
 export function pose(data, id, actor, t, lod) {
   const { role, seed } = actor;
   const first = id * stride * 4;
+  if (
+    role === "delegate" ||
+    role === "member" ||
+    role === "security" ||
+    role === "trader" ||
+    role === "broker"
+  )
+    return civicPose(data, first, actor, t, lod);
   const live = actor.mobile,
     march = role === "protest",
     press = role === "press",

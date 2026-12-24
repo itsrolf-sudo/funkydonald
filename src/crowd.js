@@ -1,5 +1,7 @@
 import * as T from "three";
 import { crowdBuilder } from "./crowdTools.js";
+import { civicBody } from "./civicBody.js";
+import { civicHead } from "./civicHead.js";
 import { head } from "./crowdHead.js";
 import { body } from "./crowdBody.js";
 import { appearance, pose, stride } from "./crowdMotion.js";
@@ -7,13 +9,55 @@ import { appearance, pose, stride } from "./crowdMotion.js";
 const atlas = { value: null },
   models = new Map();
 const roles = ["agent", "press", "suit", "gown", "official"];
+const offices = ["delegate", "member", "security", "trader", "broker"];
+// The viewfinder decal and three tiny badges occupy independent quarters
+// of the same tile. Adjust the geometry once so the shader and samplers
+// stay shared across all districts.
+function insetBadges(g) {
+  const { crowdFlags: flags, uv } = g.attributes;
+  for (let i = 0; i < flags.count; i++) {
+    const tile = flags.getZ(i) - 1;
+    const cell = tile === 7 ? 0 : tile - 19;
+    if (cell < 0 || cell > 3) continue;
+    flags.setZ(i, 8);
+    uv.setXY(
+      i,
+      ((cell & 1) * 128 + 118 * uv.getX(i)) / 246,
+      (cell < 2 ? 128 : 0) / 246 + (118 / 246) * uv.getY(i),
+    );
+  }
+}
 function model(role, level) {
   const key = role + level;
   if (!models.has(key)) {
     const b = crowdBuilder();
-    body(b, role, level);
-    head(b, role, level);
-    models.set(key, b.finish());
+    const civic = offices.includes(role);
+    (civic ? civicBody : body)(b, role, level);
+    (civic ? civicHead : head)(b, role, level);
+    const g = b.finish();
+    if (civic || role === "press") insetBadges(g);
+    if (civic) {
+      // Keep the tiny lid and spectacle offsets in full precision. The
+      // badges occupy at most 246 texels and their UVs need just one byte.
+      const { normal, uv } = g.attributes;
+      g.setAttribute(
+        "normal",
+        new T.Int8BufferAttribute(
+          Int8Array.from(normal.array, (n) => Math.round((n * 127) / 32767)),
+          3,
+          true,
+        ),
+      );
+      g.setAttribute(
+        "uv",
+        new T.Uint8BufferAttribute(
+          Uint8Array.from(uv.array, (u) => Math.round(u / 257)),
+          2,
+          true,
+        ),
+      );
+    }
+    models.set(key, g);
   }
   return models.get(key);
 }
@@ -21,7 +65,7 @@ export async function loadPeople(texLoad) {
   // Yield between fittings during preloading. Geometry and textures are shared
   // by the reception rooms, the exterior crowds and the pursuit system.
   const task = texLoad("reception.ktx2");
-  for (const role of roles) {
+  for (const role of [...roles, ...offices]) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     for (let i = 0; i < 3; i++) model(role, i);
   }
@@ -75,6 +119,8 @@ const figure = `
  float u=position.x+position.z*.63;
  if(kind==2.) u=position.x+position.z*.69;
  vDetail=vec2(u,position.y+position.z*.28);
+ // Keep the face within one skin swatch, including both temples.
+ if(kind==1. && crowdFlags.y>=7. && crowdFlags.y<=10.) vDetail=vDetail*.29+vec2(.067,.014);
  float swatch=kind==3.?(artist.y>.5?10.:8.):kind==4.?9.:kind==5.?11.:
    kind==2.?12.:kind==1.?13.:kind==6.?14.:kind==7.||kind==13.?15.:-1.;
  vCloth=vec4(kind,crowdFlags.z>.5?crowdFlags.z-1.:swatch,uv);
@@ -162,6 +208,7 @@ export function crowdMaterials(instrument, table, signs) {
         if(hair||silk)outgoingLight+=(.05+.31*diffuseColor.rgb)*edge*edge;
         if(skin)outgoingLight+=vec3(.127,.063,.037)*diffuseColor.rgb*(.67+edge);
         if(glass)outgoingLight+=vec3(.12,.17,.23)*edge*edge;
+        if(kind==19.)outgoingLight+=.34*diffuseColor.rgb;
         #include <opaque_fragment>
      `,
         );
@@ -223,7 +270,7 @@ function append(m, a) {
   }
 }
 
-export function ensemble(root, instrument, actors, camera) {
+export function ensemble(root, instrument, actors, camera, civic = false) {
   const data = new Float32Array(stride * 4 * actors.length);
   const table = new T.DataTexture(
     data,
@@ -237,12 +284,12 @@ export function ensemble(root, instrument, actors, camera) {
     levels = {};
   const shadow = group(root, model("suit", 2), actors.length, mat, depth);
   groups.push(shadow);
-  for (const role of roles) {
+  for (const role of civic ? offices : roles) {
     const n = actors.filter((a) => a.role === role).length;
     if (!n) continue;
     levels[role] = [0, 1, 2].map((i) => {
       const m = group(root, model(role, i), n, mat);
-      m.name = "Reception • " + role + " " + i;
+      m.name = (civic ? "District • " : "Reception • ") + role + " " + i;
       groups.push(m);
       return m;
     });
@@ -270,6 +317,10 @@ export function ensemble(root, instrument, actors, camera) {
     castArea.max.set(x + 0.69, y + 2.08, z + 7.9);
     return frustum.intersectsBox(castArea);
   }
+  const detailed = civic ? 4.12 ** 2 : 5.05 ** 2;
+  const keepDetail = civic ? 4.52 ** 2 : 5.65 ** 2;
+  const medium = civic ? 10.4 ** 2 : 11.1 ** 2;
+  const keepMedium = civic ? 11.5 ** 2 : 12.3 ** 2;
   let visible = false;
   return (t, p, occluded) => {
     let changed = false,
@@ -288,19 +339,22 @@ export function ensemble(root, instrument, actors, camera) {
       const center = bounds.center.copy(a.pos);
       center.y += 0.93;
       const d2 = eye.distanceToSquared(center);
-      if (d2 > 68 * 68) continue;
+      if (d2 > (civic ? 42 * 42 : 68 * 68)) continue;
       const inView = !camera || frustum.intersectsSphere(bounds);
       const cast = !a.inside && d2 < 17 ** 2 && (inView || shadowInView(a));
       if ((!inView && !cast) || (occluded && occluded(a, eye))) continue;
       // Hysteresis keeps figures near a threshold in the same batch.
       const level = !inView
         ? 2
-        : d2 < (a.lod === 0 ? 5.65 : 5.05) ** 2
+        : d2 < (a.lod === 0 ? keepDetail : detailed)
           ? 0
-          : d2 < (a.lod < 2 ? 12.3 : 11.1) ** 2
+          : d2 < (a.lod < 2 ? keepMedium : medium)
             ? 1
             : 2;
-      if (inView) append(levels[a.role][level], a);
+      if (inView) {
+        append(levels[a.role][level], a);
+        if (civic && level < 2) a.contact = true;
+      }
       if (cast) append(shadow, a);
       if (
         a.mobile ||
@@ -314,7 +368,7 @@ export function ensemble(root, instrument, actors, camera) {
             z = p.z - a.pos.z;
           const delta = Math.atan2(x, z) - a.yaw;
           const target =
-            a.role === "agent" || a.role === "press"
+            a.role === "agent" || a.role === "security" || a.role === "press"
               ? T.MathUtils.clamp(
                   Math.atan2(Math.sin(delta), Math.cos(delta)),
                   -0.72,

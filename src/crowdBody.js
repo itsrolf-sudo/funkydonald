@@ -661,7 +661,7 @@ function hands(b, s, press, fine) {
       1,
     );
 }
-function sleeves(b, lod, press, gown, street) {
+function sleeves(b, lod, press, gown, street, setIn = false) {
   const fine = lod === 0,
     far = lod === 2;
   for (const s of [-1, 1]) {
@@ -685,18 +685,18 @@ function sleeves(b, lod, press, gown, street) {
             [0.17, 0.061, 0.071, 1],
             [0.58, 0.073, 0.085, 0.94],
             [0.859, 0.077, 0.091, 1],
-            [1.042, 0.062, 0.073, 0.95],
-            [1.113, 0.023, 0.034, 0.94],
+            setIn ? [0.968, 0.065, 0.08, 1] : [1.042, 0.062, 0.073, 0.95],
+            setIn ? [1.026, 0.042, 0.052, 1] : [1.113, 0.023, 0.034, 0.94],
           ]
         : far
           ? [
               [-0.11, 0.059, 0.076],
-              [1.034, 0.076, 0.084],
+              ...(setIn ? [[.76,.081,.085],[1.008, 0.042, 0.048]] : [[1.034, 0.076, 0.084]]),
             ]
           : [
               [-0.111, 0.063, 0.073, 0.79],
               [0.812, 0.08, 0.092],
-              [1.066, 0.061, 0.058],
+              setIn ? [1.021, 0.053, 0.062] : [1.066, 0.061, 0.058],
             ],
       3,
     );
@@ -721,7 +721,7 @@ function sleeves(b, lod, press, gown, street) {
             [0, 0.049, 0.054, 0.88],
             [1.13, 0.061, 0.066, 0.85],
           ],
-      fine ? 3 : 0,
+      fine || setIn ? 3 : 0,
     );
     if (street >= 0) {
       if (fine) {
@@ -912,3 +912,6 @@ export function body(b, role, lod, variant = 0) {
   if (press) camera(b, lod);
   b.part(0);
 }
+
+// Reuse the limb pattern and skeleton for the congressional and trading floors.
+export { legs, sleeves, shell, limb };

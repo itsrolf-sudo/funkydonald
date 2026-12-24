@@ -6,6 +6,7 @@ contains sRGB props and the lower half contains linear surface detail.
 All repeating patterns are periodic over the 246 texel interior.
 """
 from pathlib import Path
+import math
 import subprocess
 import tempfile
 
@@ -303,9 +304,57 @@ def grain():
     yield modulation(leather-22*gauss(far-near,.066)+4*gauss(far-near,.14))
 
 
+def floor_badges():
+    """Four separate 118px emblems with their own mip gutters inside tile 7."""
+    trader = Tile('#eeeeeb', 200)
+    trader.fill(0, 0, 200, 69, '#0a3459')
+    trader.fill(0, 60, 200, 66, '#25bde3')
+    for j in range(5):
+        trader.fill(9+j*7, 9+j%2*8, 12+j*7, 46-j%3*5, '#37cae7')
+    trader.text(116, 30, 'NYSE', 26, white, 120)
+    trader.text(100, 88, 'FLOOR BROKER', 13, navy, 158)
+    trader.text(100, 142, '028', 67, '#151e32', 163)
+    for j in range(40):
+        trader.fill(10+4.5*j, 194, 11+4.5*j+(j % 3), 216, navy)
+    trader.fill(0, 228, 200, 256, '#006b79')
+    trader.text(100, 242, 'E Q U I T I E S', 11, white, 119)
+    patch = Tile('#122337', 200)
+    for margin, color in [(0, '#b58340'), (5, '#ffde8f'), (10, '#192c41')]:
+        patch.poly([(margin, 27+margin), (100, margin), (200-margin, 27+margin),
+                    (188-margin, 168), (159-margin, 206), (100, 250-margin),
+                    (41+margin, 206), (12+margin, 168)], color)
+    patch.text(100, 57, 'SECURITY', 22, cream, 142)
+    patch.line([(30, 82), (170, 82)], gold, 3)
+    patch.oval(100, 141, 49, gold, 49)
+    patch.oval(100, 141, 45, '#283e58', 45)
+    patch.star(100, 141, 43, cream)
+    patch.oval(100, 141, 13, '#b67833', 13)
+    patch.star(100, 206, 9, gold)
+    badge = Tile('#152435', 200)
+    for w, col in [(93, '#845224'), (90, '#ffdc85'), (84, '#ba8235'),
+                   (78, '#ffebaa'), (73, '#ba7936')]:
+        badge.oval(100, 131, w, col, w*1.25)
+    for j in range(24):
+        a = j * math.pi / 12
+        badge.line([(100 + w*math.sin(a),131 + w*1.25*math.cos(a))
+                    for w in (48, 71)], '#e5b44b', 4)
+    badge.oval(100, 132, 52, navy)
+    badge.star(100, 131, 51, gold)
+    badge.oval(100, 131, 15, cream)
+    badge.fill(18, 39, 182, 78, cream, 7)
+    badge.text(100, 58, 'SECURITY', 20, '#502611', 141)
+    badge.text(100, 204, 'D E T A I L', 15, '#381912', 93)
+    tile = Image.new('RGB', (246, 246))
+    for i, square in enumerate((news(), trader.result(), patch.result(), badge.result())):
+        art = square.resize((118, 118), Image.Resampling.LANCZOS)
+        padding = np.pad(np.asarray(art), ((5,5),(5,5),(0,0)), mode='edge')
+        tile.paste(Image.fromarray(padding), (128*(i%2)-5, 128*(i//2)-5))
+    return tile
+
+
 def main():
     swatches = [pass_card(), glass(), shield(), flag(), screen(), button(),
-                pass_card(True), news(), *grain()]
+                pass_card(True), floor_badges(), *grain()]
     atlas = Image.new('RGB', (1024,1024))
     for i, tile in enumerate(swatches):
         padded = np.pad(np.asarray(tile), ((5,5), (5,5), (0,0)),

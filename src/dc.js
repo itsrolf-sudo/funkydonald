@@ -2692,7 +2692,11 @@ export function washington(scene, instrument, camera) {
   }
   finish();
 
-  const civic = createCivic(group, instrument, camera, wall);
+  const east = new T.Group();
+  east.name = "Capitol and Wall Street";
+  east.position.copy(group.position);
+  scene.add(east);
+  const civic = createCivic(east, instrument, camera, wall);
 
   begin(56, -101, 132);
   for (const side of [-1, 1])
@@ -2730,7 +2734,7 @@ export function washington(scene, instrument, camera) {
   }
   const barriers = finish();
   function update(dt, t, p, s) {
-    group.visible =
+    group.visible = east.visible =
       !s.underground && (p.x - 77) ** 2 + (p.z + 117) ** 2 < 310 ** 2;
     if (!group.visible) return;
     // Deep in the offices the opaque back wall and perpendicular
@@ -2767,7 +2771,9 @@ export function washington(scene, instrument, camera) {
     arrivals(t, p, s);
     for (const flag of flags)
       flag.visible = flag.position.distanceToSquared(p) < 154 ** 2;
-    civic.update(t, p, s, inBackOffice);
+    // Keep updating the audio sources, even when opaque walls screen
+    // the residence and grounds from the camera inside the other halls.
+    if (civic.update(t, p, s, inBackOffice)) group.visible = false;
   }
   update(0, 0, new T.Vector3(points.start[0], 2, points.start[1]), {
     chapter: 1,

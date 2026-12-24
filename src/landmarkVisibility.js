@@ -1,10 +1,41 @@
 import * as T from "three";
+import { SUN } from "./land.js";
+
+// The fixed sun and PCF cascades draw the back faces of opaque masonry.
+// Strip only triangles guaranteed to be culled by the depth pass. Keep
+// grazing faces and the wind-deformed flags, and leave the colour indices
+// intact. No camera-dependent shadow rebuild or per-frame normal work.
+function staticCaster(g) {
+  const { position, finish } = g.attributes;
+  const index = g.index.array;
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3();
+  const result = new index.constructor(index.length);
+  let n = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const j = index[i],
+      k = index[i + 1],
+      l = index[i + 2];
+    if (finish.getX(j) < 27) {
+      a.fromBufferAttribute(position, j);
+      b.fromBufferAttribute(position, k).sub(a);
+      c.fromBufferAttribute(position, l).sub(a);
+      const normal = b.cross(c);
+      if (normal.dot(SUN) > 0.018 * normal.length()) continue;
+    }
+    result[n++] = j;
+    result[n++] = k;
+    result[n++] = l;
+  }
+  return result.subarray(0, n);
+}
 
 // Opaque architectural batches and ornament. Split a batch into cells
 // once, then compact only its *indices* (or its instance records) when
 // visibility changes. The mesh, material, draw call and vertex buffers stay
 // in place. Keep full bounds for Three's coarse culling on future frames.
-function cellsFor(mesh, offset, cellSize) {
+function cellsFor(mesh, offset, cellSize, guard) {
   const g = mesh.geometry;
   const inst = mesh.isInstancedMesh;
   const cells = new Map();
@@ -15,18 +46,24 @@ function cellsFor(mesh, offset, cellSize) {
     // Keep its immutable indices in the second half of the same buffer.
     const n = g.index.count,
       data = g.index.array;
-    const dual = new data.constructor(2 * n);
+    const faces =
+      mesh.material.userData.civic &&
+      mesh.material.side === T.FrontSide &&
+      mesh.material.shadowSide == null
+        ? staticCaster(g)
+        : null;
+    const shadowLength = faces ? faces.length : n;
+    const dual = new data.constructor(n + shadowLength);
     dual.set(data);
-    // Pack the full silhouette in cell order once. The same range backs
-    // the CPU slices, avoiding a third copy of every shadow index.
-    shadowSource = dual.subarray(n);
+    if (faces) dual.set(faces, n);
+    else shadowSource = dual.subarray(n);
     g.setIndex(new T.BufferAttribute(dual, 1));
     g.setDrawRange(0, n);
-    g.userData.shadowRange = { start: n, count: n };
+    g.userData.shadowRange = { start: n, count: shadowLength };
     let visible = n;
     mesh.onBeforeShadow = () => {
       visible = g.drawRange.count;
-      g.setDrawRange(n, n);
+      g.setDrawRange(n, shadowLength);
     };
     mesh.onAfterShadow = () => g.setDrawRange(0, visible);
   }
@@ -36,6 +73,12 @@ function cellsFor(mesh, offset, cellSize) {
     pos = g.attributes.position;
   if (inst && !mesh.boundingSphere) mesh.computeBoundingSphere();
   if (inst && !g.boundingBox) g.computeBoundingBox();
+  // Axis-aligned trim, ceiling panels and shopfronts have a known
+  // winding. Keep one visibility test per cell and skip whole runs of
+  // back-facing triangles. Wind flags and curved surfaces stay two-way
+  // here so the rasterizer still gets the final say.
+  const flat =
+    !inst && mesh.material.userData.civic && mesh.material.side === T.FrontSide;
   const step = inst ? 1 : 3;
   const length = inst ? mesh.count : Math.min(g.drawRange.count, g.index.count);
   for (let i = 0; i < length; i += step) {
@@ -58,7 +101,28 @@ function cellsFor(mesh, offset, cellSize) {
       cells.set(id, cell);
     }
     cell.box.union(box);
-    cell.items.push(i);
+    if (flat) {
+      const id = g.index.array[i];
+      let kind = 0;
+      if (g.attributes.finish.getX(id) < 27) {
+        if (box.min.x === box.max.x) kind = 1;
+        else if (box.min.y === box.max.y) kind = 2;
+        else if (box.min.z === box.max.z) kind = 3;
+        if (kind) {
+          const j = g.index.array[i + 1] * 3,
+            k = g.index.array[i + 2] * 3;
+          const a = id * 3,
+            u = kind % 3,
+            v = (kind + 1) % 3,
+            p = pos.array;
+          const face =
+            (p[j + u] - p[a + u]) * (p[k + v] - p[a + v]) -
+            (p[k + u] - p[a + u]) * (p[j + v] - p[a + v]);
+          if (face < 0) kind += 3;
+        }
+      }
+      (cell.items[kind] ??= []).push(i);
+    } else cell.items.push(i);
   }
   const clusters = Array.from(cells.values());
   // Dinner guests store their finish per vertex, while the architectural
@@ -79,6 +143,24 @@ function cellsFor(mesh, offset, cellSize) {
     let p = 0;
     const slices = [];
     for (const cell of clusters) {
+      if (flat) {
+        const runs = [];
+        cell.present = 0;
+        for (let kind = 0; kind < cell.items.length; kind++) {
+          const faces = cell.items[kind];
+          if (!faces) continue;
+          const start = p;
+          for (const i of faces) {
+            src[p++] = attr.array[i];
+            src[p++] = attr.array[i + 1];
+            src[p++] = attr.array[i + 2];
+          }
+          cell.present |= 1 << kind;
+          runs.push({ mask: 1 << kind, indices: src.subarray(start, p) });
+        }
+        slices.push(runs);
+        continue;
+      }
       const start = p;
       for (const i of cell.items) {
         const j = i * attr.itemSize;
@@ -94,12 +176,24 @@ function cellsFor(mesh, offset, cellSize) {
     cell.box.expandByScalar(0.13);
   }
   let first = true;
-  return (visible) => {
+  return (visible, eye) => {
     let changed = first ? 0 : clusters.length;
     first = false;
     for (let i = 0; i < clusters.length; i++) {
       const cell = clusters[i];
-      const on = visible(cell.box);
+      let on = visible(cell.box);
+      if (flat && on) {
+        const { min, max } = cell.box;
+        on =
+          1 |
+          (eye.x + guard >= min.x ? 2 : 0) |
+          (eye.y + guard >= min.y ? 4 : 0) |
+          (eye.z + guard >= min.z ? 8 : 0) |
+          (eye.x - guard <= max.x ? 16 : 0) |
+          (eye.y - guard <= max.y ? 32 : 0) |
+          (eye.z - guard <= max.z ? 64 : 0);
+        on &= cell.present;
+      }
       if (on !== cell.visible) {
         if (i < changed) changed = i;
         cell.visible = on;
@@ -112,10 +206,25 @@ function cellsFor(mesh, offset, cellSize) {
       // the GPU copy. Rewrite only the suffix that moved.
       let n = 0;
       for (let i = 0; i < changed; i++)
-        if (clusters[i].visible) n += slices[i].length;
+        if (clusters[i].visible)
+          n += flat ? clusters[i].count : slices[i].length;
       const start = n;
       for (let i = changed; i < clusters.length; i++)
         if (clusters[i].visible) {
+          if (flat) {
+            const from = n,
+              cell = clusters[i],
+              pieces = slices[i];
+            for (let k = 0; k < pieces.length; k++) {
+              const part = pieces[k];
+              if (cell.visible & part.mask) {
+                attr.array.set(part.indices, n);
+                n += part.indices.length;
+              }
+            }
+            cell.count = n - from;
+            continue;
+          }
           attr.array.set(slices[i], n);
           n += slices[i].length;
         }
@@ -187,7 +296,7 @@ export function landmarkVisibility(
         !mesh.geometry.attributes.finish
       )
         return;
-      batches.push(cellsFor(mesh, offset, cellSize));
+      batches.push(cellsFor(mesh, offset, cellSize, guard));
     });
   if (guard > 0) return streetView(camera, walls, batches, guard);
   const frustum = new T.Frustum(),
@@ -204,7 +313,7 @@ export function landmarkVisibility(
     if (last.equals(view)) return;
     last.copy(view);
     frustum.setFromProjectionMatrix(view);
-    for (const compact of batches) compact(visible);
+    for (const compact of batches) compact(visible, camera.position);
   };
 }
 
@@ -283,6 +392,6 @@ function streetView(camera, walls, batches, guard) {
       w.t = upper(w.top - eye.y - guard, d);
       active.push(w);
     }
-    for (const compact of batches) compact(visible);
+    for (const compact of batches) compact(visible, eye);
   };
 }

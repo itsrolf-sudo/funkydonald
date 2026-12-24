@@ -477,3 +477,53 @@ larger reflection sheet adds about 162 KiB with 8-bit-per-pixel block
 compression and mipmaps, or 648 KiB with uncompressed RGBA and mipmaps.
 The two sheets and light field together add 162,058 bytes of downloads
 with KTX2 or save 21,094 bytes with the WebP fallback, excluding JavaScript.
+
+## Capitol and Wall Street crowds
+
+Thirty fictional characters share five costumes and the same 14-joint
+animation system as the residence guests. The Capitol has debating pairs in
+the Rotunda, chamber, Statuary Hall and plaza. The Exchange has two pairs
+out front and six people at its existing trading stations. Four of the
+thirty walk short routes, including two security patrols. Their paths
+avoid the trading posts, columns, mission markers and coin locations.
+These are ambient roles with no new collision walls or quest state.
+
+The hands follow the tilted keyboards and earpieces. A shared conversation
+clock alternates the speakers. The market event offsets each trader's
+startle and faster hand movements. Patrol speed integrates to stride phase
+through acceleration, pauses and turns. Near faces have articulated lids,
+irises and jaws. Wearer-specific shaping and palettes distinguish people
+in each instanced batch.
+
+The three LODs use the same material and joint texture, with byte-packed
+normal and UV channels. The news decal shares its original tile with the
+Exchange credential and two security insignia. The 1024 × 1024 atlas gains
+4,070 bytes in KTX2 or 9,836 bytes in the WebP fallback. Regenerate it with
+`python tools/crowd_atlas.py` using the motorcade atlas dependencies.
+
+Run `node tools/check-civic-crowds.mjs` for the 24-second pose sweep,
+gesture, clearance, budget and doorway checks. The test also verifies the
+PCF shadow index reduction against the unfiltered geometry and the game's
+fixed sun. A changed sun direction, shadow filter or double-sided material
+requires reviewing that optimization.
+
+### Matched views against v82
+
+Same 21 views and five alternating Node 24 runs as above, comparing
+`5c48c80` with the crowd build. CPU update times are in milliseconds
+during camera movement. Each shadow total assumes both cascades refresh.
+
+| Views | Revision | Main draws | Main triangles | Shadow draws | Shadow triangles | Update median | Update p95 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Approaches | v82 | 273 | 274,603 | 281 | 320,984 | 0.01387 | 0.19532 |
+| Approaches | v83 | 322 | 276,541 | 297 | 271,714 | 0.03035 | 0.30731 |
+| Interiors | v82 | 68 | 47,944 | 152 | 168,404 | 0.01023 | 0.10119 |
+| Interiors | v83 | 66 | 58,458 | 98 | 86,938 | 0.02031 | 0.17338 |
+
+The main pass adds 3.9% more triangles overall and averages 2.24 extra
+draws per view. Shadow triangles fall 26.7%. The district adds about
+0.010–0.0165 ms to median CPU updates. Attached geometry and instance
+buffers grow from 4,860,157 to 5,490,831 bytes. The extra pose table uses
+30,720 bytes. These figures exclude driver allocations, load time and the
+rest of the game. Different passes have different GPU costs. Sustained
+frame rate and thermal performance still require device testing.

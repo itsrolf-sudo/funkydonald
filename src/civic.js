@@ -2,6 +2,7 @@ import * as T from "three";
 import { builder, finishes } from "./estateFinish.js";
 import { capitol } from "./capitol.js";
 import { exchange } from "./exchange.js";
+import { civicCast } from "./civicCast.js";
 import { civicGrounds } from "./civicGrounds.js";
 import { tiles } from "./civicTiles.js";
 import { marketCrash } from "./civicLight.js";
@@ -57,8 +58,20 @@ function painter(b) {
 // Only opaque sections may occlude. Leave arches, cross streets, side
 // doors and the entire central visitor route outside these intervals.
 const blockers = [
-  [0, -130.65, 80.2, 97.17, 7],
-  [0, -130.65, 100.83, 117.8, 7],
+  // Wing fronts, inner gallery partitions and closed sides of each
+  // passage. The open visitor lanes run down the middle of the gallery.
+  [0, -129, 80.4, 89.7, 7.2],
+  [0, -129, 108.3, 117.6, 7.2],
+  [1, 89.86, -143.1, -138.76, 7.25],
+  [1, 89.86, -135.24, -129.05, 7.25],
+  [1, 108.14, -143.1, -138.76, 7.25],
+  [1, 108.14, -135.24, -129.05, 7.25],
+  [0, -135.15, 89.86, 93.34, 7.19],
+  [0, -135.15, 104.66, 108.14, 7.19],
+  [0, -138.85, 89.86, 93.34, 7.19],
+  [0, -138.85, 104.66, 108.14, 7.19],
+  [0, -130.65, 90, 97.17, 7],
+  [0, -130.65, 100.83, 108, 7],
   [0, -143.25, 80.2, 117.8, 7],
   [0, -107.8, 94.5, 109.5, 6.6],
   [0, -100.17, 94.5, 100.36, 6.6],
@@ -84,6 +97,39 @@ const blockers = [
   [1, 117, -109, -101, 19],
   [1, 118, -99.5, -90.5, 16],
 ];
+
+// Both halls use opaque window glass. If an indoor camera cannot see
+// a doorway, the exterior grounds and neighbouring district cannot
+// contribute pixels. Expand the openings to include both jambs and lintel.
+function sealedRoom(camera) {
+  if (!camera) return () => 0;
+  const frustum = new T.Frustum(),
+    view = new T.Matrix4();
+  const portal = (x, z, width, depth) =>
+    new T.Box3(
+      new T.Vector3(x - width, 1.92, z - depth),
+      new T.Vector3(x + width, 6.55, z + depth),
+    );
+  const capitol = portal(99, -130.64, 2.02, 0.38);
+  const doors = [
+    portal(102, -100.17, 1.8, 0.36),
+    portal(94.67, -104, 0.36, 1.68),
+    portal(109.33, -104, 0.36, 1.68),
+  ];
+  return () => {
+    const { x, y, z } = camera.position;
+    if (y <= 2 || y >= 8.4) return 0;
+    const hill = x > 80.56 && x < 117.44 && z > -142.76 && z < -131.05;
+    const floor = x > 95 && x < 109 && z > -107.55 && z < -100.56;
+    if (!hill && !floor) return 0;
+    frustum.setFromProjectionMatrix(
+      view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    if (hill) return frustum.intersectsBox(capitol) ? 0 : 1;
+    for (const door of doors) if (frustum.intersectsBox(door)) return 0;
+    return 2;
+  };
+}
 
 export function createCivic(parent, instrument, camera, wall) {
   const b = builder(finishes(instrument, "civic"));
@@ -150,14 +196,20 @@ export function createCivic(parent, instrument, camera, wall) {
   const rotunda = building(capitol, 99, -137, true);
   const market = building(exchange, 102, -104, false);
   const grounds = civicGrounds(parent, instrument, camera, wall, blockers);
+  const enclosure = sealedRoom(camera);
+  const staff = civicCast(parent, instrument, camera, blockers);
   return {
+    staff,
     meshes,
     update(t, p, s, hide) {
       const eye = camera?.position || p;
+      const inside = hide ? 0 : enclosure();
       rotunda(eye, hide);
       market(eye, hide);
       marketCrash.value = s.crash > 0 ? 1 : 0;
-      grounds(t, p, s, hide);
+      grounds(t, p, s, hide || inside !== 0);
+      staff.update(t, p, s, hide, inside);
+      return inside;
     },
   };
 }
