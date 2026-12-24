@@ -20,7 +20,7 @@ for (const dc of [true, false]) {
     P = A.clone(),
     Q = A.clone(),
     R = A.clone();
-  function touch(a, b, c) {
+  function touch(a, b, c, flag) {
     const lo = Math.min(a.y, b.y, c.y),
       hi = Math.max(a.y, b.y, c.y);
     if (
@@ -48,7 +48,7 @@ for (const dc of [true, false]) {
           y = Math.floor((R.y + 0.25) * 4),
           z = Math.floor(((R.z + 16) * D) / 32);
         if (x >= 0 && x < W && y > 0 && y < H && z >= 0 && z < D)
-          data[x + z * W + y * W * D] = 1;
+          data[x + z * W + y * W * D] |= flag;
       }
     }
   }
@@ -78,8 +78,8 @@ for (const dc of [true, false]) {
         const f = finish.getX(
           finish.isInstancedBufferAttribute ? i : g.index ? g.index.getX(k) : k,
         );
-        if ([9, 10, 12, 13, 17].includes(f)) continue;
-        touch(vertex(k, A), vertex(k + 1, B), vertex(k + 2, C));
+        if ([10, 12, 13, 17, 23, 24].includes(f)) continue;
+        touch(vertex(k, A), vertex(k + 1, B), vertex(k + 2, C), f === 9 ? 2 : 1);
       }
     }
   });

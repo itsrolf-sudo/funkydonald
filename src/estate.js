@@ -1,3 +1,10 @@
+import {
+  grandSalon,
+  tileFronts,
+  carvedArms,
+  suiteDrapes,
+  vaultFrame,
+} from "./villaCraft.js";
 import { reception } from "./receptions.js";
 import { fleet } from "./fleet.js";
 import * as T from "three";
@@ -21,9 +28,9 @@ import {
 import { rng } from "./land.js";
 import { builder, finishes } from "./estateFinish.js";
 
-const cream = 0xf5ce96,
+const cream = 0xf5c196,
   stone = 0xffedc5,
-  clay = 0xb7472b,
+  clay = 0xb65235,
   gold = 0xffb532,
   maple = 0x733723,
   dark = 0x311c1b,
@@ -66,13 +73,11 @@ function hall(b, root, block) {
   const shaft = new T.CylinderGeometry(1, 1, 1, 12, 1, true);
   const pin = (...a) => stamp(shaft, ...a);
   const arc = arch(1.65),
-    hood = new T.TorusGeometry(1.65, 0.112, 5, 20, Math.PI);
+    hood = new T.RingGeometry(1.52, 1.735, 18, 1, 0, Math.PI);
   const column = (x, y, z, h, r) => {
     pin(stone, 4, x, y + h / 2, z, r, h, r);
     for (const [e, s] of [
       [0.12, 1.55],
-      [0.28, 1.18],
-      [h - 0.3, 1.17],
       [h - 0.16, 1.55],
     ])
       pin(cream, 4, x, y + e, z, s * r, 0.16, s * r);
@@ -116,13 +121,14 @@ function hall(b, root, block) {
   wall(0, -12, 5.7, 0.38);
   // A gilded sunburst marks both north portals from the Washington trail.
   b.disk(maple, 7, 0, 2.47, -12.24, 1.34, 0.1, 1.34, rad);
-  ring(gold, 8, 0, 2.47, -12.31, 1.31, 1.31, 0.82);
-  ring(gold, 8, 0, 2.47, -12.34, 0.99, 0.99, 0.69);
+  const giltRim = new T.RingGeometry(0.927, 1.053, 32);
+  stamp(giltRim, gold, 8, 0, 2.47, -12.321, 1.31, 1.31, 1, 0, Math.PI);
+  stamp(giltRim, gold, 8, 0, 2.47, -12.34, 0.99, 0.99, 1, 0, Math.PI);
   box(gold, 8, 0, 2.47, -12.41, 0.25, 1.28, 0.136);
   box(gold, 8, 0, 3.05, -12.41, 1.23, 0.23, 0.136);
   for (let i = 0; i < 24; i++) {
     const a = (i * tau) / 24;
-    box(
+    b.panel(
       gold,
       8,
       Math.cos(a) * 1.16,
@@ -130,9 +136,9 @@ function hall(b, root, block) {
       -12.39,
       0.084,
       0.084,
-      0.052,
+      1,
       0,
-      0,
+      Math.PI,
       0.78,
     );
   }
@@ -263,7 +269,7 @@ function hall(b, root, block) {
   for (let i = -1; i <= 1; i++) {
     const x = i * 3.3;
     stamp(arc, cream, 4, x, 2.55, 14.5);
-    stamp(hood, stone, 4, x, 2.55, 14.72);
+    stamp(hood, stone, 4, x, 2.55, 14.728);
     box(cream, 4, x, 4.55, 14.5, 3.3, 0.71, 0.43);
   }
   for (const x of [-4.95, -1.65, 1.65, 4.95]) {
@@ -298,8 +304,30 @@ function hall(b, root, block) {
       stamp(bell, cream, 4, u, 16.71, -3 + sign * 2.56);
       stamp(bell, cream, 4, sign * 2.56, 16.71, -3 + u, 1, 1, 1, 0, rad);
       for (const y of [9.9, 12.28]) {
-        box(glass, 3, u, y, -3 + sign * 3.12, 0.83, 1.69, 0.15);
-        box(glass, 3, sign * 3.12, y, -3 + u, 0.15, 1.69, 0.83);
+        b.panel(
+          glass,
+          3,
+          u,
+          y,
+          -3 + sign * 3.192,
+          0.83,
+          1.69,
+          1,
+          0,
+          sign < 0 ? Math.PI : 0,
+        );
+        b.panel(
+          glass,
+          3,
+          sign * 3.192,
+          y,
+          -3 + u,
+          0.83,
+          1.69,
+          1,
+          0,
+          rad * sign,
+        );
         box(stone, 4, u, y - 0.84, -3 + sign * 3.24, 1.2, 0.13, 0.3);
       }
     }
@@ -321,9 +349,31 @@ function hall(b, root, block) {
     const face = z + 0.11 * sign;
     box(glass, 3, x, 2.48, face, 1.99, 3.14, 0.06);
     for (const a of [-0.52, 0, 0.52])
-      box(stone, 4, x + a, 2.5, face + 0.042 * sign, 0.049, 3.05, 0.06);
+      b.panel(
+        stone,
+        4,
+        x + a,
+        2.5,
+        face + 0.078 * sign,
+        0.049,
+        3.05,
+        1,
+        0,
+        sign < 0 ? Math.PI : 0,
+      );
     for (const y of [1.62, 2.46, 3.3])
-      box(stone, 4, x, y, face + 0.042 * sign, 1.99, 0.058, 0.058);
+      b.panel(
+        stone,
+        4,
+        x,
+        y,
+        face + 0.075 * sign,
+        1.99,
+        0.058,
+        1,
+        0,
+        sign < 0 ? Math.PI : 0,
+      );
     for (const y of [0.69, 4.22]) box(stone, 4, x, y, face, 2.56, 0.21, 0.39);
     for (const a of [-1, 1])
       box(green, 7, x + a * 1.35, 2.46, z, 0.54, 3.3, 0.2);
@@ -347,6 +397,7 @@ function hall(b, root, block) {
     }
   bellTower(b);
   terrace(b);
+  tileFronts(b);
   for (const side of [-1, 1]) {
     box(stone, 4, side * 3.44, 13.49, -3, 0.95, 0.14, 6);
     box(stone, 4, 0, 13.49, -3 + side * 3.44, 6, 0.14, 0.95);
@@ -450,7 +501,7 @@ function signs(parent) {
 }
 function safeFace(b, z) {
   const { box, pin, ring, rod, disk } = b;
-  box(ink, 0, 0, 1.91, z, 4.66, 3.81, 0.19);
+  box(0x4a251d, 18, 0, 1.91, z, 4.66, 3.81, 0.19);
   for (const [r, d, c] of [
     [1.81, 0.22, gold],
     [1.67, 0.32, glass],
@@ -478,16 +529,41 @@ function safeFace(b, z) {
   box(0x44ffb2, 9, 2.09, 1.6, z + 0.13, 0.22, 0.36, 0.09);
 }
 function interiors(b, root, block) {
-  const { box, pin, orb, ring, taper, stamp, flush } = b;
+  const { box, orb, ring, taper, stamp, flush } = b;
+  // Open-ended shafts and low-sided stems end inside their own fittings.
+  const shaft = new T.CylinderGeometry(1, 1, 1, 12, 1, true);
+  const pin = (c, k, x, y, z, r, h, d) =>
+    stamp(
+      r < 0.16 ? neck : r < 0.23 || r > 0.35 ? dish : shaft,
+      c,
+      k,
+      x,
+      y,
+      z,
+      r,
+      h,
+      d,
+    );
+  const rim = new T.RingGeometry(0.93, 1, 18),
+    globe = new T.SphereGeometry(
+      1,
+      12,
+      4,
+      0,
+      Math.PI * 2,
+      Math.PI * 0.466,
+      Math.PI * 0.534,
+    );
   const dish = new T.CylinderGeometry(1, 1, 1, 12),
-    collar = new T.TorusGeometry(1, 0.067, 3, 14),
+    collar = new T.TorusGeometry(1, 0.071, 3, 11),
     neck = new T.CylinderGeometry(1, 1, 1, 8, 1, true),
-    stop = new T.CylinderGeometry(1, 1, 1, 7),
+    stop = new T.CylinderGeometry(1, 1, 1, 6),
     shoulder = new T.CylinderGeometry(0.435, 1, 1, 8, 1, true);
   const disk = (...a) => stamp(dish, ...a);
   const room = group(root, "The Palm Beach Club");
   signs(room);
   safeFace(b, -11.73);
+  vaultFrame(b, -11.73);
   box(red, 6, 0, 0.038, 2.15, 2.67, 0.012, 24.34);
   for (const side of [-1, 1]) {
     box(gold, 8, side * 1.29, 0.046, 2.15, 0.062, 0.013, 24.34);
@@ -498,7 +574,7 @@ function interiors(b, root, block) {
         box(gold, 8, u, 4.82, z, 6.88, 0.18, 0.16);
         box(gold, 8, u, 4.82, z, 0.16, 0.18, 7.9);
         disk(gold, 8, u, 4.65, z, 0.85, 0.24, 0.85);
-        orb(0xffc477, 9, u, 4.52, z, 0.69, 0.24, 0.69);
+        stamp(globe, 0xffc477, 9, u, 4.52, z, 0.69, 0.24, 0.69);
         // Daylit casements on the inside face.
         if (z !== 0) {
           const a = z > 0 ? 11.76 : -11.76;
@@ -521,6 +597,7 @@ function interiors(b, root, block) {
   }
   ballroom(b);
   arches(b);
+  grandSalon(b);
   flush(room, "Gilded arcade and chandeliers", false);
   function desk(x, z, w, d = 1, h = 0.97) {
     block(x, z, w, d, h);
@@ -618,7 +695,7 @@ function interiors(b, root, block) {
     );
     for (const j of [-1, 1]) {
       const u = x + j * (w * 0.5 - 0.079);
-      box(maple, 7, u, 0.52, z, 0.168, 0.6, 0.895);
+      carvedArms(b, u, z, dir);
       box(shade, 19, u, 0.839, z, 0.19, 0.112, 0.924);
       box(gold, 8, u, 0.705, z, 0.178, 0.057, 0.898);
     }
@@ -665,20 +742,13 @@ function interiors(b, root, block) {
     for (let i = -1; i <= 1; i++) {
       const a = x + i * 1.47;
       pin(ink, 0, a, 1.26, -1.94, 0.07, 0.47, 0.07);
-      box(ink, 0, a, 1.65, -1.94, 1.3, 0.86, 0.14);
-      for (let j = 0; j < 8; j++) {
-        const h = 0.12 + 0.41 * Math.sin(4.26 * j + a) ** 2;
-        box(
-          h > 0.31 ? 0x2abf73 : 0xd63242,
-          9,
-          a + (j - 3.5) * 0.15,
-          1.36 + h * 0.5,
-          -1.858,
-          0.094,
-          h,
-          0.03,
-        );
-      }
+      box(ink, 0, a, 1.65, -1.94, 1.3, i === 0 ? 0.495 : 0.86, 0.14);
+      if (i === 0) b.screen(0, a, 1.65, -1.858, 1.196, 0.365);
+      else b.screen(i === 1 ? 1 : 2, a, 1.65, -1.858, 1.196, 0.757);
+      if (i !== 0) continue;
+      box(ink, 0, a, 1.084, -1.456, 0.785, 0.055, 0.244);
+      for (const del of [-0.071, 0, 0.071])
+        b.panel(0x84958c, 8, a, 1.115, -1.456 + del, 0.725, 0.047, 1, -rad);
     }
     seats(x, 2.25, 3.86, glass);
   }
@@ -714,11 +784,12 @@ function interiors(b, root, block) {
       desk(x, a, 4.25, 1.28, 0.79);
       for (let j = -1; j <= 1; j++) {
         disk(pearl, 2, x + j * 1.33, 0.884, a, 0.38, 0.046, 0.38);
-        stamp(collar, gold, 8, x + j * 1.33, 0.909, a, 0.3, 0.3, 0.3, rad);
+        stamp(rim, gold, 8, x + j * 1.33, 0.91, a, 0.3, 0.3, 1, -rad);
         bottle(x + j * 1.33 + 0.46, 0.86, a - 0.28, j);
       }
     }
   }
+  suiteDrapes(b);
   salonDetail(b);
   clubCeilings(b);
   clubFurnishing(b);
@@ -895,10 +966,24 @@ export function estate(scene, instrument, hero, camera) {
   const facade = hall(b, root, block);
   const { room, bath, gilt, salons } = interiors(b, root, block);
   const arrivals = reception(root, instrument, false, camera);
+  const grounds = landscape(root, b, block, hero, instrument);
+  // Static shell meshes use the visible cell list for color and their complete index for shadows.
+  const shells = [
+    "Mar-a-Lago • belvedere and loggia",
+    "Royal palms",
+    "Motor court and gates",
+  ].map((name) => root.getObjectByName(name));
+  for (const mesh of shells) mesh.userData.civicShell = true;
   const cullDetails = landmarkVisibility(
     camera,
     root.position,
-    [facade, room],
+    [
+      ...shells,
+      facade,
+      room,
+      root.getObjectByName("Presidential pool"),
+      root.getObjectByName("Florida coast"),
+    ],
     [
       [1, -21, -12, 12, 5],
       [1, 21, -12, 12, 5],
@@ -911,10 +996,17 @@ export function estate(scene, instrument, hero, camera) {
       [0, -4, 7, 21, 5],
       [0, 4, -21, -7, 5],
       [0, 4, 7, 21, 5],
+      ...[-14, -7, 7, 14].flatMap((x) => [
+        [1, x, -11.95, -9.3, 4.85],
+        [1, x, -6.69, -1.31, 4.85],
+        [1, x, 1.31, 6.69, 4.85],
+        [1, x, 9.31, 11.95, 4.85],
+      ]),
     ],
+    0.19,
+    3.6,
   );
   const vault = treasury(vaultRoot, walls);
-  const grounds = landscape(root, b, block, hero, instrument);
   const motorcade = fleet(root, instrument, false, camera);
   const gardenUpdate = plantGardens(root, instrument, false, camera, block);
   function update(dt, t, p, s) {
@@ -933,7 +1025,7 @@ export function estate(scene, instrument, hero, camera) {
     facade.visible = d < 88 && (localZ > 8 || localX > 17 || s.ending > 0);
     bath.visible = bank >= 1e6;
     gilt.visible = bank >= 1e8;
-    if (room.visible || facade.visible) cullDetails();
+    cullDetails();
     grounds(t, d, bank, s);
     gardenUpdate(t, p, s);
     motorcade(t, p, s);

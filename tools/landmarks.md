@@ -262,13 +262,17 @@ in the game are credited in [the art notes](../licenses/residence-art.txt).
 - [Historic American Buildings Survey, Mar-a-Lago](https://www.loc.gov/pictures/item/fl0181/) and [living room looking southwest, 1967](https://commons.wikimedia.org/wiki/File:Mar-a-Lago,_Living_Room_looking_southwest_(1967).jpg)
 
 After architectural or lighting edits, run the following in order with
-the dependencies listed above. The last two commands require EGL.
+the dependencies listed above. Both reflection bakes require EGL.
 
 1. `python tools/architecture_surfaces.py`
-2. `python tools/residence_lighting.py`
-3. `python tools/vehicle_probes.py --interiors`
-4. `python tools/vehicle_probes.py`
-5. `node tools/check-residences.mjs`
+2. `python tools/collection.py` uses the credit list, DejaVu fonts, the four
+   portrait JPEGs and the exchange displays from civic-lite.webp. Set
+   `MUSEUM_CACHE` to a folder of the five named .img files and land.json
+   to work offline.
+3. `python tools/residence_lighting.py`
+4. `python tools/vehicle_probes.py --interiors`
+5. `python tools/vehicle_probes.py`
+6. `node tools/check-residences.mjs`
 
 The 28 static panoramas in galleries.ktx2 correspond to the positions in
 src/roomReflections.js. They use octahedral mapping and mirrored gutters.
@@ -371,3 +375,53 @@ WebP path before transport compression, excluding JavaScript. The decoded
 lighting field is 2.34 MiB. Geometry totals exclude CPU culling tables,
 textures and driver allocations. Results vary by view. These measurements
 do not establish GPU time, total memory, browser FPS or device thermals.
+
+## Residence detail and lighting benchmark
+
+The Washington changes cover the two porticos, window surrounds, flags,
+ceilings, furniture, briefing backdrop and galleries. In Palm Beach, look
+for stepped chimneys, clay ridges, shaded balconies, the coffered ballroom,
+salon paintings and the tiled pool. Formal rose beds and lamp standards
+distinguish the lawns from the coastal beds and tropical rosettes. The
+references above inform these visual interpretations. The private rooms
+and resort collection are fictional.
+
+The lighting grid now includes emissive fittings and stops tracing at each
+daylight opening. A second direction into the existing lawn panoramas
+provides the view through the glazing. Reflected furniture and outdoor
+scenery remain static while the viewing angle, lighting and shadows change.
+The new KTX2 artwork replaces a runtime canvas. Both sites share it. A
+1440 × 720 WebP limits fallback memory on devices without block compression.
+The scene retains the existing staged construction and shader warmup.
+
+### Comparison with v80
+
+Run `node tools/profile-landmarks.mjs --motion --json` on a5660ee and
+the current revision. The same seven camera poses per district include
+the title view, exterior approaches, interior rooms, campaign variations
+and distant views. Counts below are sums over each set of seven, including
+both cascades per shadow refresh. Update times in milliseconds are the
+medians of five alternating Node 24 runs with the camera in motion.
+
+| District | Revision | Main draws | Main triangles | Shadow draws | Shadow triangles | Update median | Update p95 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Washington | v80 | 188 | 224,517 | 160 | 141,762 | 0.00596 | 0.12547 |
+| Washington | New | 175 | 204,000 | 130 | 131,222 | 0.00787 | 0.15235 |
+| Palm Beach | v80 | 87 | 328,732 | 67 | 359,292 | 0.08239 | 0.26020 |
+| Palm Beach | New | 81 | 263,230 | 67 | 328,564 | 0.00416 | 0.17661 |
+
+The 14 views together submitted 15.5% fewer main triangles and 8.2%
+fewer shadow triangles. Results vary by view. The 95th percentile for the
+Washington update rose by 0.027 ms and Palm Beach fell by 0.084 ms. The
+additional nine protest views dropped from 317,220 to 302,920 main
+triangles. Attached geometry increased from 10,058,991 to 10,668,142
+bytes. The 2048 × 1024 atlas at 8 bits per pixel with mips saves about
+2.67 MiB of GPU storage versus the old 1024 × 1024 RGBA canvas with mips.
+Actual texture formats depend on the device. Changed asset downloads add
+1,925,935 bytes with KTX2 or 315,259 bytes with WebP before transport
+compression, excluding JavaScript.
+
+The CPU benchmark excludes camera setup, rendering, other game systems and
+loading. Buffer totals exclude CPU visibility tables and driver allocations.
+Full frame times, thermal throttling and sustained FPS need in-browser tests
+on the target devices.

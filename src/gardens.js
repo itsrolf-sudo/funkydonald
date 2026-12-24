@@ -1,3 +1,4 @@
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { courtShadows } from "./fleet.js";
 import * as T from "three";
 import { rng } from "./land.js";
@@ -36,7 +37,9 @@ function lathe(profile, n) {
   if (profile[0][0] === 0) g.attributes.normal.setXYZ(0, 0, -1, 0);
   if (profile.at(-1)[0] === 0)
     g.attributes.normal.setXYZ(profile.length - 1, 0, 1, 0);
-  return g.setIndex(indices);
+  g.setIndex(indices);
+  // Drop now-unreferenced copies of a collapsed pole before stamping.
+  return profile[0][0] === 0 || profile.at(-1)[0] === 0 ? mergeVertices(g) : g;
 }
 // A sloping clipped top catches low light. The two short cut ends have
 // separate normals so each run reads as a distinct piece of topiary.
@@ -84,9 +87,13 @@ const globe = lathe(
     [0.65, 0.82],
     [0, 1],
   ],
-  9,
+  8,
 );
-const crown = new T.IcosahedronGeometry(1);
+// Smooth canopy cores use twelve shared vertices instead of sixty.
+// Neither the bark nor the topiary material samples geometry UVs.
+const crown = mergeVertices(
+  new T.IcosahedronGeometry(1).deleteAttribute("normal").deleteAttribute("uv"),
+);
 // These are the occluding cores of the branch sprays. Use rounded normals
 // across the leaves rather than flat facets between the folded cards.
 crown.setAttribute("normal", crown.attributes.position);
@@ -109,7 +116,12 @@ const pine = lathe(
   ],
   8,
 );
-const trunk = new T.CylinderGeometry(0.59, 1, 1, 6, 1, true);
+const trunk = mergeVertices(
+  new T.CylinderGeometry(0.59, 1, 1, 6, 1, true).deleteAttribute("uv"),
+);
+const twig = mergeVertices(
+  new T.CylinderGeometry(0.51, 1, 1, 4, 1, true).deleteAttribute("uv"),
+);
 const urn = lathe(
   [
     [0.4, 0],
@@ -123,8 +135,58 @@ const urn = lathe(
     [0.57, 0.86],
     [0, 0.86],
   ],
-  9,
+  14,
 );
+const lip = lathe(
+  [
+    [0.506, 0.696],
+    [0.496, 0.743],
+  ],
+  14,
+);
+const urnGirdle = lathe(
+  [
+    [0.382, 0.402],
+    [0.478, 0.487],
+  ],
+  14,
+);
+const rib = lathe(
+  [
+    [0.478, 0.485],
+    [0.519, 0.614],
+  ],
+  14,
+);
+// A shallow folded, arching blade with an upturned middle vein. Giving
+// waxy leaves a silhouette keeps the pool edge readable at ground level.
+function lance() {
+  const g = new T.BufferGeometry();
+  g.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        0, 0, 0, -0.17, 0.43, 0.28, 0, 0.49, 0.29, 0.17, 0.43, 0.28, -0.153,
+        0.63, 0.751, 0, 0.675, 0.763, 0.153, 0.63, 0.751, 0, 0.546, 1,
+      ],
+      3,
+    ),
+  );
+  const upper = [
+    0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 5, 2, 5, 3, 3, 5, 6, 4, 7, 5, 5, 7, 6,
+  ];
+  g.setIndex(upper);
+  g.computeVertexNormals();
+  // Tops and undersides pick up the same soft ambient light as adjacent
+  // rosettes in the botanical atlas, with no additional material pass.
+  const normals = g.attributes.normal;
+  for (let i = 0; i < normals.count; i++) {
+    normals.setY(i, Math.abs(normals.getY(i)));
+  }
+  g.setIndex([...upper, ...upper.reverse()]);
+  return g;
+}
+const blade = lance();
 const pole = lathe(
   [
     [0.126, 0],
@@ -316,7 +378,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
     const length = axis.length();
     q.setFromUnitVectors(up, axis.normalize());
     stamp(
-      trunk,
+      r < 0.08 ? twig : trunk,
       bark,
       2,
       (x + xx) * 0.5,
@@ -418,7 +480,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
         r * 1.2,
         r * 0.76,
         leaf === 14 && i % 2 === 1 ? 14 : 13,
-        2,
+        1,
         0.33,
         0.73,
       );
@@ -438,7 +500,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [rim - 0.158, 0.036],
           [rim - 0.183, -0.013],
         ],
-        52,
+        44,
       ),
       dc ? lime : 0xffcf90,
       0,
@@ -452,7 +514,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [rim - 0.24, 0.017],
           [rim - 0.281, 0.017],
         ],
-        52,
+        44,
       ),
       dc ? 0x807255 : 0x913c23,
       0,
@@ -495,6 +557,9 @@ export function gardens(parent, instrument, dc, camera, wall) {
     const a = h - 0.52;
     stamp(pole, f, 3, x, 0, z, 1, a, 1);
     stamp(bulb, 0xffdd8e, 5, x, a + 0.17, z);
+    // Enamel mount and bronze collar below the faceted flame.
+    stamp(shade, f, 3, x, a - 0.027, z, 0.774, 0.48, 0.774, Math.PI);
+    box(gilt, 4, x, a - 0.013, z, 0.221, 0.035, 0.221, 0, 0.57);
     stamp(shade, f, 3, x, a + 0.34, z);
     for (let j = 0; j < 4; j++) {
       const dx = 0.118 * Math.cos(j * 1.571 + 0.58),
@@ -571,7 +636,25 @@ export function gardens(parent, instrument, dc, camera, wall) {
     );
   }
   for (const [x, z, r] of plot.pots) {
-    stamp(urn, dc ? lime : 0xb06137, 0, x, 0.06, z, r, r, r);
+    stamp(urn, dc ? lime : 0xae603c, 0, x, 0.06, z, r, r, r);
+    stamp(urnGirdle, dc ? 0xcebb96 : 0x1c6480, 7, x, 0.06, z, r, r, r);
+    stamp(lip, dc ? 0xf9e3bd : 0xf3c263, 4, x, 0.06, z, r, r, r);
+    if (!dc) stamp(rib, 0xddd48e, 7, x, 0.06, z, r, r, r);
+    // Small white alyssum falls over the raised urns at the portico.
+    for (let i = 0; i < 5; i++) {
+      const a = (tau * i) / 5;
+      shoots.push([
+        x + 0.39 * r * Math.sin(a),
+        0.897 * r,
+        z + 0.39 * r * Math.cos(a),
+        a,
+        2.51,
+        0.38 * r,
+        (0.179 + 0.175 * seed()) * r,
+        dc ? 3 : 4,
+        1.11,
+      ]);
+    }
     box(lime, 0, x, 0.05, z, 0.84 * r, 0.11, 0.84 * r);
     plant(x, 0.77 * r, z, 1.25 * r, 0.86 * r, dc ? 0 : 4, 3, 0.27);
     plant(x, 0.74 * r, z, 1.59 * r, 0.54 * r, 8, 3, 0.5);
@@ -609,6 +692,146 @@ export function gardens(parent, instrument, dc, camera, wall) {
           box(0xb96443, 0, x * side, 0.79, 12.66 * face, 1.25, 0.29, 0.37);
           plant(x * side, 0.88, 12.68 * face, 1.32, 0.77, 4, 3, 0.28);
         }
+      }
+    }
+  }
+  if (dc) {
+    // North Lawn fountain. A split crescent of scarlet flowers runs inside
+    // a creamy stone kerb. Four straight lanes continue to the approaches.
+    for (const [cx, cz, r] of plot.springs) {
+      for (let corner = 0; corner < 4; corner++) {
+        const a0 = (tau * (corner + 0.5)) / 4;
+        const span = cz > 0 ? 0.734 : 0.814;
+        for (let i = 0; i < 10; i++) {
+          const a = a0 + span * (i / 9 - 0.5),
+            u = Math.sin(a),
+            v = Math.cos(a);
+          const x = cx + u * (r + 0.716),
+            z = cz + v * (r + 0.716);
+          if (i % 2 === 0) {
+            stamp(
+              hedge,
+              0xe9da99,
+              1,
+              x,
+              v * 0.009,
+              z,
+              0.594,
+              0.247,
+              0.41,
+              0,
+              a,
+            );
+            box(
+              lime,
+              0,
+              cx + u * (r + 1.002),
+              0.044,
+              cz + v * (r + 1.002),
+              0.612,
+              0.108,
+              0.095,
+              0,
+              a,
+            );
+          }
+          plant(x, 0.102, z, 0.502, 0.36 + 0.14 * seed(), 0, 2, 0.25, 1.13);
+          plant(
+            cx + u * (r + 0.924),
+            0.008,
+            cz + v * (r + 0.924),
+            0.36,
+            0.22,
+            3,
+            1,
+            0.22,
+            1.04,
+          );
+        }
+      }
+    }
+    // Trained rose standards punctuate the low clipped borders with
+    // smaller individual crowns and hanging sprays on the inside corners.
+    for (const sign of [-1, 1])
+      for (const z of [-24.25, -17.02, 11.1]) {
+        const x = sign * (z > 0 ? 10.82 : 6.22);
+        for (const side of [-1, 1]) {
+          const px = x + side * 1.79;
+          stamp(trunk, 0x5e5a2e, 2, px, 0.56, z, 0.029, 1.09, 0.029);
+          stamp(crown, 0xa3b572, 1, px, 1.13, z, 0.33, 0.257, 0.33);
+          plant(px, 0.924, z, 0.856, 0.672, side === 1 ? 1 : 0, 4, 0.45, 1.08);
+        }
+      }
+  } else {
+    function rosette(x, y, z, size) {
+      const rotation = seed() * tau;
+      for (let i = 0; i < 6; i++) {
+        const reach = size * (0.68 + 0.33 * seed()),
+          a = rotation + i * 2.39996;
+        stamp(
+          blade,
+          i % 3 === 0 ? 0x93ad49 : i % 3 === 1 ? 0x244e29 : 0x3d762e,
+          8,
+          x,
+          y,
+          z,
+          reach * 0.79,
+          reach * (1.04 + 0.63 * (i % 2)),
+          reach,
+          -0.056 - i * 0.073,
+          a,
+          0.16 * (seed() - 0.5),
+        );
+      }
+    }
+    // Monstera, bird of paradise and shadow-receiving spear leaves in the
+    // existing planting pockets. Keep the pool and cabana lanes open.
+    for (const sign of [-1, 1]) {
+      for (const z of [18, 23.4, 28.8])
+        rosette(sign * 6.84, 0.036, z + 0.27, 1.11);
+      for (const z of [-19, -9, 7])
+        rosette(sign * 24.03, 0.058, z - 0.13, 1.34);
+      for (const z of [-4.7, -1.62, 1.15, 3.91, 6.07]) {
+        rosette(sign * 22.15, 0.111, z, 1.37);
+        plant(sign * 22.25, 0.159, z - 0.27, 1.1, 1.34, 6, 2, 0.27, 1.09);
+      }
+      // Dune tufts and compact sea grapes in the uncultivated strip
+      // between the canopied terrace and the water.
+      for (let i = 0; i < 21; i++) {
+        const z = sign * (8.96 + i * 0.735);
+        const x = 32.93 + seed() * 0.84;
+        const h = 0.39 + 0.37 * seed();
+        plant(x, 0, z, 0.94, h, i % 4 === 1 ? 7 : 10, 2, 0.47, 0.89);
+        if (i % 4 === 0) plant(x - 0.52, 0.003, z, 0.67, 0.45, 5, 2, 0.18);
+      }
+      for (let i = 0; i < 11; i++) {
+        const z = sign * (0.37 + 0.61 * i);
+        const x = 33.81;
+        plant(x, 0.004, z, 0.64, 0.28 + 0.151 * seed(), 10, 2, 0.45);
+      }
+      // Turf joints between individual honed limestone pool pavers.
+      for (const x of [24.612, 25.566, 26.52, 27.474, 28.428, 29.382]) {
+        for (const z of [7.504, 8.364]) {
+          if (sign > 0 && x < 25.45) continue;
+          b.panel(
+            seed() > 0.43 ? 0xe5d8b7 : 0xefe2cd,
+            0,
+            x,
+            0.029,
+            sign * z,
+            0.914,
+            0.829,
+            1,
+            -Math.PI / 2,
+          );
+        }
+      }
+      // A pair of plumbago beds behind the garden arcade framed by
+      // the umber of the outer wall. Vary the height of each plume.
+      for (let i = 0; i < 16; i++) {
+        const x = sign * (7.47 + 0.748 * i);
+        const reach = 0.72 + 0.33 * seed();
+        plant(x, 0.105, 29.01, 0.95, reach, i % 3 === 0 ? 4 : 7, 2, 0.2);
       }
     }
   }
@@ -662,10 +885,31 @@ export function gardens(parent, instrument, dc, camera, wall) {
       }
   }
   const leaves = blooms(plantedMaterial(instrument), shoots, root);
+  // The tree and topiary draw shares its depth pass with two vehicle
+  // silhouettes. Keep that full index range immutable while camera culling
+  // compacts only the tree and hedge indices at the front of the buffer.
+  if (camera) {
+    const geo = clipped.geometry;
+    const count = geo.userData.mainCount;
+    const full = geo.index.array;
+    const indices = new full.constructor(full.length + count);
+    indices.set(full.subarray(0, count));
+    indices.set(full, count);
+    geo.setIndex(new T.BufferAttribute(indices, 1));
+    geo.userData.shadowRange.start = count;
+    const pre = clipped.onBeforeShadow;
+    let saved = count;
+    clipped.onBeforeShadow = function () {
+      saved = geo.drawRange.count;
+      pre.call(this);
+    };
+    clipped.onAfterShadow = () => geo.setDrawRange(0, saved);
+    clipped.castShadow = false;
+  }
   const compact = landmarkVisibility(
     camera,
     center,
-    [leaves, iron],
+    [leaves, iron, clipped],
     dc
       ? [
           [0, -9, -16, 16, 7.3],
@@ -686,7 +930,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [0, 12, -21, -1.75, 5],
           [0, 12, 1.75, 21, 5],
         ],
-    dc ? 0.084 : 0,
+    dc ? 0.084 : 0.177,
   );
   function update(t, p, s) {
     const eye = camera?.position || p;
@@ -696,7 +940,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
     water(t, eye, s.bank || 0);
     clipped.castShadow = d2 < 52 ** 2;
     leaves.visible = iron.visible = d2 < 92 ** 2;
-    if (leaves.visible) compact();
+    compact();
   }
   return Object.assign(update, { fountains: water.sources });
 }

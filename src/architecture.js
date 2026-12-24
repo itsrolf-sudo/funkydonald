@@ -9,7 +9,7 @@ import {
   loadCivic,
   marketCrash,
 } from "./civicLight.js";
-import { prepareCollection } from "./collection.js";
+import { collection, prepareCollection } from "./collection.js";
 import {
   reflectionGLSL,
   reflectFinish,
@@ -24,7 +24,7 @@ const surfaces = { value: null },
   ambientTime = { value: 0 };
 export { rooms as residenceProbes, ambientTime as residenceNight };
 export async function loadArchitecture(texLoad, renderer) {
-  const [atlas, probes, reflection, civicTextures] = await Promise.all([
+  const [atlas, probes, reflection, civicTextures, museum] = await Promise.all([
     texLoad("architecture.ktx2"),
     fetch("assets/residences.bin.gz").then((r) => {
       if (!r.ok) throw Error("Missing architectural light probes");
@@ -34,7 +34,7 @@ export async function loadArchitecture(texLoad, renderer) {
     }),
     texLoad("galleries.ktx2"),
     loadCivic(texLoad),
-    prepareCollection(),
+    prepareCollection(texLoad),
   ]);
   reflection.flipY = false;
   reflection.needsUpdate = true;
@@ -50,7 +50,7 @@ export async function loadArchitecture(texLoad, renderer) {
   // Queue the first uploads while the player is still on the loading screen.
   // Yield between textures so input and progress events can run on phones.
   if (renderer?.initTexture) {
-    for (const tex of [atlas, light, reflection, ...civicTextures]) {
+    for (const tex of [atlas, light, reflection, ...civicTextures, museum]) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       renderer.initTexture(tex);
     }
@@ -78,7 +78,7 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float wall=max(abs(local.x)-(dc?15.95:20.96),abs(local.z)-(dc?8.95:11.94));
   float inside=(1.-smoothstep(-.47,.08,wall))*(1.-smoothstep(dc?4.33:4.75,dc?4.55:5.,local.y));
   float fade=(1.-smoothstep(21.9,23.8,edge.x))*(1.-smoothstep(14.7,15.8,edge.z))*(1.-smoothstep(2.67,2.925,edge.y));
-  float cavity=mix(1.,.125+.875*probe.r,fade);
+  float cavity=mix(1.,.09+.91*probe.r,fade);
   float facing=clamp(.58+.38*n.y-.18*n.z,.14,1.);
   // Ochre limestone in the villa, cool pearl and parquet in Washington.
   vec3 bounce=mix(dc?vec3(.139,.087,.062):vec3(.168,.094,.046),
@@ -87,10 +87,10 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
   vec3 dir=normalize(vec3(.294,.261,-1.));
-  vec3 windowKey=vec3(2.78,1.99,1.24)*sun*(.14+max(0.,dot(n,dir)));
+  vec3 windowKey=vec3(3.04,2.246,1.49)*sun*(.14+max(0.,dot(n,dir)));
   vec3 tungsten=vec3(1.54,.89,.403)*warm*(.82+.29*n.y);
   vec3 fill=bounce+vec3(.81,1.035,1.25)*sky*(.66+.49*facing);
-  vec3 lit=mix(radiance,.59*radiance+base*(fill+windowKey),inside);
+  vec3 lit=mix(radiance,.54*radiance+base*(fill+windowKey),inside);
   lit+=base*tungsten*fade;
   // Lamp glints in the polished floor and brass trim, sampled at the
   // mirror direction rather than baked into the colour of the stone.
@@ -112,7 +112,7 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
           vec3(.33,.37,.42)*sky*max(0.,-refl.z));
   }
   // Airborne light remains confined to the window transmission volume.
-  vec3 dust=vec3(.084,.06,.032)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
+  vec3 dust=vec3(.118,.086,.056)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
   return lit*cavity+dust;
 }
 float floorContact(vec3 p,vec3 hero){
@@ -161,17 +161,19 @@ export function roomLighting(s, kind) {
     kind === "dcArt"
       ? `
   #ifdef USE_MAP
-    // The fourth cell of the top row contains the garden through the sash.
-    if(vMapUv.x>.75 && vMapUv.y>.75){
+    vec2 px=vMapUv*vec2(2048.,1024.);
+    if(px.x<510. && px.y>516. && px.y<573.){
       // Glass reflections move independently of the trees beyond the sash.
       vec3 look=normalize(vViewPosition);
       vec3 ray=inverseTransformDirection(reflect(-look,normal),viewMatrix);
       float edge=1.-clamp(dot(look,normal),0.,1.);
-      outgoingLight+=diffuseColor.rgb*mix(vec3(1.46,1.37,1.14),vec3(.075,.149,.28),evening)
-         +galleryLight(vSite,ray,.145,false)*(.08+.42*edge*edge);
-    }else if(vMapUv.x>.5 && vMapUv.y<.25){
+      outgoingLight=transmittedGarden(vSite,normalize(vSite-cameraPosition))
+         +galleryLight(vSite,ray,.145,false)*(.097+.46*edge*edge);
+    }else if(px.x>1536. && px.y>682.){
+      outgoingLight=diffuseColor.rgb*1.48+outgoingLight*.15;
+    }else if(px.x<1024. && px.y>578.){
       // A small picture light along the upper frame.
-      outgoingLight+=diffuseColor.rgb*vec3(.19,.144,.103)*(.52+smoothstep(.1,.245,vMapUv.y));
+      outgoingLight+=diffuseColor.rgb*vec3(.31,.243,.174)*(1.52-smoothstep(586.,1005.,px.y));
     }
   #endif
   outgoingLight*=floorContact(vSite,playerPos);`
@@ -260,8 +262,14 @@ const finishGLSL = `
     vec3 twilight=vec3(.52,.241,.06)*evening*(.56+.44*haze);
     totalEmissiveRadiance+=mix(vec3(.011,.021,.025),vec3(.076,.134,.19),sky)*(1.-evening)+twilight;
     metalnessFactor=.32;
+  }else if(ft==7 || ft==16){
+    // Alternating polished and open pores in mahogany and parquet.
+    float openPore=1.-smoothstep(.55,1.14,tone);
+    pigment*=mix(vec3(1.05,1.,.99),vec3(.903,.79,.69),openPore);
+    roughnessFactor=.218+.206*openPore+.105*abs(grad.y);
   }else if(ft==8){
-    metalnessFactor=.86;
+    metalnessFactor=.884;
+    pigment*=mix(vec3(.73,.65,.48),vec3(1.025,1.009,1.),smoothstep(.65,1.,tone));
     roughnessFactor=clamp(.235+.59*(1.-tone)+abs(grad.y)*.6,.155,.46);
     totalEmissiveRadiance+=pigment*.045;
   }else if(ft==9){
@@ -278,7 +286,16 @@ const finishGLSL = `
   diffuseColor.rgb=pigment*max(tone,.26);
 `;
 const waterfront = `
-  if(ft==10){
+  if(fKind>22.5){
+    // Villa oils and ticker displays reuse normalized vertex colours for UVs.
+    vec3 ink=texture2D(museumMap,vColor.xy).rgb;
+    bool screen=fKind>23.5;
+    normal=normalize(mat3(viewMatrix)*shape);
+    diffuseColor.rgb=ink*(screen?.21:.98);
+    totalEmissiveRadiance=ink*(screen?1.28:.082);
+    roughnessFactor=screen?.19:.6;
+    metalnessFactor=0.;
+  }else if(ft==10){
     vec2 r1=texture2D(meadowMacro,plan*.17+worldTime*vec2(.023,.014)).xy;
     vec2 r2=texture2D(meadowMacro,plan*.3+worldTime*vec2(.026,-.04)).yx;
     vec3 waves=vec3(r1.x+r2.x-.52,0.,r1.y+r2.y-.55);
@@ -299,7 +316,8 @@ const waterfront = `
       float grout=smoothstep(.452,.497,max(line.x,line.y))*(1.-smoothstep(5.,15.,length(vViewPosition)));
       float lace=1.-smoothstep(.01,.073,abs(waves.x+waves.z-.09));
       vec3 tint=mix(vec3(.112,.602,.595),vec3(.012,.209,.269),deep);
-      diffuseColor.rgb=tint*(.98+.25*lace+.155*grout)*(.65+.35*smoothstep(0.,.23,edge));
+      float caustic=1.-smoothstep(.014,.119,abs(waves.x-.62*waves.z-.07));
+      diffuseColor.rgb=tint*(.905+.29*lace+.155*grout+caustic*(.44-.22*deep))*(.65+.35*smoothstep(0.,.23,edge));
       roughnessFactor=.104;metalnessFactor=.025;
     }
   }else if(ft==12||ft==13){
@@ -323,6 +341,7 @@ export function architecturalMaterial(instrument, kind = "estate") {
   mat.onBeforeCompile = (s, renderer) => {
     original(s, renderer);
     s.uniforms.finishAtlas = surfaces;
+    if (outside && !vault) s.uniforms.museumMap = collection;
     s.uniforms.evening = ambientTime;
     if (civic) {
       s.uniforms.civicGrid = civicProbes;
@@ -368,6 +387,7 @@ export function architecturalMaterial(instrument, kind = "estate") {
       );
     s.fragmentShader =
       surfGLSL +
+      (outside && !vault ? "uniform sampler2D museumMap;\n" : "") +
       (vault
         ? "uniform float evening;\n"
         : interiorGLSL +

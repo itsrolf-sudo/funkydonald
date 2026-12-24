@@ -78,7 +78,11 @@ fibres=noise(14,215)
 wood=.99+.11*noise(3,9)+.052*noise(8,90)+.075*fibres-.22*ridge(np.cos(a),.26)+.059*np.sin(a*5)
 pore=ridge(np.cos(a*3.+.8*noise(13,34)),.08)*np.maximum(noise(4,70),0)
 wood+=.052*np.tanh(1.43*mineral)-.095*pore
-emit(wood,.157*wood+.044*fibres-.056*pore)
+# Feather crotch veneer. Bend growth rings into the curl around the joint.
+knot=np.hypot(np.sin(tau*u)*.52,np.sin(tau*v+.21*delta))
+figure=np.cos(46*knot+delta*2)*np.exp(-knot*3.)
+wood+=.176*figure+.031*np.sin(a*2+figure)
+emit(wood,.17*wood+.047*fibres-.063*pore)
 # 4 interlaced gilt rosettes in stepped octagonal coffers
 x,y=u-.5,v-.5
 r,theta=np.hypot(x,y),np.arctan2(y,x)
@@ -93,9 +97,12 @@ bead=ridge(r-.356,.012)*np.maximum(0,np.cos(theta*48))
 leaf=(r<.305)*(.5+.5*np.cos(theta*16+np.sin(r*38)))**6
 rose=np.maximum(0,1-r/.092)*(.65+.35*np.cos(theta*12))
 cove=ridge(octagon-.438,.015)
-emit(.82+.32*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
-     .64*fillet+.33*lotus+.46*bead+np.tanh((octagon-.394)*68)+.44*leaf+.84*rose-.51*cove,
-     fillet+lotus+bead+.58*leaf+.9*rose+.82*ridge(octagon-.455,.004))
+# Pearls in the cove and fluted acanthus tips on the rosette.
+pearls=ridge(octagon-.431,.014)*np.maximum(0,np.cos(theta*88))**2
+fan=ridge(r-.258-.045*np.cos(8*theta),.037)*(.5+.5*np.cos(theta*56))**3
+emit(.80+.25*pearls+.125*fan+.34*(octagon>.399)+rock*.46-.29*ridge(octagon-.372,.017)+.19*leaf+.24*rose-.25*cove,
+     .64*fillet+.33*lotus+.46*bead+np.tanh((octagon-.394)*68)+.44*leaf+.84*rose-.69*cove+.46*pearls+.34*fan,
+     .84*pearls+.43*fan+fillet+lotus+bead+.58*leaf+.9*rose+.82*ridge(octagon-.455,.004))
 # 5 damask runner: interlocking palmettes, trellis, woven edges
 x,y=u-.5,v-.5
 a=np.cos(2*tau*x);b=np.cos(2*tau*y)
@@ -109,7 +116,8 @@ emit(.87+.17*a*b+.086*dust+.06*noise(140,80)+.11*trefoil-.17*fringe,.16*lace+.06
      .31*lace+.59*bloom+.67*leaf+petals+.17*trefoil+.68*fringe)
 # 6 brushed brass, burnished highlights and faint hairline scratches
 scratches=noise(4,265)
-emit(1+rock*.42+.041*scratches-.046*patina,.023*scratches+.18*rock)
+tarnish=np.clip(.41*patina+.08*dust,0,1)
+emit(1.03+rock*.42+.053*scratches-.154*tarnish,.027*scratches+.18*rock-.057*tarnish)
 # 7 running bond limestone with individual block offsets
 x=u*2+.5*(np.floor(4*v)%2)
 seam=joint(x,.011)+joint(4*v,.022)
@@ -121,7 +129,12 @@ emit(.985-.41*seam+.036*tint+.56*rock-.052*pits+.021*noise(7,33)+.117*bevel-.061
      -.38*seam+.42*rock-.026*pits+.115*bevel-.08*shell-.091*chips)
 # 8 bias-cut velvet with ribbed nap
 warp=noise(169,21)
-emit(.96+.12*dust+.051*warp+.056*delta,.061*dust+.036*warp)
+# Satin warp and bands of embroidered foliage in the curtain fabric.
+shoot=np.sin(tau*2*v+np.sin(tau*2*u))
+vine=ridge(np.cos(tau*2*u)+.65*shoot,.135)
+leaflet=ridge(r-.208-.076*np.cos(6*theta),.032)*(.55+.45*np.cos(theta*36))
+fleck=.098*vine+.15*leaflet
+emit(.965+.102*dust+.046*warp+.047*delta+fleck,.064*dust+.039*warp+fleck)
 # 9 alternating parquet blocks, 5 strips per block, side chamfer
 a,b=u*4,v*4
 crossed=(np.floor(a)+np.floor(b))%2==0
@@ -151,7 +164,10 @@ damask=(r<.316)*(.5+.5*np.cos(12*theta+np.sin(30*r)))**3
 emit(.997-.092*(silk<0)+.027*dust+.075*damask,.11*stripe+.06*scroll+.017*dust+.081*tendril,
      .47*stripe+.24*scroll+.51*floret+.5*tendril+.13*damask)
 # 13 sawn trim
-emit(1+rock*.74+.038*noise(4,68),rock*.55)
+# Shallow marks beneath pearl enamel.
+stroke=noise(4,68)
+lap=ridge(stroke-1.12,.17)
+emit(1+rock*.59+.042*stroke-.039*lap,rock*.45+.024*stroke-.039*lap)
 # 14 leaded glazing with a soft reflection of sky over trees
 horizon=.49+.074*noise(7,2)+.04*noise(25,2)+.019*noise(63,4)
 land=nd.gaussian_filter((v<horizon).astype(float),1.6)

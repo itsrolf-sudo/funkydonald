@@ -1,3 +1,4 @@
+import { salonPainting, poolMosaic } from "./villaCraft.js";
 // Reusable profiles for plaster, carved wood, and cut-glass ornament.
 // Profiles are stamped into the same opaque batches as the building.
 import * as T from "three";
@@ -486,21 +487,18 @@ export function salonDetail(b) {
       swags(b, -17.5, 4.583, 1, ruby);
     }
   }
-  let idx = 0;
-  for (const [x, z, s] of [
-    [-10.5, -4.25, -1],
-    [10.5, -4.25, -1],
-    [17.5, 4.25, 1],
-    [17.5, 3.75, -1],
-    [10.5, -3.75, 1],
-    [10.5, 3.75, -1],
-    [17.5, -3.75, 1],
-  ]) {
-    box(teak, 7, x, 2.7, z, 3.1, 2.05, 0.146);
-    box(gold, 8, x, 2.7, z + s * 0.085, 2.94, 1.92, 0.091);
-    box(jade, 6, x, 2.7, z + s * 0.16, 2.73, 1.71, 0.087);
-    landscapePanel(b, x, z, s, idx++);
-  }
+  // A different view on each wall in a salon. Pair works across the two
+  // separate dining rooms and reserve the wide frames for the entrance.
+  for (const [id, x, z, s] of [
+    [2, -10.5, -4.25, -1],
+    [0, 10.5, -4.25, -1],
+    [1, 17.5, 4.25, 1],
+    [0, 17.5, 3.75, -1],
+    [1, 10.5, -3.75, 1],
+    [2, 10.5, 3.75, -1],
+    [2, 17.5, -3.75, 1],
+  ])
+    salonPainting(b, id, x, 2.7, z, 2.66, s);
   // Fitted seats with tapered spindles leave the center aisle clear.
   for (const [x, z] of [
     [17.45, -8],
@@ -598,6 +596,7 @@ canopyLining.attributes.normal.array.forEach((v, i, a) => (a[i] = -v));
 // Gold parasols, woven chaises and a glazed tile waterline along the Beach Club.
 // Set the supports beyond the playable lip of the pool, out of the swim lane.
 export function poolDeck(b) {
+  poolMosaic(b);
   const { stamp, box, panel } = b;
   const water = new T.PlaneGeometry(6.7, 13.04, 10, 16).rotateX(-half);
   box(0xe5d2b3, 20, 26.9, 0.071, 0, 7.26, 0.248, 13.68);
@@ -972,55 +971,6 @@ export function clubCeilings({ panel, stamp }) {
         panel(gold, 8, x, 4.883, z + s * 3.466, 5.94, 0.062, 1, half);
       }
     }
-}
-
-// Cloisonné landscapes. Build from thin inlaid enamel strips, elliptical
-// palmettes and embossed suns so highlights follow Donald around the room.
-function landscapePanel({ stamp, panel }, x, z, s, idx) {
-  const a = s < 0 ? pi : 0;
-  let f = z + 0.224 * s;
-  const layer = (c, k, u, v, w, h, angle = 0, round = false) => {
-    f += s * 0.0025;
-    if (round) stamp(disc, c, k, x + u, 2.698 + v, f, w, h, 1, 0, a, angle * s);
-    else panel(c, k, x + u, 2.698 + v, f, w, h, 1, 0, a, angle * s);
-  };
-  const dusk = idx % 2,
-    side = idx % 3 === 0 ? -1 : 1;
-  layer(dusk ? 0xab6641 : 0x417784, 21, 0, 0, 2.666, 1.644);
-  layer(0xf9c16d, 8, -side * 0.523, 0.187, 0.343, 0.343, 0, true);
-  layer(dusk ? 0x774525 : 0x25545a, 3, 0, -0.355, 2.665, 0.881);
-  for (let j = 0; j < 7; j++)
-    layer(
-      0xfbc66b,
-      8,
-      -side * 0.519 + Math.sin(2 * j) * 0.068,
-      0.034 - 0.067 * j,
-      0.505 - 0.052 * j,
-      0.017,
-    );
-  layer(0x1f352c, 0, side * 0.69, -0.625, 0.639, 0.144, 0, true);
-  for (const sign of [-1, 1]) {
-    const u = side * (sign < 0 ? 0.59 : 0.875),
-      h = sign < 0 ? 0.426 : 0.302;
-    layer(0x381f16, 7, u, -0.61 + h, 0.057, h * 2.15, -sign * 0.112);
-    for (let j = -3; j < 4; j++) {
-      const angle = j * 0.69;
-      layer(
-        j % 2 ? 0x183932 : 0x466141,
-        0,
-        u + sign * 0.112 * h + Math.sin(angle) * 0.187,
-        -0.61 + 2 * h + Math.cos(angle) * 0.137,
-        0.056,
-        0.241,
-        -angle,
-        true,
-      );
-    }
-  }
-  for (const q of [-1, 1]) {
-    layer(gold, 8, 0, q * 0.859, 2.823, 0.041);
-    layer(gold, 8, q * 1.36, 0, 0.036, 1.72);
-  }
 }
 
 export function clubFurnishing(b) {

@@ -117,9 +117,7 @@ for (const dc of civic ? [true] : [true, false]) {
         }
         d[step + 12] = a.finish
           ? a.finish.getX(a.finish.isInstancedBufferAttribute ? k : j)
-          : a.uv && a.uv.getX(j) > 0.75 && a.uv.getY(j) > 0.75
-            ? 17
-            : 20;
+          : 20;
         if (m.name === "gardenFloor") d[step + 12] = 30;
         if (m.name === "Botanical borders") {
           d[step + 12] = 40 + a.finish.getX(k);
@@ -133,16 +131,17 @@ for (const dc of civic ? [true] : [true, false]) {
           m.name === "Garden lanterns and furniture"
         )
           d[step + 12] += 60;
-        if (
-          interiors &&
-          a.uv &&
-          !a.finish &&
-          a.uv.getY(j) < 0.25 &&
-          a.uv.getX(j) > 0.5
-        ) {
-          d[step + 9] = 0.127;
-          d[step + 10] = 0.071;
-          d[step + 11] = 0.035;
+        if (!civic && m.material.userData.museumArt) {
+          const u = a.uv.getX(j),
+            v = a.uv.getY(j);
+          if (u * 2048 < 510 && v * 1024 > 516 && v * 1024 < 573) {
+            d[step + 12] = 17;
+          } else {
+            d[step + 9] = u;
+            d[step + 10] = v;
+            d[step + 11] = 0;
+            d[step + 12] = u > 0.75 && v > 0.666 ? 24 : 23;
+          }
         }
         if (a.flow) d[step + 12] = 31;
         step += 13;

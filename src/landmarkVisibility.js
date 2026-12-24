@@ -4,10 +4,11 @@ import * as T from "three";
 // once, then compact only its *indices* (or its instance records) when
 // visibility changes. The mesh, material, draw call and vertex buffers stay
 // in place. Keep full bounds for Three's coarse culling on future frames.
-function cellsFor(mesh, offset) {
+function cellsFor(mesh, offset, cellSize) {
   const g = mesh.geometry;
   const inst = mesh.isInstancedMesh;
   const cells = new Map();
+  let shadowSource;
   if (mesh.castShadow && !inst) {
     // Draw a compact set of camera-facing cells in the colour pass. CSM
     // must still see the whole silhouette, including behind the camera.
@@ -16,7 +17,9 @@ function cellsFor(mesh, offset) {
       data = g.index.array;
     const dual = new data.constructor(2 * n);
     dual.set(data);
-    dual.set(data, n);
+    // Pack the full silhouette in cell order once. The same range backs
+    // the CPU slices, avoiding a third copy of every shadow index.
+    shadowSource = dual.subarray(n);
     g.setIndex(new T.BufferAttribute(dual, 1));
     g.setDrawRange(0, n);
     g.userData.shadowRange = { start: n, count: n };
@@ -46,9 +49,9 @@ function cellsFor(mesh, offset) {
     }
     box.translate(offset).getCenter(center);
     const id =
-      Math.floor(center.x / 3) * 1e5 +
-      Math.floor(center.z / 3) * 100 +
-      Math.floor(center.y / 3);
+      Math.floor(center.x / cellSize) * 1e5 +
+      Math.floor(center.z / cellSize) * 100 +
+      Math.floor(center.y / cellSize);
     let cell = cells.get(id);
     if (!cell) {
       cell = { box: new T.Box3(), items: [], visible: false };
@@ -71,7 +74,7 @@ function cellsFor(mesh, offset) {
     : [g.index];
   const streams = attrs.filter(Boolean).map((attr) => {
     const stride = attr.itemSize * step,
-      src = attr.array.slice(0, length * attr.itemSize);
+      src = shadowSource || attr.array.slice(0, length * attr.itemSize);
     attr.setUsage(T.DynamicDrawUsage);
     let p = 0;
     const slices = [];
@@ -92,28 +95,39 @@ function cellsFor(mesh, offset) {
   }
   let first = true;
   return (visible) => {
-    let dirty = first;
+    let changed = first ? 0 : clusters.length;
     first = false;
-    for (const cell of clusters) {
+    for (let i = 0; i < clusters.length; i++) {
+      const cell = clusters[i];
       const on = visible(cell.box);
       if (on !== cell.visible) {
-        dirty = true;
+        if (i < changed) changed = i;
         cell.visible = on;
       }
     }
-    if (!dirty) return;
+    if (changed === clusters.length) return;
     let count = 0;
     for (const { slices, attr } of streams) {
+      // The visible prefix up to the first changed cell already matches
+      // the GPU copy. Rewrite only the suffix that moved.
       let n = 0;
-      for (let i = 0; i < clusters.length; i++)
+      for (let i = 0; i < changed; i++)
+        if (clusters[i].visible) n += slices[i].length;
+      const start = n;
+      for (let i = changed; i < clusters.length; i++)
         if (clusters[i].visible) {
           attr.array.set(slices[i], n);
           n += slices[i].length;
         }
       count = n / attr.itemSize;
-      if (n) {
+      if (n > start) {
+        // A hidden mesh can miss an upload. Preserve earlier dirty
+        // ranges until Three has actually submitted them.
+        const pending = attr.updateRanges[0];
+        const lo = pending ? Math.min(start, pending.start) : start;
+        const hi = pending ? Math.max(n, pending.start + pending.count) : n;
         attr.clearUpdateRanges();
-        attr.addUpdateRange(0, n);
+        attr.addUpdateRange(lo, hi - lo);
         attr.needsUpdate = true;
       }
     }
@@ -153,6 +167,7 @@ export function landmarkVisibility(
   groups,
   occluders,
   guard = 0,
+  cellSize = 3,
 ) {
   if (!camera) return () => {};
   const walls = occluders.map(([x, plane, left, right, h]) => ({
@@ -172,7 +187,7 @@ export function landmarkVisibility(
         !mesh.geometry.attributes.finish
       )
         return;
-      batches.push(cellsFor(mesh, offset));
+      batches.push(cellsFor(mesh, offset, cellSize));
     });
   if (guard > 0) return streetView(camera, walls, batches, guard);
   const frustum = new T.Frustum(),

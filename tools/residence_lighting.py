@@ -16,7 +16,9 @@ for i, solid in enumerate(volumes):
     dc=i==0
     shape=solid.shape
     def array(): return np.zeros(shape,dtype='f')
-    mask=solid.astype('f')
+    mask=(solid&1).astype('f')
+    emissive=(solid>>1).astype('f')
+    reach=array()
     # Multiscale hemispherical occlusion around static furnishings and columns.
     near=blur(mask,1.12)
     bounce=blur(mask,3.78)
@@ -40,8 +42,10 @@ for i, solid in enumerate(volumes):
         sx=x+.294*depth-a
         sy=y+.261*depth-b
         edge=np.clip((w*.5-abs(sx))*6+.5,0,1)*np.clip((h*.5-abs(sy))*6+.5,0,1)
-        bars=(.37+.63*np.clip(abs(sx)*4.5,0,1))*(.46+.54*np.clip(abs(sy)*5.,0,1))
+        sash=np.minimum(abs(sy-h/6),abs(sy+h/6))
+        bars=(.29+.71*np.clip(abs(sx)*6.5,0,1))*(.39+.61*np.clip(sash*6.,0,1))
         beam=edge*bars*np.clip(depth*3,0,1)*np.clip(1-depth*.089,0,1)
+        reach[:]=np.where(beam>key,depth,reach)
         key[:]=np.maximum(key,beam)
     if dc:
         for a in [-10,0,10]: lamp(a,3.55,2.5,.74,1.38)
@@ -57,6 +61,10 @@ for i, solid in enumerate(volumes):
         for sign in [-1,1]:
             lamp(sign*4,1.67,-4.93,1.08,1.07)
             lamp(sign*2.15,2.49,9.6,.82,.82)
+            # Recessed lights graze the inner shafts of the colonnade.
+            for side in [-1,1]:
+                for a in [2.65,5.1]:
+                    lamp(sign*a,.48,side*10.01,.48,.84)
             lamp(sign*1.95,2.4,.68,.79,1.14)
             for u in [4.9,10.3,14.5]:lamp(sign*u,2.74,2.5,.72,1.26)
         lamp(0,3.75,-3.67,.73,2.04)
@@ -73,16 +81,24 @@ for i, solid in enumerate(volumes):
             window(4.43*sign,1.74,-12,3.02,3.55,1.5)
             lamp(4.4*sign,2.6,-12.36,.78,1.34)
             lamp(2.12*sign,2.6,12.35,.72,1.15)
+            for a in [8.5,12.5,16.3,19.5]:lamp(sign*a,.65,-12.37,.47,.99)
             lamp(-17.5+sign*2.4,1.43,-10.68,.64,.83)
         window(0,2,12,3.2,3.82,1.37,False)
     # March sunlight back toward the glazing at bake time. This lets the
     # small furniture and jambs cast filtered shadows within the lit bays.
+    # Diffuse bounced light around occupied lamp voxels. The larger lobes
+    # above account for the broad chandeliers, not each small pendant.
+    warm+=.84*blur(emissive,1.74)+2.4*blur(emissive,3.24)
     shadow=array()
     from scipy.ndimage import shift
-    for step in range(1,25):
+    for step in range(1,37):
         sample=shift(mask,(-.261*step/(3.5*.25),step,-.294*step/(3.5*.30)),order=1,mode="constant")
-        shadow=np.maximum(shadow, sample*(1-step*.024))
-    key*=np.maximum(.17,1.-blur(shadow,.59))
+        # Only geometry before the active pane can shade this sample.
+        # Otherwise the solid exterior shell cancels the entire beam.
+        visibility=np.clip((reach-step/3.5-.46)*4,0,1)
+        shadow=np.maximum(shadow,sample*visibility*(1-step*.009))
+    key*=np.maximum(.105,1.-blur(shadow,.52))
+    sky+=.115*blur(key,2.5)
     # Fill free space by propagating illumination between probes. Walls,
     # furniture and floors stop the diffusion. Store HDR warm and cool light
     # with a square-root encoding and quantise for compressed transfer.

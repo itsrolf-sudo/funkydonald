@@ -1,70 +1,36 @@
-// Absolute tiles 14–15 of the existing painted detail atlas. Fetch and
-// decode in parallel with the terrain, then upload the finished atlas once.
-const works = ["lansdowne", "lincoln", "jefferson", "adams"];
-let portraits = [];
-export async function prepareCollection() {
-  if (typeof Image === "undefined") return;
-  portraits = await Promise.all(
-    works.map(async (name) => {
-      const image = new Image();
-      image.decoding = "async";
-      image.src = "assets/" + name + ".jpg";
-      try {
-        await image.decode();
-        return image;
-      } catch {
-        return null;
-      }
-    }),
-  );
+// Pixel coordinates in the common 2:1 museum atlas. The original panel
+// numbers are part of the room builders. All artwork uses top-left UVs.
+export const collection = { value: null };
+export async function prepareCollection(texLoad) {
+  const atlas = await texLoad("collection.ktx2", true);
+  atlas.flipY = false;
+  atlas.anisotropy = 4;
+  atlas.needsUpdate = true;
+  collection.value = atlas;
+  return atlas;
 }
-
-export function hangArt(texture, c) {
-  if (!c.save || !c.drawImage) return;
-  c.save();
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.imageSmoothingQuality = "high";
-  portraits.forEach((image, i) => {
-    const x = 512 + i * 128;
-    c.fillStyle = "#271b16";
-    c.fillRect(x, 768, 128, 256);
-    image ||= portraits.find(Boolean);
-    if (!image) return;
-    // Panel UVs are inset four pixels. The non-square frames restore the
-    // original proportions of the oil paintings.
-    c.drawImage(image, x + 2, 770, 124, 252);
-    c.strokeStyle = "#bd8849";
-    c.lineWidth = 1.4;
-    c.strokeRect(x + 5, 773, 118, 246);
-  });
-  portraits = [];
-  // Embroidered rope, acanthus and sunburst surrounding the game crest.
-  c.setTransform(1, 0, 0, 1, 384, 128);
-  for (let j = 0; j < 84; j++) {
-    c.rotate(Math.PI / 42);
-    c.fillStyle = j % 2 ? "#af895446" : "#efd18b40";
-    c.beginPath();
-    c.moveTo(-1.65, 96);
-    c.lineTo(0, 61);
-    c.lineTo(1.65, 96);
-    c.fill();
-    c.fillStyle = "#f9d387";
-    c.beginPath();
-    c.ellipse(0, 116, 1.5, 4.9, 0.91, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = "#885225";
-    c.beginPath();
-    c.ellipse(2, 116, 1, 4.3, 0.91, 0, Math.PI * 2);
-    c.fill();
-    if (j % 2 === 0) {
-      c.fillStyle = "#ddab57";
-      for (const side of [-1, 1]) {
-        c.beginPath();
-        c.ellipse(side * 1.9, 87, 1.1, 4.4, side * 0.55, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-  }
-  c.restore();
-  texture.needsUpdate = true;
+export function paintingRect(id) {
+  if (id === 0 || id === 13) return [8, 8, 496, 248];
+  if (id === 1) return [568, 8, 396, 396];
+  if (id === 2) return [520, 420, 240, 148];
+  if (id === 12) return [776, 420, 240, 148];
+  if (id === 3) return [8, 520, 496, 48];
+  if (id >= 4 && id <= 11)
+    return [8 + 256 * (id % 2), 270 + Math.floor((id - 4) / 2) * 60, 240, 48];
+  if (id >= 14 && id <= 15.5) return [8 + 512 * (id - 14), 584, 240, 432];
+  if (id >= 16 && id < 21)
+    return [
+      1032 + 512 * (id % 2),
+      8 + 340 * Math.floor((id - 16) / 2),
+      496,
+      324,
+    ];
+  if (id === 21) return [1544, 688, 496, 152];
+  if (id === 22 || id === 23) return [1544 + 256 * (id - 22), 856, 240, 156];
+  throw new Error("Unmapped collection tile " + id);
+}
+export function museumUV(id, u, v) {
+  const [x, y, w, h] = paintingRect(id);
+  if (id === 13) [u, v] = [1 - v, 1 - u];
+  return [(x + 1 + (w - 2) * u) / 2048, (y + 1 + (h - 2) * (1 - v)) / 1024];
 }

@@ -1,6 +1,7 @@
 // Local models have a radius of one. Reuse each pair of geometry buffers across
 // matching courts. Only the opaque stone casts a shadow, and only up close.
 import * as T from "three";
+import { reflectionGLSL, reflections } from "./roomReflections.js";
 import { architecturalMaterial, residenceNight } from "./architecture.js";
 import { waterline, impact, jets, motion, flowing } from "./fountainCues.js";
 import { gardenPlan } from "./gardenPlan.js";
@@ -16,6 +17,14 @@ const compact = (a) =>
     a.map((v) => Math.round(32767 * v)),
     3,
     true,
+  );
+
+// All basin vertices and spray parameters live in a compact local frame.
+// Half precision keeps submillimetre detail around the waterline.
+const local = (a) =>
+  new T.Float16BufferAttribute(
+    a.map((v) => T.DataUtils.toHalfFloat(v)),
+    3,
   );
 
 function stone(tiers, level) {
@@ -58,7 +67,7 @@ function stone(tiers, level) {
       }
     }
   }
-  const round = near ? 28 : far ? 12 : 18;
+  const round = near ? 32 : far ? 12 : 18;
   const cut = near ? 14 : far ? 8 : 10;
   lathe(
     near
@@ -97,10 +106,26 @@ function stone(tiers, level) {
       ],
       round,
     );
-  const step = tiers === 1 ? 0.445 : tiers === 2 ? 0.283 : 0.222;
+  const step = tiers === 2 ? 0.283 : 0.222;
   const bowls = [];
   let h = waterline;
-  for (let i = 0; i < tiers; i++) {
+  // Broad, low water table on Pennsylvania Avenue. The bronze
+  // nozzles stay visible in the empty basin after a campaign cut.
+  if (tiers === 1) {
+    lathe(
+      [
+        [0.172, 0.04],
+        [0.144, 0.183, wet],
+        [0.114, 0.202, travertine],
+        [0.089, 0.208, gold],
+        [0.068, 0.245, wet],
+        [0.038, 0.266, gold],
+        [0, 0.251, wet],
+      ],
+      cut,
+    );
+  }
+  for (let i = 0; tiers > 1 && i < tiers; i++) {
     const r = tiers === 1 ? 0.355 : 0.395 - 0.092 * i;
     const y = h + step;
     bowls.push([r, y]);
@@ -136,29 +161,30 @@ function stone(tiers, level) {
     }
     h = y;
   }
-  lathe(
-    near
-      ? [
-          [0.082, h - 0.024, 0, 0.6],
-          [0.093, h + 0.016, gold],
-          [0.056, h + 0.034, cream, 0.64],
-          [0.081, h + 0.08, cream],
-          [0.055, h + 0.117, bright],
-          [0.052, h + 0.14, gold],
-          [0.032, h + 0.154, gold],
-          [0.005, h + 0.191, gold],
-        ]
-      : [
-          [0.082, h - 0.021],
-          [0.079, h + 0.099, cream],
-          [0.004, h + 0.184, gold],
-        ],
-    cut,
-    0.063,
-  );
+  if (tiers > 1)
+    lathe(
+      near
+        ? [
+            [0.082, h - 0.024, 0, 0.6],
+            [0.093, h + 0.016, gold],
+            [0.056, h + 0.034, cream, 0.64],
+            [0.081, h + 0.08, cream],
+            [0.055, h + 0.117, bright],
+            [0.052, h + 0.14, gold],
+            [0.032, h + 0.154, gold],
+            [0.005, h + 0.191, gold],
+          ]
+        : [
+            [0.082, h - 0.021],
+            [0.079, h + 0.099, cream],
+            [0.004, h + 0.184, gold],
+          ],
+      cut,
+      0.063,
+    );
 
   const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("position", local(p));
   g.setAttribute("normal", compact(n));
   g.setAttribute(
     "color",
@@ -171,7 +197,7 @@ function stone(tiers, level) {
   g.setAttribute("finish", new T.Uint8BufferAttribute(finish, 1));
   g.setIndex(index);
   g.computeBoundingSphere();
-  return { g, top: h + 0.134, bowls };
+  return { g, top: tiers === 1 ? 0.253 : h + 0.134, bowls };
 }
 
 // All pools, jets, overflow and airborne beads in one draw. The two
@@ -200,7 +226,18 @@ function basin(top, level, bowls) {
   if (near) for (const [r, y] of bowls) disk(0.87 * r, y - 0.002, 14);
   // Accelerating parabolas. Parallel tangent frames give even highlights
   // around each stream and keep the short overflows attached to the bowls.
-  function arch(a, start, r0, r1, lift, radius, steps, sides, end = waterline) {
+  function arch(
+    a,
+    start,
+    r0,
+    r1,
+    lift,
+    radius,
+    steps,
+    sides,
+    end = waterline,
+    plume = false,
+  ) {
     const base = p.length / 3,
       x = Math.cos(a),
       z = Math.sin(a);
@@ -225,7 +262,7 @@ function basin(top, level, bowls) {
           nx,
           ny,
           nz,
-          1,
+          plume ? 1.25 : 1,
           u,
           a,
         );
@@ -237,16 +274,34 @@ function basin(top, level, bowls) {
     }
   }
   for (const [i, { angle, x, z, beads }] of jets.entries()) {
-    arch(
-      angle,
-      top,
-      0.032,
-      impact,
-      1.69 + (top - 0.769) * 1.4,
-      0.017,
-      near ? 10 : 5,
-      near ? 4 : 3,
-    );
+    // A tall irregular column, with fine aerated falls converging on
+    // the centre and eight low jets landing at the existing sound cues.
+    if (!bowls.length) {
+      const t = i * 2.39996;
+      arch(
+        t,
+        top,
+        0.021,
+        0.118 + 0.142 * (i % 3) * 0.5,
+        4.37 - 0.96 * (i % 3),
+        0.036,
+        near ? 8 : 5,
+        3,
+        waterline,
+        true,
+      );
+      if (near) arch(angle, top, 0.032, impact, 0.91, 0.012, 6, 3);
+    } else
+      arch(
+        angle,
+        top,
+        0.032,
+        impact,
+        1.69 + (top - 0.769) * 1.4,
+        0.017,
+        near ? 10 : 5,
+        near ? 4 : 3,
+      );
     if (!near) continue;
     for (let j = 0; j < bowls.length; j++) {
       if (j > 0 && (i + j) % 2 === 0) continue;
@@ -289,9 +344,9 @@ function basin(top, level, bowls) {
     }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+  g.setAttribute("position", local(p));
   g.setAttribute("normal", compact(n));
-  g.setAttribute("flow", new T.Float32BufferAttribute(flow, 3));
+  g.setAttribute("flow", local(flow));
   g.setIndex(index);
   g.computeBoundingSphere();
   g.boundingSphere.radius += 0.18;
@@ -307,8 +362,11 @@ const flowMotion = `
     transformed.xz+=vec2(cos(flow.z),sin(flow.z))*(.012+.124*f);
   }else if(flow.x>.5){
     float pressure=sin(flow.y*${motion.wave.toFixed(1)}-worldTime*${motion.speed.toFixed(1)}+flow.z);
-    transformed+=normal*(pressure*.0027);
-    transformed.y+=.014*sin(worldTime*3.7+flow.z*7.)*flow.y*(1.-flow.y)*4.;
+    float mist=step(1.12,flow.x);
+    float fall=flow.y*(1.-flow.y)*4.;
+    transformed+=normal*(pressure*(.0027+.011*mist));
+    transformed.y+=(.014+.038*mist)*sin(worldTime*3.7+flow.z*7.)*fall;
+    transformed.xz+=mist*fall*vec2(.026*sin(pressure*2.+flow.z),.023*cos(flow.z+worldTime*3.));
   }
 `;
 
@@ -324,6 +382,9 @@ const ripples = `
     vec2 chop=texture2D(meadowMacro,localPool*.89+worldTime*vec2(-.047,.013)).yx;
     vec2 slope=(swell+chop-vec2(.54,.55))*.32;
     float foam=(1.-smoothstep(.018,.129,dist+.115*slope.x));
+    float inner=vSite.z<0.?.197:.507;
+    float froth=1.-smoothstep(.01,.099,abs(radius-inner+.26*slope.y));
+    foam=max(foam,froth*(.53+.39*smoothstep(.04,.25,swell.x)));
     float ring=cos(dist*113.-worldTime*10.);
     float pattern=sin(53.*radius+worldTime*8.);
     slope+=normalize(localPool+vec2(.0001))*pattern*.036+ring*.067*max(.0,1.-dist*2.);
@@ -331,13 +392,19 @@ const ripples = `
     vec3 reflected=inverseTransformDirection(reflect(-eyeDir,normal),viewMatrix);
     float facing=clamp(dot(normal,eyeDir),0.,1.);
     float fresnel=.05+.87*pow(1.-facing,4.);
-    vec3 horizon=mix(vec3(.13,.16,.09),vec3(.42,.65,.94),smoothstep(.01,.34,reflected.y));
+    vec3 horizon=galleryLight(vSite,reflected,.13+.18*foam,false);
+    horizon+=vec3(.09,.184,.265)*smoothstep(.01,.46,reflected.y)*(1.-dusk);
     float glint=pow(max(0.,dot(reflected,normalize(vec3(.294,.261,-1.)))),220.);
     float caustic=1.-smoothstep(.025,.26,abs(swell.x-chop.y+.12*pattern));
     float rim=1.-smoothstep(.812,.887,radius);
     vec3 turquoise=mix(vec3(.021,.144,.154),vec3(.091,.39,.384),caustic);
-    diffuseColor.rgb=mix(turquoise,vec3(.74,.88,.82),foam)*(.36+.64*rim);
-    totalEmissiveRadiance+=fresnel*horizon*.48+vec3(2.2,1.64,.81)*glint*sunlightAt(vSite)
+    // The dark blue band below the coping refracts with each wave.
+    float tileRow=smoothstep(.735,.799,radius+slope.x*.143);
+    vec2 tile=vec2(a*12.73,radius*14.)+slope*.52;
+    float grout=smoothstep(.42,.5,max(abs(fract(tile.x)-.5),abs(fract(tile.y)-.5)));
+    turquoise=mix(turquoise,vec3(.015,.112,.186)+grout*.171,tileRow);
+    diffuseColor.rgb=mix(turquoise,vec3(.74,.88,.82),foam)*(.36+.64*rim)*(1.-.63*fresnel);
+    totalEmissiveRadiance+=fresnel*horizon*.84+vec3(2.2,1.64,.81)*glint*sunlightAt(vSite)
       +vec3(.07,.43,.44)*(.11+.72*dusk)*(foam+.32*caustic+.48*radius);
     roughnessFactor=.155+.31*foam;
   }else{
@@ -347,6 +414,12 @@ const ripples = `
     diffuseColor.rgb=mix(vec3(.108,.365,.47),vec3(.68,.86,.91),.51*pulse+.35*bead);
     totalEmissiveRadiance+=vec3(.22,.48,.64)*(.18+shine*shine*.66+.18*pulse+dusk*.86)
       +vec3(.81,.7,.48)*(.27*bead+pulse*pulse*.24);
+    if(vFlow.x>1.13&&vFlow.x<1.4){
+      float bubble=texture2D(meadowMacro,vSite.xy*.76-worldTime*vec2(.092,.41)).g;
+      float air=smoothstep(.067,.42,bubble+.117*pulse);
+      diffuseColor.rgb=mix(vec3(.33,.57,.61),vec3(.945,.974,1.),air);
+      totalEmissiveRadiance+=vec3(.38,.36,.31)*air;
+    }
     roughnessFactor=.14;
   }
 `;
@@ -360,6 +433,8 @@ function waterMaterial(instrument) {
   m.onBeforeCompile = (s, r) => {
     setup(s, r);
     s.uniforms.dusk = residenceNight;
+    s.uniforms.evening = residenceNight;
+    s.uniforms.galleriesMap = reflections;
     const fields = "varying vec3 vFlow; varying vec2 localPool;\n";
     s.vertexShader =
       "attribute vec3 flow;\n" +
@@ -369,7 +444,8 @@ function waterMaterial(instrument) {
         "#include <begin_vertex>\n" + flowMotion,
       );
     s.fragmentShader =
-      "uniform float dusk;\n" +
+      "uniform float dusk,evening;\n" +
+      reflectionGLSL +
       fields +
       s.fragmentShader.replace(
         "#include <normal_fragment_maps>",

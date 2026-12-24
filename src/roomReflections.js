@@ -30,6 +30,21 @@ export const reflectionGLSL = `
 uniform sampler2D galleriesMap;
 const vec3 captureEye[28]=vec3[28](
   ${galleries.map((p) => "vec3(" + p.map((v) => v.toFixed(3)).join(",") + ")").join(",\n")});
+// Project a second, transmitted ray to the lawn outside the sash.
+// The outside and inside captures have different centres and parallax.
+vec3 transmittedGarden(vec3 p, vec3 ray) {
+  bool dc=p.z<0.;
+  vec3 q=p-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
+  int id=(dc?10:25)+(q.z>0.?1:0);
+  vec3 r=q+ray*31.-captureEye[id];
+  r.y=r.y*.8-1.46;
+  r/=max(1e-5,dot(abs(r),vec3(1.)));
+  vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
+  vec2 cell=vec2(id%7,id/7);
+  vec3 garden=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),.55).rgb;
+  vec3 daylight=vec3(.23,.259,.24)+garden*garden*vec3(3.44,3.75,3.84);
+  return mix(daylight,vec3(.026,.057,.119)+garden*vec3(.061,.138,.256),evening);
+}
 vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
   bool dc=p.z<0.;
   vec3 q=p-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
@@ -86,7 +101,8 @@ export const reflectFinish = `
     grazing*=grazing;
     float nearWeight=1.-smoothstep(34.,48.,length(vViewPosition));
     vec3 reflection=galleryLight(vSite,R,roughnessFactor,pool);
-    vec3 f0=metal?diffuseColor.rgb*.74:vec3(pool?.109:glaze?.167:ft==2?.087:.041);
+    if(ft==17)outgoingLight=mix(outgoingLight,transmittedGarden(vSite,normalize(vSite-cameraPosition)),.84*nearWeight);
+    vec3 f0=metal?diffuseColor.rgb*.835:vec3(pool?.133:glaze?.19:ft==2?.114:.052);
     vec3 f=mix(f0,vec3(metal?.95:glaze?.61:.47),grazing)*nearWeight;
     outgoingLight=outgoingLight*(1.-f*(metal?.14:.68))+reflection*f;
   }

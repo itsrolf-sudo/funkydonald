@@ -59,6 +59,9 @@ export function gardenLight(shader, kind) {
         float turf=smoothstep(.009,.061,coat.g-coat.r);
         vec3 detail=clamp(diffuseColor.rgb*vec3(1.82,1.51,1.69)+.63,.74,1.36);
         vec3 tint=coat.rgb*mix(vec3(1.),detail,.18+.59*turf);
+        // Adjacent mowing passes bend the lawn in alternating directions.
+        vec2 swath=vSite.z<0.?vec2(.82,.57):vec2(.33,-.94);
+        tint*=1.+.049*turf*sin(dot(swath,vSite.xz)*2.64);
         // Resolve the narrow raked joints lost to the distant paving bake.
         // Follow the exact course spacing and the radial fountain paving
         // in garden_ground.py. Reuse the terrain normal for stone pores.
@@ -214,6 +217,21 @@ export function gardenTrim(instrument) {
         diffuseColor.rgb*=hedge*(.71+max(0.,n.y)*.52+min(.14,h));
         totalEmissiveRadiance+=diffuseColor.rgb*.09;
         roughnessFactor=.89;
+      }else if(vTrim>7.5){
+        // Spherical wrap at the blade's rolled edge, reusing the meadow
+        // micro-detail sample for mottling and the damp wax coat.
+        float tissue=texture2D(meadowMacro,vSite.xz*vec2(.34,.217)+vec2(0.,vSite.y*.46)).g;
+        float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        diffuseColor.rgb*=.74+.53*tissue;
+        totalEmissiveRadiance+=diffuseColor.rgb*vec3(.32,.33,.12)*(.27+edge*edge);
+        roughnessFactor=.47-.2*tissue;
+      }else if(vTrim>6.5){
+        // Hand-glazed scroll band and gilt slip over blue majolica.
+        float scroll=sin((vSite.x+vSite.z)*33.+sin((vSite.x-vSite.z)*23.));
+        float slip=smoothstep(.79,.99,scroll)*smoothstep(0.,.43,abs(n.y));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.54,.18),slip*.68);
+        roughnessFactor=.22;
+        totalEmissiveRadiance+=diffuseColor.rgb*.075;
       }else if(abs(vTrim-5.)<.45){
         float core=.49+.51*abs(dot(normal,normalize(vViewPosition)));
         totalEmissiveRadiance+=vec3(1.,.59,.178)*core*core*(1.36+gardenEvening*6.);

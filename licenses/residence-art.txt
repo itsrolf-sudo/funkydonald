@@ -2,9 +2,8 @@ Presidential portraits in the White House interior
 ==================================================
 
 These historical paintings are in the public domain in the United States.
-The game uses unaltered thumbnail files of the paintings made available
-through Wikimedia Commons. Their only runtime use is as framed works on
-the walls of the residence.
+Public-domain works via Wikimedia Commons. The game packs reproductions
+into a common atlas for framed works throughout both residences.
 
 lansdowne.jpg — Gilbert Stuart, George Washington (Lansdowne portrait), 1796
 https://commons.wikimedia.org/wiki/File:Gilbert_Stuart_-_George_Washington_%28Lansdowne_Portrait%29_-_Google_Art_Project.jpg
@@ -21,3 +20,27 @@ https://upload.wikimedia.org/wikipedia/commons/thumb/0/07/Official_Presidential_
 adams.jpg — Gilbert Stuart, John Adams, c. 1800–1815
 https://commons.wikimedia.org/wiki/File:Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg
 https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg/250px-Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg
+
+
+Landscapes selected for the fictional resort collection
+======================================================
+These public-domain paintings are an artistic interpretation. They are
+not a claim about the real club's holdings.
+
+Frederic Edwin Church — The Heart of the Andes, 1859
+andes https://upload.wikimedia.org/wikipedia/commons/thumb/7/78/Church_Heart_of_the_Andes.jpg/960px-Church_Heart_of_the_Andes.jpg
+
+Thomas Moran — Venice, The Lagoon Looking toward Santa Maria della Salute
+lagoon https://upload.wikimedia.org/wikipedia/commons/thumb/3/39/Moran%2C_Thomas%2C_Venice%2C_The_Lagoon_Looking_toward_Santa_Maria_della_Salute%2C_1894.jpg/960px-Moran%2C_Thomas%2C_Venice%2C_The_Lagoon_Looking_toward_Santa_Maria_della_Salute%2C_1894.jpg
+
+Thomas Cole — The Oxbow, 1836
+oxbow https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Cole_Thomas_The_Oxbow_%28The_Connecticut_River_near_Northampton_1836%29.jpg/960px-Cole_Thomas_The_Oxbow_%28The_Connecticut_River_near_Northampton_1836%29.jpg
+
+J. M. W. Turner — Venice, from the Porch of Madonna della Salute
+turner https://upload.wikimedia.org/wikipedia/commons/thumb/7/7d/Turner%2C_J._M._W._-_The_Grand_Canal_-_Venice.jpg/960px-Turner%2C_J._M._W._-_The_Grand_Canal_-_Venice.jpg
+
+Albert Bierstadt — Among the Sierra Nevada, California, 1868
+sierra https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/Bierstadt_-_Among_the_Sierra_Nevada_Mountains_-_1868.jpg/960px-Bierstadt_-_Among_the_Sierra_Nevada_Mountains_-_1868.jpg
+
+Public-domain coastline data from Natural Earth, 1:110m land.
+land https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson

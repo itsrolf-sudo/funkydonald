@@ -1,8 +1,37 @@
+import { museumUV } from "./collection.js";
 import * as T from "three";
 export { architecturalMaterial as finishes } from "./architecture.js";
 
 // Stamp primitive meshes directly into a single indexed vertex stream per
 // visibility group. No per-column, window, moulding or railing draw calls.
+// Procedural cylinders repeat a centre vertex for every end-cap sector.
+// Textured mouldings derive coordinates from local position, so duplicate
+// normals at UV seams can also be welded once per source primitive.
+const profiles = new WeakMap();
+function profile(g) {
+  if (profiles.has(g)) return profiles.get(g);
+  const { position, normal } = g.attributes;
+  const ids = [],
+    unique = [],
+    local = new Map();
+  for (let i = 0; i < position.count; i++) {
+    let key = "";
+    for (const a of [position, normal])
+      for (let k = 0; k < 3; k++)
+        key += Math.round(a.getComponent(i, k) * 1e6) + "/";
+    if (!local.has(key)) {
+      local.set(key, unique.length);
+      unique.push(i);
+    }
+    ids.push(local.get(key));
+  }
+  const result = {
+    unique,
+    order: g.index ? Array.from(g.index.array, (i) => ids[i]) : ids,
+  };
+  profiles.set(g, result);
+  return result;
+}
 export function builder(material) {
   const box = new T.BoxGeometry(1, 1, 1),
     panel = new T.PlaneGeometry(),
@@ -58,7 +87,8 @@ export function builder(material) {
     const red = Math.round(65535 * c.r),
       green = Math.round(65535 * c.g),
       blue = Math.round(65535 * c.b);
-    for (let j = 0; j < position.count; j++) {
+    const { unique, order } = profile(g);
+    for (const j of unique) {
       p.fromBufferAttribute(position, j).applyMatrix4(m);
       norm.fromBufferAttribute(normal, j).applyNormalMatrix(n);
       v.push(p.x, p.y, p.z);
@@ -68,12 +98,11 @@ export function builder(material) {
         Math.round(norm.z * 127),
       );
       const print = g.userData.print;
-      if (print) color.push(print[3*j], print[3*j+1], print[3*j+2]);
+      if (print) color.push(print[3 * j], print[3 * j + 1], print[3 * j + 2]);
       else color.push(red, green, blue);
       f.push(k);
     }
-    if (g.index) for (const i of g.index.array) indices.push(base + i);
-    else for (let i = 0; i < position.count; i++) indices.push(base + i);
+    for (const i of order) indices.push(base + i);
   }
   function rod(tint, k, a, b, r, square = false) {
     norm.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
@@ -112,7 +141,20 @@ export function builder(material) {
     parent.add(mesh);
     return mesh;
   }
+  function print(id, x, y, z, w, h, yaw = 0) {
+    const packed = [],
+      uv = panel.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      const [u, v] = museumUV(id, uv.getX(i), uv.getY(i));
+      packed.push(Math.round(u * 65535), Math.round(v * 65535), 0);
+    }
+    panel.userData.print = packed;
+    stamp(panel, 0xffffff, id >= 21 ? 24 : 23, x, y, z, w, h, 1, 0, yaw);
+    panel.userData.print = null;
+  }
   return {
+    oil: (id, ...a) => print(16 + id, ...a),
+    screen: (id, ...a) => print(21 + id, ...a),
     stamp,
     rod,
     flush,

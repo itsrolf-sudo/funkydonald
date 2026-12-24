@@ -11,7 +11,16 @@ rooms="--interiors" in sys.argv
 os.chdir(Path(__file__).resolve().parents[1])
 src=open('src/architecture.js').read()
 def glsl(s):return src.split("const "+s+"GLSL = `")[1].split('`')[0].replace('varying ','in ')
-extra_uniforms=surface=""
+extra_uniforms="uniform sampler2D museumMap;"
+surface="""
+if (fKind>22.5 && fKind<24.5){
+  vec3 art=pow(texture(museumMap,C.xy).rgb,vec3(2.2));
+  diffuseColor.rgb=art*(fKind>23.5?.21:.98);
+  normal=normalize(fN);
+  totalEmissiveRadiance=art*(fKind>23.5?1.28:.082);
+  metalnessFactor=0.;roughnessFactor=fKind>23.5?.19:.6;
+}
+"""
 shade="residenceLight"
 if civic:
     extra_uniforms,surface=subprocess.check_output(["node","--input-type=module","-e",
@@ -85,6 +94,9 @@ if civic:
     paintings.build_mipmaps();paintings.use(4);p["civicAtlas"].value=4
     probes=c.texture3d((112,152,36),4,gzip.open("dist/assets/civic.bin.gz","rb").read())
 else:
+    collection=Image.open("dist/assets/collection-lite.webp").convert("RGB")
+    paintings=c.texture(collection.size,3,collection.tobytes())
+    paintings.build_mipmaps();paintings.use(4);p["museumMap"].value=4
     probes=c.texture3d((160,112,48),4,gzip.open("dist/assets/residences.bin.gz","rb").read())
 probes.use(1)
 p['finishAtlas'].value=0;p['civicGrid' if civic else 'roomLight'].value=1
