@@ -80,6 +80,7 @@ export function head(b, role, lod, variant = 0, portrait = null) {
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
+    if (portrait && near && !wrap && kind === 1) portrait.blendSkin(g, face);
     b.stamp(g, hex, kind, 0, eyeLine, 0, mm, mm, mm);
   }
   function round(kind, c, x, y, z, w, h, d, n = 6, k = 3, rx = 0, ry = 0, rz = 0) {
@@ -132,7 +133,12 @@ export function head(b, role, lod, variant = 0, portrait = null) {
         : official
           ? 0.042
           : 0;
-  const width = (y) => cross(y, 1) * (1 + bell(y + 102, 57) * jaw);
+  const width = (y) => {
+    const w = cross(y, 1) * (1 + bell(y + 102, 57) * jaw);
+    if (!portrait || !near) return w;
+    return w - (gown ? 7 : soft ? 3.5 : 1.5) * bell(y + 117, 36)
+      + (soft ? -3.2 : 3) * bell(y + 142, 13);
+  };
   const eyeX = portrait ? portrait.eyeX : protest ? [49, 47, 51, 52, 48][variant] : soft ? 49 : 50;
   function face(x, y) {
     const z = cross(y, 2),
@@ -146,7 +152,8 @@ export function head(b, role, lod, variant = 0, portrait = null) {
       10 * bell(xx - eyeX, 30) * bell(y, 17) +
       6 * bell(xx - 47, 37) * bell(y - 30, 15) +
       10 * bell(xx, 17) * bell(y + 14, 37) -
-      3 * bell(xx - 39, 12) * bell(y + 80, 22)
+      3 * bell(xx - 39, 12) * bell(y + 80, 22) +
+      (portrait && near ? portrait.contour(xx, y) : 0)
     );
   }
   const heights = portrait ? portrait.rows : near
@@ -162,7 +169,7 @@ export function head(b, role, lod, variant = 0, portrait = null) {
     18 * sin(t) ** 2 -
     21 * (1 - cos(t)) -
     100 * smooth(1 - cos(t), 0.51, 1.42) +
-    (agent ? 3 : 11) * sin(3 * t) -
+    (portrait && near ? portrait.parting(t) : (agent ? 3 : 11) * sin(3 * t)) -
     (soft ? 7 : 15) * bell(cos(t) - 0.16, 0.16) -
     (!agent && !official ? 10 : 0) * bell(Math.min(t, tau - t), 0.39);
   const angle = (u) => u * tau - (near ? 0.22 : far ? 0.06 : 0.14) * sin(u * tau);
@@ -196,6 +203,11 @@ export function head(b, role, lod, variant = 0, portrait = null) {
         (0.74 + 0.26 * smooth(y, -160, -129)) *
         (1 - 0.41 * orbit - 0.22 * bell(y + 95, 9) * bell(x, 40) - 0.14 * bell(y + 57, 12) * bell(x, 20)) *
         (1 - 0.21 * stubble);
+      if (portrait && near) {
+        const flush = blush + 0.29 * orbit + 0.18 * bell(y + 145, 23);
+        const warmth = bell(abs(x) - 50, 30) * bell(y + 21, 10);
+        return [x, y, z, ao, ao * (1 - 0.28 * flush), ao * (1 - 0.19 * flush + 0.09 * warmth)];
+      }
       return [x, y, z, ao * 0.994, ao * (1 - 0.23 * blush), ao * (1 - 0.14 * blush)];
     },
     true,
@@ -205,7 +217,7 @@ export function head(b, role, lod, variant = 0, portrait = null) {
 
   // Bridge, nasal tip and alae. Blend both edges back into the cheek.
   const nose = near
-    ? [
+    ? portrait ? portrait.nasalProfile : [
         [-58, 13, 126, 0],
         [-52, 23, 150, 7],
         [-46, 29, 160, 11],
@@ -227,11 +239,23 @@ export function head(b, role, lod, variant = 0, portrait = null) {
           [-13, 16, 152, 0],
           [27, 16, 130, 0],
         ];
-  surface(1, white, near ? 10 : far ? 2 : 4, nose.length - 1, (u, v, i, j) => {
+  surface(1, white, near ? (portrait ? 8 : 10) : far ? 2 : 4, nose.length - 1, (u, v, i, j) => {
     const [y, w, d, a] = nose[j],
       q = 2 * u - 1,
       x = q * w * (portrait ? portrait.nose : protest ? [0.82, 0.96, 1.03, 1.04, 1.01][variant] : soft ? 0.87 : 1),
       k = abs(q);
+    if (portrait && near) {
+      const fold = bell(k - 0.49, 0.16) * bell(y + 47, 7);
+      const depth = lerp(face(x, y) - 2, d - (soft ? 3 : 0), (1 - k * k) ** 2)
+        + a * bell(k - 0.71, 0.21);
+      const socket = bell(abs(x) - eyeX, 29) * bell(y, 21);
+      const light = (0.41 + 0.58 * smooth(y, -54, -36) - 0.31 * fold) *
+        (1 - 0.41 * socket) * portrait.tint(x, y, depth);
+      const tip = bell(y + 37, 13) * (1 - k * k);
+      return [x, y + 6 * k * k * bell(y + 53, 10) + (soft ? 2 : -1) * tip,
+        depth - 2 * fold + tip * (official ? 5 : soft ? -1 : 1),
+        light, light * (0.96 - 0.09 * tip), light * (0.94 - 0.05 * tip)];
+    }
     const z = lerp(face(x, y) - 5, d - (soft ? 4 : 0), 1 - Math.pow(k, 1.5)) + a * bell(k - 0.72, 0.26);
     const light = 0.58 + 0.4 * smooth(y, -54, -38);
     return [x, y + 5 * k * k * bell(y + 55, 12), z, light, light * 0.936, light * 0.93];
@@ -240,12 +264,12 @@ export function head(b, role, lod, variant = 0, portrait = null) {
     for (const s of [-1, 1])
       round(
         17,
-        0x6f3d34,
-        s * (soft ? 11 : 13),
+        portrait ? 0x502a22 : 0x6f3d34,
+        s * (portrait ? 14.5 * portrait.nose : soft ? 11 : 13),
         -49.2,
-        soft ? 147 : 149.5,
-        5.8,
-        2.3,
+        portrait ? (soft ? 145.8 : 148.1) : soft ? 147 : 149.5,
+        portrait ? 6.6 : 5.8,
+        portrait ? 2.8 : 2.3,
         3,
         5,
         2,
@@ -260,8 +284,8 @@ export function head(b, role, lod, variant = 0, portrait = null) {
     const smile = portrait ? portrait.smile : agent ? 1 : official ? -2 : gown ? 8 : press ? 6 : 4;
     const lipPoint = (u) => {
       const k = u * 2 - 1,
-        x = k * (gown ? 40 : 42),
-        arc = smile * k * k;
+        x = k * (portrait ? (official ? 39 : soft ? 44 : 42) : gown ? 40 : 42),
+        arc = smile * k * k + (portrait ? k * (soft ? 1.7 : -1.2) - 1.4 * bell(abs(k) - 0.42, 0.28) : 0);
       const y = -88 + arc + 1.3 * bell(k, 0.19);
       return [x, y, face(x, y) + 1.85 + 3.5 * (1 - k * k), Math.max(0.025, 1 - k * k), k];
     };
@@ -279,7 +303,7 @@ export function head(b, role, lod, variant = 0, portrait = null) {
           x,
           y + f * (0.65 + v * (5.6 + 2.2 * bell(abs(k) - 0.26, 0.17))),
           z + 1.1 + f * (1.6 * sin(Math.PI * v) - v * 4),
-          0.84 + 0.15 * v,
+          portrait && near ? 0.58 + 0.31 * v + 0.11 * f : 0.84 + 0.15 * v,
         ];
       });
       b.part(9);
@@ -289,7 +313,7 @@ export function head(b, role, lod, variant = 0, portrait = null) {
           x,
           y - f * (1.2 + (1 - v) * (soft ? 8 : 6.5)),
           z + 0.36 + f * (2.15 * sin(Math.PI * v) - 4.2 * (1 - v)),
-          0.63 + 0.37 * v,
+          portrait && near ? 0.53 + 0.21 * v + 0.33 * sin(Math.PI * v) : 0.63 + 0.37 * v,
         ];
       });
       b.part(7);
@@ -297,28 +321,31 @@ export function head(b, role, lod, variant = 0, portrait = null) {
   }
   for (const s of [-1, 1]) {
     if (!far) {
-      round(
-        1,
-        0xffddce,
-        s * 128,
-        -18,
-        -2,
-        19,
-        36,
-        16,
-        near ? 7 : protest || portrait ? 4 : 5,
-        near ? 4 : 2,
-        0.13,
-        0.18 * s,
-        -s * 0.28,
-      );
-      if (near) {
-        round(1, 0xd69282, s * 133, -15, 8, 11, 21, 8, 5, 3, 0.19, s * 0.58, -s * 0.26);
-        round(1, 0xffe7d5, s * 130, -23, 13, 7, 9, 6, 5, 2);
-        if (gown || (press && !portrait)) {
-          round(12, 0xf8ce7d, s * 137, -45, 9, 6, 6, 5, 5, 2);
-          round(14, 0xfff4dc, s * 137, -53, 9, 6, 8, 6, 5, 3);
+      if (near && portrait) portrait.ear(surface, s);
+      else {
+        round(
+          1,
+          0xffddce,
+          s * 128,
+          -18,
+          -2,
+          19,
+          36,
+          16,
+          near ? 7 : protest || portrait ? 4 : 5,
+          near ? 4 : 2,
+          0.13,
+          0.18 * s,
+          -s * 0.28,
+        );
+        if (near) {
+          round(1, 0xd69282, s * 133, -15, 8, 11, 21, 8, 5, 3, 0.19, s * 0.58, -s * 0.26);
+          round(1, 0xffe7d5, s * 130, -23, 13, 7, 9, 6, 5, 2);
         }
+      }
+      if (near && (gown || (press && !portrait))) {
+        round(12, 0xf8ce7d, s * (portrait ? 128 : 137), -45, portrait ? 11 : 9, 6, 6, 5, 5, 2);
+        round(14, 0xfff4dc, s * (portrait ? 128 : 137), -53, portrait ? 11 : 9, 6, 8, 6, 5, 3);
       }
     }
     b.part(10);
@@ -335,6 +362,10 @@ export function head(b, role, lod, variant = 0, portrait = null) {
             9.3 * sin(u * Math.PI) +
             v * (2 + (soft ? 6.5 : 9.5) * sin((u * 0.7 + 0.29) * Math.PI)) +
             (portrait ? (u - 0.5) * portrait.brow + s * 1.5 : protest ? (u - 0.5) * [16, 15, 11, 13, 8][variant] + s * 1.5 : agent ? 7 : 0);
+        if (near && portrait) {
+          const lift = (soft ? 3.6 : 2) * sin(u * tau - 0.5) * (s > 0 ? -1 : -0.5);
+          return [x, y + lift, face(x, y + lift) + 4.3, 0.46 + 0.25 * v + 0.26 * u];
+        }
         return [x, y, face(x, y) + 4.3, 0.69 + 0.27 * v];
       },
       false,
@@ -387,6 +418,10 @@ export function head(b, role, lod, variant = 0, portrait = null) {
       return [x, y, face(x, y) + (near ? 3.2 : 4.8) + f * (5.8 + 5.9 * sin(v * Math.PI))];
     };
     b.part(8);
+    if (near && portrait) {
+      portrait.eye(surface, face, s, soft);
+      continue;
+    }
     if (far) {
       if(portrait){
         surface(11,0xf2e3d6,2,1,(u,v)=>{
@@ -446,17 +481,6 @@ export function head(b, role, lod, variant = 0, portrait = null) {
         s < 0,
       );
 
-      // Add a tapered waterline under the iris. It follows the same wink as the upper lid.
-      if (portrait) surface(
-        17, 0xe8bca8, 7, 1,
-        (u, v) => {
-          const [x, y, z] = curve(u, 0);
-          const t = sin(Math.PI * u);
-          return [x, y - 4.7 * t * (1 - v), z - 1.5 + 4 * v, 0.77 + .23 * v];
-        },
-        false,
-        s < 0,
-      );
       disk(19, white, 2.32, 134, 2.6, 3);
       surface(
         0,
@@ -496,11 +520,11 @@ export function head(b, role, lod, variant = 0, portrait = null) {
     if (v === 0) return skull(u, 111);
     if (v === 1) return [agent ? 1 : 11, 163 + mass * 0.9, -16, 0.82];
     const base = fringe(t),
-      a = t + (agent ? 0.04 : official ? -0.08 : 0.48) * sin(Math.PI * v),
+      a = t + (agent ? 0.04 : official ? -0.08 : portrait && near ? 0.31 : 0.48) * sin(Math.PI * v),
       q = Math.min(1, v * 1.54);
     const top = sin((v * Math.PI) / 2),
       y = lerp(base, 162, top);
-    const ripple = (near ? 2.2 : 0) * sin(9 * t + 0.5) * (1 - v);
+    const ripple = (near ? (portrait ? 1.45 : 2.2) : 0) * sin(9 * t + 0.5) * (1 - v);
     const extent = (mass + ripple) * smooth(v, 0, 0.12) + 4 * (1 - v);
     const r = width(y) + extent * (1 - top * 0.82);
     const x = sin(a) * r + (agent ? 1 : 11) * top;

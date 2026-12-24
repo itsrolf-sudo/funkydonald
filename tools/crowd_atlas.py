@@ -304,6 +304,64 @@ def grain():
     yield modulation(leather-22*gauss(far-near,.066)+4*gauss(far-near,.14))
 
 
+def complexion(height):
+    """Author in millimetres around the eye line of the unposed head.
+    R carries pore-scale detail for everyone. G is facial occlusion and
+    B local warmth for the close civic rigs. Fade to neutral at the seam.
+    """
+    x, y = abs((u-.5)*364), (.5-v)*364
+    def spot(dx, dy, sx, sy):
+        return gauss(x-dx, sx)*gauss(y-dy, sy)
+    edge = np.clip((159-np.maximum(x, abs(y)))/23, 0, 1)
+    cheek = spot(74, -39, 29, 22)
+    nose = spot(0, -43, 20, 16)
+    # Orbital pad, lower lid fold and a little reflected cheek light.
+    trough = y + 22 - .011*(x-48)**2
+    upper = y - 18 + .008*(x-48)**2
+    pad = gauss(x-48, 22)
+    shade = -24 * pad * (gauss(upper, 7) + .84*gauss(trough, 2.2))
+    shade += 12 * pad * gauss(trough-5, 3) - 15*spot(44, -9, 28, 19)
+    shade += 9 * cheek + 9 * spot(0, -25, 7, 21) - 25 * spot(0, -57, 18, 6)
+    # Nasolabial transition, philtrum, mouth corners and chin fold.
+    shade -= 21 * spot(36-(y+61)*.42, -70, 4, 16)
+    shade -= 23 * spot(0, -69, 4, 9) + 25 * spot(43, -91, 6, 7)
+    shade += 9 * spot(0, -132, 25, 11) - 27 * spot(0, -110, 25, 5)
+    warmth = 45*cheek + 52*nose + 22*spot(41, 8, 32, 20)
+    warmth -= 22 * spot(9, -125, 57, 20)
+    warmth += 4*field(9, 9) + 3*field(37, 48)
+    return np.stack((height, 128 + shade*edge, 128 + warmth*edge), axis=2)
+
+
+def relief(tile, material):
+    """Linear pigment in R, signed warp and weft slopes in GB.
+
+    Derive both gradients before adding gutters. Filter the height first so
+    adjacent filaments don't sparkle when the garment recedes. Blend in
+    slower variations in the nap for broad highlights at intermediate mips.
+    """
+    height = np.asarray(tile, dtype=float)[..., 0]
+    if material == 13:
+        return Image.fromarray(np.rint(complexion(height)).astype('uint8'))
+    if material == 10:  # Reception jacquard retains its original channels.
+        return tile
+    def blur(a, axis, step):
+        return .5*a + .25*(np.roll(a, step, axis) + np.roll(a, -step, axis))
+    def lowpass(a, step):
+        return blur(blur(a, 0, step), 1, step)
+    fine = lowpass(height, 1)
+    low = lowpass(lowpass(fine, 2), 4)
+    if material == 8:
+        # Narrow pressed ribs aligned with the warp of the suit.
+        low += 5 * gauss(np.sin(tau * (4*u + .013*np.sin(tau*v))), .22)
+    depth = (2.1, 2, 1.5, 1.7, 1.1, 1.5, 2.3, 2.5)[material-8]
+    def slope(axis):
+        direction = -1 if axis else 1  # Texture v runs downwards.
+        d = (np.roll(fine, 1, axis) - np.roll(fine, -1, axis)) * .65
+        d += np.roll(low, 3, axis) - np.roll(low, -3, axis)
+        return np.clip(np.rint(direction*d*depth/2)*2 + 128, 48, 208)
+    return Image.fromarray(np.stack((height, slope(1), slope(0)), axis=2).astype('uint8'))
+
+
 def floor_badges():
     """Four separate 118px emblems with their own mip gutters inside tile 7."""
     trader = Tile('#eeeeeb', 200)
@@ -357,6 +415,8 @@ def main():
                 pass_card(True), floor_badges(), *grain()]
     atlas = Image.new('RGB', (1024,1024))
     for i, tile in enumerate(swatches):
+        if i >= 8:
+            tile = relief(tile, i)
         padded = np.pad(np.asarray(tile), ((5,5), (5,5), (0,0)),
                         mode='wrap' if i >= 8 else 'edge')
         atlas.paste(Image.fromarray(padded), ((i%4)*256, (i//4)*256))
@@ -366,7 +426,7 @@ def main():
         source = Path(temp)/'reception.png'
         atlas.save(source)
         subprocess.run(['basisu', '-file', str(source), '-ktx2', '-linear',
-                        '-uastc', '-uastc_level', '2', '-uastc_rdo_l', '.74',
+                        '-uastc', '-uastc_level', '2', '-uastc_rdo_l', '1.08',
                         '-uastc_rdo_m', '-mipmap', '-output_file',
                         str(target/'reception.ktx2')], check=True)
 

@@ -3,6 +3,7 @@ import * as T from "three";
 import assert from "node:assert/strict";
 import { createCivic } from "../src/civic.js";
 import { pose, appearance, stride } from "../src/crowdMotion.js";
+import { actorClock, actorRate } from "../src/protestCues.js";
 import { SUN } from "../src/land.js";
 const parent = new T.Group();
 parent.position.y = 2;
@@ -21,10 +22,21 @@ assert.equal(people.filter((a) => a.route).length, 4);
 const bodies = root.children.filter((m) => m.name.startsWith("District"));
 assert.equal(bodies.length, 15);
 assert.equal(new Set(bodies.map((m) => m.material)).size, 1);
+// Keep the combined v91 budget across the five costumes, including the
+// actual multi-instance buffers, compact shadow batch and shoe contacts.
+const tiers = [0, 0, 0];
+let bytes = 0;
+for (const m of root.children) {
+  const g = m.geometry;
+  bytes += g.index.array.byteLength + m.instanceMatrix.array.byteLength;
+  for (const a of Object.values(g.attributes)) bytes += a.array.byteLength;
+}
+assert(bytes <= 653606);
 const hands = {};
 for (const m of bodies) {
   const [, , role, lod] = m.name.split(" ");
   const { index, attributes: g } = m.geometry;
+  tiers[+lod] += index.count / 3;
   assert(index.count / 3 < [4500, 700, 270][+lod], m.name);
   assert(g.position.array.every(Number.isFinite));
   assert(g.crowdFlags.array.every((v, i) => v <= [19, 13, 8][i % 3]));
@@ -40,6 +52,7 @@ for (const m of bodies) {
     });
   }
 }
+assert(tiers[0] <= 20467 && tiers[1] <= 2974 && tiers[2] <= 1177);
 const rig = new Float32Array(stride * 4),
   matrix = new T.Matrix4(),
   hand = new T.Vector3(),
@@ -78,7 +91,18 @@ for (let frame = 0; frame < 1440; frame++) {
     appearance(rig, 0, a);
     pose(rig, 0, a, t, 0);
     a.last = t;
-    if (frame % 30 === 0) assert(rig.every(Number.isFinite), a.role);
+    if (frame % 30 === 0) {
+      assert(rig.every(Number.isFinite), a.role);
+      assert(rig[252] < 0, "missing civic material");
+      // Verify continuity of the skeleton through both LOD transitions.
+      const other = new Float32Array(rig);
+      for (let level = 1; level < 3; level++) {
+        pose(other, 0, a, t, level);
+        for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 11, 12])
+          for (let i = k * 12; i < k * 12 + 12; i++)
+            assert(Math.abs(rig[i] - other[i]) < 0.0001, "LOD pose snap");
+      }
+    }
     if (a.route) {
       for (let foot = 0; foot < 2; foot++) {
         const key = 2 * a.id + foot,
@@ -146,6 +170,42 @@ assert(planted > 1000 && reply > 1000 && radio > 30 && rush > 300);
 assert.equal(keyboard.size, 6);
 for (const d of keyboard.values()) assert(d < 0.004, "hands miss keyboard");
 
+// Inspect the actual head transform, independent of the look target.
+function yawAt(actor, t) {
+  appearance(rig, 0, actor);
+  pose(rig, 0, actor, t, 0);
+  return Math.atan2(rig[86], rig[94]);
+}
+for (const actor of people.filter((a) => a.atDesk)) {
+  const t =
+    (7.69 + 11.3 * 8 - (actorClock(actor.seed, 0) + 19)) /
+    actorRate(actor.seed);
+  const dir = yawAt(actor, t);
+  const peers = people.filter(
+    (a) => a.atDesk && a !== actor && a.pos.distanceTo(actor.pos) < 2.5,
+  );
+  assert(
+    Math.abs(dir) > 0.5 &&
+      peers.some((a) => {
+        const angle = Math.atan2(a.pos.x - actor.pos.x, a.pos.z - actor.pos.z);
+        return Math.sin(angle - actor.yaw) * dir > 0;
+      }),
+    "operator glances away from the station",
+  );
+}
+for (const a of people.filter((a) => a.route)) {
+  const { end, speed, turn } = a.route;
+  const travel = end / speed + 0.48;
+  for (const j of [0, 1]) {
+    const t = travel + 0.18 + (travel + turn) * (20 + j) - a.seed * 2.481;
+    staff.update(t, viewer, {}, false);
+    assert(
+      yawAt(a, t) * (j ? -1 : 1) > 0.15,
+      "patrol failed to anticipate turn",
+    );
+  }
+}
+
 function look(x, z, X, Z, aspect) {
   camera.position.set(x, 3.53, z);
   camera.aspect = aspect;
@@ -164,6 +224,39 @@ for (const aspect of [4 / 3, 16 / 9, 2.2]) {
   assert.equal(look(99, -122, 99, -130, aspect), 0);
   assert(bodies.some((m) => m.visible && m.name.includes("security")));
 }
+const shade = root.getObjectByName("Civic foot contact");
+assert.equal(shade.geometry.index.count, 18);
+let strides = 0;
+for (let frame = 0; frame < 90; frame++) {
+  const t = 9 + frame / 60;
+  camera.position.set(90, 3.7, -119);
+  camera.lookAt(90, 3, -124);
+  camera.updateMatrixWorld();
+  staff.update(t, viewer, {}, false);
+  const near = people.filter((a) => a.contact);
+  assert.equal(shade.count, 2 * near.length);
+  for (const [i, a] of near.entries()) {
+    if (!a.mobile || a.walk < 1) continue;
+    for (const j of [0, 1]) {
+      shade.getMatrixAt(2 * i + j, matrix);
+      const spot = new T.Vector3()
+        .setFromMatrixPosition(matrix)
+        .applyMatrix4(matrix.copy(a.matrix).invert());
+      assert(Math.abs(spot.x - (j ? 0.119 : -0.119)) < 0.0001);
+      assert(
+        Math.abs(
+          spot.z -
+            a.shins[j * 12 + 11] -
+            0.048 * a.shins[j * 12 + 10] -
+            0.107 * a.shins[j * 12 + 9],
+        ) < 0.0001,
+      );
+      assert(Math.abs(spot.y - 0.004) < 0.0001);
+      strides++;
+    }
+  }
+}
+assert(strides > 10, "shoe test never saw a moving patrol");
 staff.update(30, viewer, { underground: true }, false);
 assert.equal(root.visible, false);
 

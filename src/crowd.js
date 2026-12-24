@@ -39,7 +39,18 @@ function model(role, level) {
     if (civic) {
       // Keep the tiny lid and spectacle offsets in full precision. The
       // badges occupy at most 246 texels and their UVs need just one byte.
-      const { normal, uv } = g.attributes;
+      const { normal, uv, position, crowdFlags } = g.attributes;
+      // On skin, reuse the badge coordinates for the complexion patch.
+      // Front weight goes to zero behind the ears and on the hands.
+      for (let i = 0; i < crowdFlags.count; i++) {
+        if (crowdFlags.getX(i) !== 1) continue;
+        const joint = crowdFlags.getY(i);
+        const weight =
+          joint >= 7 && joint <= 10
+            ? T.MathUtils.smoothstep(position.getZ(i), 0.015, 0.091)
+            : 0;
+        uv.setXY(i, weight, 0);
+      }
       g.setAttribute(
         "normal",
         new T.Int8BufferAttribute(
@@ -118,9 +129,14 @@ const figure = `
  // Detail coordinates stay fixed to the garment as each limb bends.
  float u=position.x+position.z*.63;
  if(kind==2.) u=position.x+position.z*.69;
+ // Uncouple fibre direction, skin markings and tie motifs across instances.
+ if(artist.x<0.) u+=artist.x*(kind==2.?position.y*.22:.47);
  vDetail=vec2(u,position.y+position.z*.28);
  // Keep the face within one skin swatch, including both temples.
- if(kind==1. && crowdFlags.y>=7. && crowdFlags.y<=10.) vDetail=vDetail*.29+vec2(.067,.014);
+ if(kind==1. && crowdFlags.y>=7. && crowdFlags.y<=10.){
+   vDetail=artist.x<0.? (vec2(.5)+(position.xy-vec2(0.,1.622))/.364)/7.5
+                       : vDetail*.29+vec2(.067,.014);
+ }
  float swatch=kind==3.?(artist.y>.5?10.:8.):kind==4.?9.:kind==5.?11.:
    kind==2.?12.:kind==1.?13.:kind==6.?14.:kind==7.||kind==13.?15.:-1.;
  vCloth=vec4(kind,crowdFlags.z>.5?crowdFlags.z-1.:swatch,uv);
@@ -165,6 +181,21 @@ const fabric = `
     if(swatch<8.)tint*=pow(texel,vec3(2.2));
     else{
       weave=(texel.r-.91)*fidelity;
+      if(vTint.w<0.){
+        // The same filtered sample carries cloth, strand and pore slopes.
+        // Project those onto the screen axes via the actual posed UVs, so
+        // turning a head or curling a wrist turns its specular detail too.
+        vec2 slope=texel.gb-vec2(128./255.);
+        if(skin){
+          // The skin tile stores cavity light and vascular colour instead.
+          float strength=vCloth.z*fidelity;
+          tint*=1.+strength*(slope.x*2.35+slope.y*vec3(.36,-1.18,-.91));
+        }else{
+          vec2 bend=vec2(dot(slope,d1),dot(slope,d2));
+          float gain=-vTint.w*fidelity*inversesqrt(max(footprint,1.e-10));
+          normal=normalize(normal+vec3(bend*gain*(hair?1.16:.91),0.));
+        }
+      }
       tint*=clamp(1.+weave*(hair?2.6:skin?.98:1.9),.48,1.42);
     }
  }
@@ -172,7 +203,7 @@ const fabric = `
  roughnessFactor=metal?.26:glass?.15:kind==7.||kind==13.?.32:skin?.53:hair?.41:silk?.36:.72;
  roughnessFactor=clamp(roughnessFactor-.68*weave,.15,.92);
  metalnessFactor=metal?.75:glass?.19:0.;
- if(kind==10.)totalEmissiveRadiance+=vec3(.09)+vTint.w*vec3(7.,8.,10.);
+ if(kind==10.)totalEmissiveRadiance+=vec3(.09)+max(0.,vTint.w)*vec3(7.,8.,10.);
 `;
 export function crowdMaterials(instrument, table, signs) {
   const mat = instrument(
@@ -304,6 +335,11 @@ export function ensemble(root, instrument, actors, camera, civic = false) {
     a.lod = 2;
     a.matrix ??= new T.Matrix4();
     appearance(data, i, a);
+    // A view of the two shin joints, shared with the moving shoe shadows.
+    if (civic && a.mobile) {
+      const shin = i * stride * 4 + 3 * 12;
+      a.shins = data.subarray(shin, shin + 24);
+    }
   });
   const view = new T.Matrix4(),
     frustum = new T.Frustum();
@@ -363,20 +399,26 @@ export function ensemble(root, instrument, actors, camera, civic = false) {
         a.next > t + 0.25 ||
         level === 0
       ) {
-        if (!a.mobile) {
+        if (
+          !a.mobile &&
+          (a.role === "agent" || a.role === "security" || a.role === "press")
+        ) {
           const x = p.x - a.pos.x,
             z = p.z - a.pos.z;
-          const delta = Math.atan2(x, z) - a.yaw;
-          const target =
-            a.role === "agent" || a.role === "security" || a.role === "press"
-              ? T.MathUtils.clamp(
-                  Math.atan2(Math.sin(delta), Math.cos(delta)),
-                  -0.72,
-                  0.72,
-                ) *
-                T.MathUtils.smoothstep(Math.cos(delta), -0.8, 0.03) *
-                (1 - T.MathUtils.smoothstep(x * x + z * z, 6, 75))
-              : 0;
+          const r2 = x * x + z * z;
+          let target = 0;
+          if (r2 < 75) {
+            const delta = Math.atan2(x, z) - a.yaw;
+            const cosine = Math.cos(delta);
+            target =
+              T.MathUtils.clamp(
+                Math.atan2(Math.sin(delta), cosine),
+                -0.72,
+                0.72,
+              ) *
+              T.MathUtils.smoothstep(cosine, -0.8, 0.03) *
+              (1 - T.MathUtils.smoothstep(r2, 6, 75));
+          }
           const dt = Math.max(0, t - (a.last ?? t - 0.016));
           a.gaze = T.MathUtils.damp(a.gaze, target, 4.8, dt);
         }

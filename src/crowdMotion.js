@@ -523,6 +523,9 @@ export function appearance(data, id, actor) {
   data[offset + 62 * 4 + 1] = 0.029 * cos(seed * 1.82);
   data[offset + 62 * 4 + 2] = 0.058 * sin(seed * 1.12);
   data[offset + 62 * 4 + 3] = 0.024 * sin(seed * 4.11);
+  // Press strobes occupy the positive half. Civic personnel use the
+  // negative half to drive surface relief in the same shader.
+  data[offset + 63 * 4] = -(actor.finish ?? 0);
   data[offset + 63 * 4 + 1] = role === "gown" ? 1 : 0;
   data[offset + 63 * 4 + 2] = 0.96 + 0.077 * (0.5 + 0.5 * sin(seed * 5.1));
   data[offset + 63 * 4 + 3] = 0.95 + 0.09 * (0.5 + 0.5 * cos(seed * 1.61));

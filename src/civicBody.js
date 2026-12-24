@@ -22,22 +22,22 @@ function cut(b, lod, tailored, guard, market) {
     far = lod === 2;
   const hem = guard ? 0.809 : market ? 0.798 : tailored ? 0.786 : 0.754;
   const rings = [
-    [hem, 0.209, 0.134, -0.002, 0.61],
-    [hem + 0.027, 0.211, 0.136, -0.002, 0.9],
-    [0.926, 0.198, 0.132, -0.003, 0.95],
+    [hem, tailored ? 0.196 : 0.209, 0.134, -0.002, 0.61],
+    [hem + 0.027, tailored ? 0.201 : 0.211, 0.136, -0.002, 0.9],
+    [0.926, tailored ? 0.184 : 0.196, 0.132, -0.003, 0.95],
     [1.002, guard ? 0.18 : tailored ? 0.154 : 0.19, 0.12, 0, 0.83],
     [1.061, tailored ? 0.15 : 0.182, 0.118, 0, 0.78],
     [1.139, tailored ? 0.17 : 0.193, 0.131, 0.003, 0.97],
     [1.237, tailored ? 0.191 : 0.207, 0.137, tailored ? 0.011 : 0.004, 1],
     [1.304, tailored ? 0.211 : 0.22, 0.132, 0.002, 0.97],
-    [1.354, 0.261, 0.122, -0.004, 1],
+    [1.354, guard ? 0.246 : 0.231, 0.117, -0.004, 1],
     [1.421, 0.083, 0.084, -0.002, 0.87],
   ];
   const rows = fine
     ? rings
     : (far ? [0, 4, 8, 9] : [0, 4, 7, 8, 9]).map((i) => rings[i]);
-  if (fine) rows.splice(9, 0, [1.379, 0.207, 0.107, -0.004, 1]);
-  const n = fine ? 16 : far ? 6 : 8;
+  if (fine) rows.splice(9, 0, [1.374, 0.193, 0.107, -0.004, 1]);
+  const n = fine ? 14 : far ? 6 : 8;
   b.part(0);
   shell(
     b,
@@ -45,17 +45,26 @@ function cut(b, lod, tailored, guard, market) {
     n,
     rows,
     ([y, w, d, z, l], a) => {
-      const crease = fine
-        ? 0.013 * Math.cos(6 * a - y * 5) * Math.sin(24 * y)
+      const side = Math.sin(a),
+        front = Math.cos(a);
+      // Bias wrinkles run up from the closed button towards the arms.
+      // A pressed centre and gathered side seams keep the trim clear.
+      const flank = side * side;
+      const tension = Math.max(0, 1 - Math.abs(y - 1.096) * 5);
+      const fold = fine
+        ? flank *
+          (0.024 * Math.sin(5 * a - y * 7) +
+            tension * 0.048 * Math.cos(y * 43 - Math.abs(front) * 4))
         : 0;
+      const split = !guard && y === hem ? 0.03 * front ** 12 : 0;
       return [
-        w * curve(Math.sin(a)),
-        y,
-        z + d * curve(Math.cos(a)) * (1 + crease),
-        l * (0.955 + 3.42 * crease),
+        w * curve(side) * (1 + fold),
+        y + split - (fine ? 0.012 * tension * flank : 0),
+        z + d * curve(front) * (1 + fold),
+        l * (0.955 + 2.8 * fold - 0.1 * flank * tension),
       ];
     },
-    fine ? 3 : 2,
+    fine ? 1 : 2,
   );
   // Dark undercollar and a neck under the chin.
   b.rod(
@@ -65,20 +74,29 @@ function cut(b, lod, tailored, guard, market) {
     [0, 1.544, 0],
     0.068,
     0.071,
-    fine ? 9 : far ? 3 : 5,
+    fine ? 7 : far ? 3 : 5,
     false,
   );
   if (!far)
-    limb(
+    // Roll the band downward into the V. Shade under the chin more
+    // deeply than at the two pressed points of the spread collar.
+    shell(
       b,
-      guard ? coat : shirt,
-      fine ? 10 : 6,
-      [0, 1.412, -0.002],
-      [0, 1.447, -0.002],
+      guard ? coat : [0xdbd9d7, 6],
+      fine ? 8 : 6,
       [
-        [0, 0.094, 0.094, 0.76],
-        [1, 0.084, 0.084, 0.98],
+        [1.412, 0.1, 0.69],
+        [1.437, 0.079, 0.78],
       ],
+      ([height, radius, value], a) => {
+        const front = Math.max(0, Math.cos(a));
+        return [
+          radius * Math.sin(a),
+          height - 0.016 * front ** 3,
+          radius * Math.cos(a) - 0.002,
+          value - 0.19 * front,
+        ];
+      },
     );
   // Follow the changing section of the torso in both directions, so
   // narrow trim and printed panels don't disappear into the fabric.
@@ -139,11 +157,14 @@ function cut(b, lod, tailored, guard, market) {
 function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
   const fine = lod === 0,
     low = tailored ? 1.174 : 1.076;
-  const lapel = [market ? 0xd7dbeb : 0xb8bec7, 3];
+  const bosom = [0xebe8e4, 6];
+  const lapel = [market ? 0xc5cee2 : 0xd2d6dc, 3];
+  const facing = [0x969db0, 3];
   for (const s of sides) {
     const x = 0.079 * s;
     const first = fine ? 1.237 : 1.304;
     const width = (x * (first - low)) / (1.304 - low);
+    const roll = x * ((1.218 - low) / (1.304 - low));
     patch(shirt, [
       [0, low, 0.01],
       [width, first, 0.01],
@@ -156,49 +177,57 @@ function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
         [x, 1.304, 0.01],
         [0, 1.304, 0.01],
       ]);
-    patch(shirt, [
+    patch(bosom, [
       [0, 1.304, 0.01],
       [x, 1.304, 0.01],
       [x, 1.379, 0.015],
       [0, 1.379, 0.013],
     ]);
     if (lod === 2) continue;
-    patch(shirt, [
-      [0, 1.379, 0.013],
-      [x, 1.379, 0.015],
-      [s * 0.055, 1.423, 0.022],
-      [0, 1.426, 0.018],
-    ]);
+    patch(
+      [0xc2bdba, 6],
+      [
+        [0, 1.379, 0.013],
+        [x, 1.379, 0.015],
+        [s * 0.054, 1.418, 0.016],
+        [0, 1.411, 0.012],
+      ],
+    );
     patch(lapel, [
       [0, low - 0.028, 0.011],
-      [0.096 * s, 1.218, 0.01],
-      [0.047 * s, 1.218, 0.02],
+      [0.108 * s, 1.218, 0.012],
+      [roll, 1.218, 0.021],
     ]);
     patch(lapel, [
-      [0.047 * s, 1.218, 0.02],
-      [0.096 * s, 1.218, 0.01],
-      [0.156 * s, 1.318, 0.013],
-      [0.074 * s, 1.307, 0.021],
+      [roll, 1.218, 0.021],
+      [0.108 * s, 1.218, 0.012],
+      [0.161 * s, 1.321, 0.015],
+      [0.079 * s, 1.302, 0.025],
     ]);
-    patch(lapel, [
-      [0.074 * s, 1.307, 0.021],
-      [0.124 * s, 1.315, 0.019],
-      [0.142 * s, 1.345, 0.009],
-      [0.066 * s, 1.412, 0.007],
+    patch(facing, [
+      [0.079 * s, 1.302, 0.025],
+      [0.113 * s, 1.316, 0.022],
+      [0.148 * s, 1.354, 0.013],
+      [0.066 * s, 1.412, 0.022],
     ]);
     patch(
-      [0xe1e5e9, 6],
+      [0xfaf9f6, 6],
       [
-        [0.013 * s, 1.397, 0.024],
-        [0.058 * s, 1.329, 0.032],
-        [0.079 * s, 1.382, 0.021],
-        [0.055 * s, 1.423, 0.022],
+        [0.013 * s, 1.416, 0.033],
+        [0.061 * s, 1.345, 0.033],
+        [0.084 * s, 1.382, 0.023],
+        [0.055 * s, 1.428, 0.021],
       ],
     );
     if (!fine) continue;
-    band(seam, 0, low - 0.026, 0.096 * s, 1.218, 0.002, 0.015);
-    band(seam, 0.096 * s, 1.218, 0.155 * s, 1.317, 0.002, 0.015);
-    band([0xc4cfec, 3], 0.046 * s, 1.218, 0.074 * s, 1.305, 0.002, 0.023);
+    band(seam, 0, low - 0.026, 0.108 * s, 1.218, 0.002, 0.015);
+    band(seam, 0.108 * s, 1.218, 0.161 * s, 1.321, 0.002, 0.015);
+    // The rolled edge casts a narrow shadow on the shirt. The notch
+    // separates it from the darker, bias-cut collar.
+    band(facing, 0, low - 0.024, roll, 1.218, 0.005, 0.024);
+    band(coat, roll, 1.218, 0.079 * s, 1.302, 0.004, 0.027);
+    band(seam, 0.079 * s, 1.302, 0.157 * s, 1.321, 0.002, 0.025);
+    band([0xb8b2a8, 6], 0.013 * s, 1.416, 0.061 * s, 1.345, 0.0015, 0.034);
     // Split the pocket flap to follow the curved front quarters.
     for (let j = 0; j < 2; j++) {
       const start = s * (0.052 + 0.055 * j),
@@ -237,10 +266,10 @@ function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
       [0.019, 1.383, 0.043],
     ]);
     patch(satin, [
-      [-0.074, 1.398, 0.03],
-      [-0.046, 1.341, 0.035],
+      [-0.06, 1.379, 0.042],
+      [-0.042, 1.341, 0.041],
       [0.003, 1.339, 0.034],
-      [-0.015, 1.37, 0.037],
+      [-0.015, 1.366, 0.039],
     ]);
     patch(satin, [
       [-0.035, 1.345, 0.036],
@@ -258,31 +287,33 @@ function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
       ],
     );
     if (fine) {
-      b.disc(gold, 12, -1, ...point(-0.021, 1.342, 0.041), 0.016, 0, 0, 0, 9);
+      band([0xb39981, 5], -0.018, 1.339, 0.068, 1.388, 0.003, 0.045);
+      band([0xbaae9f, 5], -0.022, 1.329, -0.019, 1.244, 0.003, 0.039);
+      b.disc(gold, 12, -1, ...point(-0.021, 1.342, 0.049), 0.016, 0, 0, 0, 7);
       b.disc(
         0xf9ebe0,
         14,
         -1,
-        ...point(-0.021, 1.342, 0.043),
+        ...point(-0.021, 1.342, 0.051),
         0.01,
         0,
         0,
         0,
-        8,
+        6,
       );
     }
   } else {
     patch(satin, [
-      [-0.017, 1.342, 0.031],
-      [0.017, 1.342, 0.031],
-      [0.034, 1.403, 0.039],
-      [-0.034, 1.403, 0.039],
+      [-0.016, 1.358, 0.034],
+      [0.016, 1.358, 0.034],
+      [0.023, 1.415, 0.023],
+      [-0.023, 1.415, 0.023],
     ]);
     patch(satin, [
       [-0.022, 1.304, 0.022],
       [0.022, 1.304, 0.022],
-      [0.017, 1.342, 0.031],
-      [-0.017, 1.342, 0.031],
+      [0.016, 1.358, 0.034],
+      [-0.016, 1.358, 0.034],
     ]);
     patch(satin, [
       [-0.029, 1.237, 0.022],
@@ -296,26 +327,54 @@ function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
       [-0.029, 1.237, 0.022],
     ]);
     if (fine) {
-      band([0xd6c5c2, 5], -0.005, 1.329, 0.002, 1.273, 0.003, 0.027);
-      b.box(gold, 8, ...point(0, 1.226, 0.029), 0.059, 0.007, 0.006);
+      patch(
+        [0xb3a4a8, 5],
+        [
+          [0.003, 1.358, 0.035],
+          [0.016, 1.358, 0.035],
+          [0.023, 1.415, 0.024],
+        ],
+      );
+      patch(
+        [0xa38382, 5],
+        [
+          [-0.023, 1.415, 0.024],
+          [0.023, 1.415, 0.024],
+          [0, 1.421, 0.01],
+        ],
+      );
+      band([0xd6c5c2, 5], -0.005, 1.353, 0.002, 1.273, 0.003, 0.027);
+      band([gold, 8], -0.031, 1.222, 0.031, 1.225, 0.004, 0.029);
+      band([0x983f23, 8], -0.031, 1.217, 0.031, 1.22, 0.001, 0.029);
     }
   }
-  if (!market) panel(3, 0.109, 1.291, 0.048, 0.03, 0.023);
+  if (!market) panel(3, 0.109, 1.291, 0.048, 0.03, 0.026);
   if (fine) {
-    band(seam, 0.005, low, -0.008, 0.808, 0.003, 0.006);
+    const vent = market ? 0.83 : tailored ? 0.816 : 0.785;
+    band(seam, 0.005, low, -0.002, 0.923, 0.003, 0.01);
+    band(seam, -0.002, 0.923, -0.008, vent, 0.003, 0.008);
     for (const y of [1.037, 0.962])
       b.disc(
         tailored ? gold : silver,
         8,
-        5,
+        -1,
         ...point(0.004, y, 0.014),
-        0.011,
+        0.009,
         0,
         0,
         0,
-        8,
+        6,
       );
     if (!market) {
+      band([gold, 8], 0.083, 1.291, 0.135, 1.291, 0.017, 0.023);
+      patch(
+        [0xc1c9d3, 6],
+        [
+          [-0.144, 1.235, 0.017],
+          [-0.143, 1.257, 0.019],
+          [-0.09, 1.232, 0.02],
+        ],
+      );
       patch(shirt, [
         [-0.153, 1.237, 0.013],
         [-0.118, 1.26, 0.021],
@@ -329,26 +388,31 @@ function blazer(b, lod, tailored, market, { point, patch, band, panel }) {
 
 // A trading floor jacket has braid along the pocket seam, a credentials
 // clip and a coloured ribbon crossing the lapels.
-function floorCoat(b, lod, broker, { point, band, panel }) {
+function floorCoat(b, lod, broker, { band, panel }) {
   const x = broker ? 0.061 : -0.061,
     y = 1.109;
   const web = [0x142c51, 0];
   for (const s of sides) {
     const a = 0.091 * s,
       c = 0.078 * s;
-    band(web, a, 1.389, c, 1.282, 0.009, 0.031);
-    band(web, c, 1.282, x, 1.174, 0.009, 0.035);
+    band(web, a, 1.389, c, 1.282, 0.009, lod === 0 ? 0.031 : 0.039);
+    band(web, c, 1.282, x, 1.174, 0.009, lod === 0 ? 0.035 : 0.04);
     if (lod === 0) {
       band([0x5bafd3, 0], a, 1.389, c, 1.282, 0.002, 0.033);
       band([0x5bafd3, 0], c, 1.282, x, 1.174, 0.002, 0.037);
       band(shirt, 0.048 * s, 0.975, 0.151 * s, 0.954, 0.003, 0.013);
-      band(seam, 0.161 * s, 1.269, 0.039 * s, 1.246, 0.003, 0.009, true);
-      band(shirt, 0.039 * s, 1.246, 0, 1.244, 0.003, 0.009, true);
+      // Woven tape marks the floor jackets across the back yoke.
+      band(shirt, 0.167 * s, 1.269, 0.039 * s, 1.246, 0.004, 0.014, true);
+      band(shirt, 0.039 * s, 1.246, 0, 1.244, 0.004, 0.014, true);
+      band(shirt, 0.149 * s, 1.35, 0.196 * s, 1.329, 0.005, 0.017);
+      band([0x77ccea, 0], 0.149 * s, 1.337, 0.196 * s, 1.316, 0.003, 0.017);
     }
   }
-  panel(20, x, y, 0.093, 0.116, 0.026);
+  panel(20, x, y, 0.093, 0.116, 0.038);
   if (lod === 0) {
-    b.box(silver, 8, ...point(x, 1.169, 0.033), 0.029, 0.02, 0.014);
+    band(web, x, y - 0.064, x, y + 0.063, 0.052, 0.034);
+    band([silver, 8], x, 1.161, x, 1.184, 0.016, 0.042);
+    band(web, x - 0.009, 1.177, x + 0.009, 1.177, 0.002, 0.044);
     // Two pens seated in the welt opposite the credential.
     const k = broker ? -1 : 1;
     for (let i = 0; i < 2; i++)
@@ -362,6 +426,27 @@ function floorCoat(b, lod, broker, { point, band, panel }) {
         0.022,
       );
     band(seam, 0.085 * k, 1.221, 0.17 * k, 1.231, 0.007, 0.026);
+    if (!broker) {
+      // Curve the laminated sleeve pass around the upper arm.
+      b.part(5);
+      const edge = (u, v) => [
+        -0.31 + 0.012 * v + 0.008 * Math.abs(2 * u - 1),
+        1.181 + 0.079 * v,
+        -0.006 + 0.063 * (u - 0.5),
+        u,
+        v,
+      ];
+      for (const u of [0, 0.5])
+        b.quad(
+          white,
+          0,
+          edge(u, 0),
+          edge(u + 0.5, 0),
+          edge(u + 0.5, 1),
+          edge(u, 1),
+          20,
+        );
+    }
   }
 }
 
@@ -372,17 +457,17 @@ function officer(b, lod, { point, band, panel, patch }) {
   const under = [0x151e30, 0],
     flap = [0xd5d7dd, 3];
   for (const s of sides) {
-    patch(under, [
-      [0, 1.252, 0.012],
-      [s * 0.067, 1.409, 0.009],
-      [0, 1.421, 0.01],
+    patch(shirt, [
+      [0, 1.252, 0.022],
+      [s * 0.044, 1.395, 0.025],
+      [0, 1.395, 0.026],
     ]);
     if (lod === 2) continue;
     patch(flap, [
-      [0.019 * s, 1.372, 0.019],
-      [0.074 * s, 1.303, 0.024],
-      [0.086 * s, 1.368, 0.018],
-      [0.065 * s, 1.414, 0.022],
+      [0.019 * s, 1.397, 0.049],
+      [0.074 * s, 1.303, 0.029],
+      [0.086 * s, 1.368, 0.034],
+      [0.065 * s, 1.423, 0.034],
     ]);
     if (fine) {
       patch(flap, [
@@ -434,6 +519,40 @@ function officer(b, lod, { point, band, panel, patch }) {
         0,
         -s * 0.36,
       );
+      // Double rank braid and the pleat in each buttoned pocket.
+      for (const x of [0.157, 0.176]) {
+        const edge = (dx, z, drop = 0) => [
+          s * x + dx,
+          1.405 - (x + dx * s - 0.149) * 0.376 - drop,
+          z,
+        ];
+        b.quad(
+          gold,
+          8,
+          edge(-0.005, 0.03),
+          edge(0.005, 0.03),
+          edge(0.005, -0.051),
+          edge(-0.005, -0.051),
+        );
+        b.quad(
+          gold,
+          8,
+          edge(-0.005, 0.03, 0.014),
+          edge(0.005, 0.03, 0.014),
+          edge(0.005, 0.03),
+          edge(-0.005, 0.03),
+        );
+      }
+      band([silver, 8], s * 0.053, 1.348, s * 0.073, 1.359, 0.003, 0.044);
+      band([silver, 8], s * 0.058, 1.339, s * 0.078, 1.35, 0.003, 0.044);
+      band(seam, s * 0.103, 1.111, s * 0.103, 1.194, 0.0025, 0.013);
+      band(coat, s * 0.115, 1.112, s * 0.115, 1.194, 0.009, 0.014);
+      patch(seam, [
+        [s * 0.061, 1.197, 0.016],
+        [s * 0.111, 1.18, 0.019],
+        [s * 0.161, 1.201, 0.016],
+      ]);
+      b.disc(silver, 8, -1, s * 0.165, 0.991, 0.131, 0.007, 0, s * 0.67, 0, 6);
       band(under, s * 0.095, 0.953, s * 0.12, 0.819, 0.002, 0.006, true);
       band(under, s * 0.169, 1.33, 0, 1.299, 0.002, 0.006, true);
     }
@@ -453,6 +572,17 @@ function officer(b, lod, { point, band, panel, patch }) {
     ],
   );
   if (fine) {
+    patch(under, [
+      [-0.029, 1.407, 0.047],
+      [0.029, 1.407, 0.047],
+      [0.015, 1.345, 0.04],
+      [-0.015, 1.345, 0.04],
+    ]);
+    patch(under, [
+      [-0.015, 1.345, 0.04],
+      [0.015, 1.345, 0.04],
+      [0, 1.256, 0.026],
+    ]);
     band(under, 0, 1.248, 0, 1.008, 0.007, 0.009);
     for (let j = 0; j < 3; j++)
       b.disc(
@@ -467,7 +597,8 @@ function officer(b, lod, { point, band, panel, patch }) {
         6,
       );
     b.box(silver, 8, 0, 0.971, 0.141, 0.08, 0.047, 0.016);
-    b.box(dark, 7, 0, 0.971, 0.151, 0.059, 0.03, 0.006);
+    b.panel(dark, 7, -1, 0, 0.971, 0.151, 0.059, 0.03);
+    b.panel(silver, 8, -1, 0.018, 0.971, 0.152, 0.028, 0.006);
     // Leather utility pockets facing outward, radio with speaker slots.
     for (const s of sides) {
       b.box(
@@ -498,18 +629,21 @@ function officer(b, lod, { point, band, panel, patch }) {
     }
     b.box(0x222935, 0, -0.091, 1.243, 0.156, 0.062, 0.078, 0.03, 0, -0.25);
     for (let i = 0; i < 4; i++)
-      b.box(
+      b.panel(
         0x070e11,
         0,
+        -1,
         -0.095,
         1.23 + i * 0.01,
-        0.171,
+        0.173,
         0.046,
-        0.004,
         0.004,
         0,
         -0.25,
       );
+    b.panel(0x69c8a2, 14, -1, -0.081, 1.271, 0.177, 0.013, 0.005, 0, -0.25);
+    band([silver, 8], -0.159, 1.299, -0.128, 1.296, 0.007, 0.017);
+    band([gold, 8], -0.158, 1.284, -0.128, 1.281, 0.006, 0.017);
     b.rod(
       dark,
       0,
@@ -551,6 +685,7 @@ function officer(b, lod, { point, band, panel, patch }) {
       0.021,
       0.014,
       8,
+      false,
     );
     b.disc(silver, 8, -1, 0.163, 1.609, 0.007, 0.01, 0, halfPi, 0, 7);
     let last = [0.152, 1.612, -0.001];
@@ -578,7 +713,7 @@ function headset(b, lod) {
       [0.166 * s, 1.607, -0.003],
       0.046,
       0.038,
-      fine ? 10 : 5,
+      fine ? 8 : 5,
       false,
     );
     b.disc(
@@ -592,7 +727,7 @@ function headset(b, lod) {
       0,
       s * halfPi,
       0,
-      fine ? 10 : 5,
+      fine ? 8 : 5,
     );
     if (!fine) continue;
     b.disc(
@@ -617,7 +752,7 @@ function headset(b, lod) {
           1.637 + 0.169 * Math.sin(t),
           -0.006 - 0.012 * Math.sin(t),
         ];
-      b.rod(dark, 7, last, next, 0.01, 0.01, 5, false);
+      b.rod(dark, 7, last, next, 0.01, 0.01, 4, false);
       last = next;
     }
   }
@@ -647,12 +782,116 @@ function headset(b, lod) {
   b.rod(dark, 0, [0.073, 1.544, 0.148], [0.043, 1.537, 0.161], 0.011, 0.013, 7);
 }
 
+// Shape the existing skinned pattern before it is packed. Only the
+// freshly cut, tinted cloth and hand meshes pass through stamp. Shared
+// button and shoe primitives keep their cached geometry. No pose-time work.
+function fitLimbs(b, tailored, guard, fine) {
+  let joint = 0;
+  return {
+    ...b,
+    part(id) {
+      joint = id;
+      b.part(id);
+    },
+    stamp(geometry, hex, kind, ...transform) {
+      const { position, color } = geometry.attributes;
+      if (color && (kind === 3 || (fine && (kind === 4 || kind === 1)))) {
+        for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i),
+            y = position.getY(i),
+            z = position.getZ(i);
+          let shade = 1;
+          if (kind === 3) {
+            const upper = joint === 5 || joint === 6;
+            const side = Math.sign(x);
+            const axis = upper ? 0.261 - (y - 1.08) * 0.211 : 0.262;
+            const radius = Math.abs(x) - axis;
+            const axisZ = (1.08 - y) * (upper ? 0.056 : 0.304) - 0.015;
+            const depth = z - axisZ;
+            const elbow = Math.max(0, 1 - Math.abs(y - 1.056) * 9);
+            // Offset the two creases crossing the inside of the elbow.
+            const ripple = fine
+              ? Math.sin(84 * (y + 0.46 * radius) + side) * elbow
+              : 0;
+            const roll = Math.max(0, Math.min(1, (y - 1.284) / 0.062));
+            const taper = tailored && y > 0.92 ? 0.949 : 1;
+            // The coarser arm has a single ring across the bend. Let the
+            // lower sleeve cover its join without a pointed elbow.
+            const tuck = fine
+              ? upper
+                ? 0
+                : Math.min(0.12, Math.max(0, (y - 1.035) * 4))
+              : (upper ? 0.105 : -0.07) * elbow;
+            const fullness = taper + 0.047 * ripple - tuck;
+            position.setXYZ(
+              i,
+              side * (axis + radius * fullness),
+              y + 0.006 * ripple + roll * (0.012 - 0.215 * radius),
+              axisZ + depth * fullness,
+            );
+            shade =
+              0.97 + 0.21 * ripple + 0.06 * roll + Math.min(0, radius * 3);
+          } else if (kind === 4) {
+            // Pressed centre creases and a slight break over the shoe.
+            const axis = 0.115 - (y - 0.094) * 0.013;
+            const dx = Math.abs(x) - axis;
+            const crease = Math.max(0, 1 - Math.abs(dx) * 21);
+            const fold =
+              Math.sin(y * 63 + dx * 23) *
+              Math.max(0, 1 - Math.abs(y - 0.475) * 8);
+            position.setZ(
+              i,
+              z + Math.sign(z) * (crease * 0.005 + 0.004 * fold),
+            );
+            shade =
+              0.886 + crease * 0.11 + 0.139 * fold + Math.min(0, dx * 2.4);
+          } else {
+            // Warm occlusion beneath the cuff and between curled fingers.
+            // Leave the contact points on the keys and earpiece exact.
+            const cuff = Math.max(0, Math.min(1, (y - 0.774) * 24));
+            const palm = Math.max(0, (0.259 - Math.abs(x)) * 4.8);
+            shade = 1 - 0.25 * cuff - palm;
+          }
+          const l = color.getX(i) * shade;
+          color.setXYZ(
+            i,
+            l,
+            kind === 1 ? l * 0.95 : l,
+            kind === 1 ? l * 0.915 : l,
+          );
+        }
+        if (kind !== 1) geometry.computeVertexNormals();
+      }
+      b.stamp(geometry, hex, kind, ...transform);
+    },
+    disc(hex, kind, tile, x, y, z, r, rx, ry, rz, n) {
+      // Gilt or steel cuff studs catch the key light as the wrists turn.
+      if (joint === 11 || joint === 12)
+        b.disc(
+          guard || tailored ? gold : silver,
+          kind,
+          -1,
+          Math.sign(x) * 0.314,
+          y,
+          z,
+          r,
+          rx,
+          ry,
+          rz,
+          5,
+        );
+      else b.disc(hex, kind, tile, x, y, z, r, rx, ry, rz, n);
+    },
+  };
+}
+
 export function civicBody(b, role, lod) {
   const market = role === "trader" || role === "broker",
     tailored = role === "broker" || role === "member",
     guard = role === "security";
-  legs(b, lod, -1);
-  sleeves(b, lod, false, false, -1, true);
+  const fit = lod === 2 ? b : fitLimbs(b, tailored, guard, lod === 0);
+  legs(fit, lod, -1);
+  sleeves(fit, lod, false, false, -1, true);
   const pattern = cut(b, lod, tailored, guard, market);
   if (guard) officer(b, lod, pattern);
   else {

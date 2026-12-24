@@ -11,14 +11,17 @@ const uniforms = {
 };
 const ties = [0x9e1c3d, 0x2262a6, 0xc89851, 0x7d2e46, 0x3e678f, 0x165451];
 const silver = [0xb7aea4, 0x847470, 0x67605d, 0x484544, 0xcebfaa];
+const eyes = [0x85563b, 0x658697, 0x875d36, 0x788563, 0x6c4325, 0x546674];
+const shirts = [0xd3e2f2, 0xfaf6ed, 0xe7e4ef, 0xeddcd5, 0xdae6e7];
 const TAU = Math.PI * 2;
 
-// Thin penumbra centred under the instep, including in the shade of
-// the porticos where the directional cascades cannot ground the shoes.
+// Split the old twelve-triangle contact spot between the shoes. Contract
+// it on the swing leg and shift the centre toward the loaded heel or toe.
+// A stationary pair keeps its instance slots until the visible set changes.
 function contacts(root, people) {
-  const geo = new T.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
+  const geo = new T.CircleGeometry(1, 6, Math.PI / 2).rotateX(-Math.PI / 2);
   const color = new Float32Array(geo.attributes.position.count * 4);
-  color[3] = 0.39;
+  color[3] = 0.52;
   geo.setAttribute("color", new T.BufferAttribute(color, 4));
   const mat = new T.MeshBasicMaterial({
     transparent: true,
@@ -26,27 +29,43 @@ function contacts(root, people) {
     depthWrite: false,
     toneMapped: false,
   });
-  const shade = new T.InstancedMesh(geo, mat, people.length);
+  const shade = new T.InstancedMesh(geo, mat, people.length * 2);
   shade.frustumCulled = false;
   shade.name = "Civic foot contact";
   shade.count = 0;
   shade.visible = false;
   shade.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const footprint = new T.Matrix4().makeScale(0.37, 1, 0.277);
-  footprint.setPosition(0, 0.004, 0.033);
+  const slots = new Int16Array(people.length).fill(-1);
+  const footprint = new T.Matrix4();
   const matrix = new T.Matrix4();
   root.add(shade);
   return () => {
-    shade.count = 0;
+    let changed = false,
+      pairs = 0;
     for (const person of people) {
       if (!person.contact) continue;
-      shade.setMatrixAt(
-        shade.count++,
-        matrix.multiplyMatrices(person.matrix, footprint),
-      );
+      const slot = pairs++;
+      if (!person.mobile && slots[slot] === person.id) continue;
+      slots[slot] = person.id;
+      const shins = person.shins;
+      for (let j = 0; j < 2; j++) {
+        const k = j * 12;
+        const pitch = shins ? shins[k + 9] : 0;
+        const lift = shins ? shins[k + 7] - 0.048 * pitch : 0;
+        const z = shins ? shins[k + 11] + 0.048 * shins[k + 10] : 0.048;
+        const size = 1 - 0.59 * T.MathUtils.smoothstep(lift, 0, 0.14);
+        footprint.makeScale(0.184 * size, 1, 0.268 * size);
+        footprint.setPosition(j ? 0.119 : -0.119, 0.004, z + 0.107 * pitch);
+        shade.setMatrixAt(
+          2 * slot + j,
+          matrix.multiplyMatrices(person.matrix, footprint),
+        );
+      }
+      changed = true;
     }
-    shade.visible = shade.count > 0;
-    if (shade.visible) shade.instanceMatrix.needsUpdate = true;
+    shade.count = pairs * 2;
+    shade.visible = pairs > 0;
+    if (changed) shade.instanceMatrix.needsUpdate = true;
   };
 }
 
@@ -84,20 +103,23 @@ function patrol(a, t, p, offset) {
         : speed * (time - 0.5 * ramp);
   const along = returning ? end - distance : distance;
   a.walk = Math.min(1, time / ramp, remaining / ramp);
+  // Look along the next leg before pivoting, then settle into the new stride.
+  a.turnGaze =
+    (returning ? -1 : 1) *
+    T.MathUtils.smoothstep(time, travel - 0.34, travel + 0.18) *
+    (1 - T.MathUtils.smoothstep(time, travel + 0.58, travel + 1.09));
   a.phase = (distance * TAU) / (1.24 * a.scale.z);
   a.yaw = angle + Math.PI * (returning ? 1 - turnWeight : turnWeight);
-  a.pos.set(
-    x + Math.sin(angle) * along,
-    offset.y + a.floor,
-    z + Math.cos(angle) * along,
-  );
+  a.pos.set(x + a.route.dx * along, offset.y + a.floor, z + a.route.dz * along);
   const dx = p.x - a.pos.x,
     dz = p.z - a.pos.z;
-  const delta = Math.atan2(dx, dz) - a.yaw;
+  const d2 = dx * dx + dz * dz;
   a.gaze =
-    0.41 *
-    Math.sin(delta) *
-    (1 - T.MathUtils.smoothstep(dx * dx + dz * dz, 1, 9));
+    d2 < 9
+      ? 0.41 *
+        Math.sin(Math.atan2(dx, dz) - a.yaw) *
+        (1 - T.MathUtils.smoothstep(d2, 1, 9))
+      : 0;
   place(a, offset);
 }
 
@@ -130,7 +152,8 @@ export function civicCast(parent, instrument, camera, blockers) {
       3: coat,
       4: market ? (seed % 2 ? 0x292d37 : 0x202c45) : coat,
       5: ties[seed % ties.length],
-      6: seed % 3 === 0 ? 0xd3e2f2 : 0xfaf6ed,
+      6: shirts[(seed * 3 + (market ? 1 : 0)) % shirts.length],
+      16: eyes[(seed + (market ? 2 : 0)) % eyes.length],
     };
     if (role === "security") {
       wardrobe[4] = 0x192332;
@@ -146,6 +169,8 @@ export function civicCast(parent, instrument, camera, blockers) {
       yaw,
       inside,
       wardrobe,
+      // Vary the weave and parting independently of the uniform dye.
+      finish: 0.89 + 0.24 * Math.sin(seed * 3.91),
       pos: new T.Vector3(x, y + offset.y, z),
       scale: new T.Vector3(width, height, width),
       box: new T.Box3(),
@@ -174,7 +199,16 @@ export function civicCast(parent, instrument, camera, blockers) {
     const a = add(role, seed, x, z, angle, y);
     a.floor = y;
     a.mobile = true;
-    a.route = { x, z, angle, speed, turn, end: Math.hypot(X - x, Z - z) };
+    a.route = {
+      x,
+      z,
+      angle,
+      dx: Math.sin(angle),
+      dz: Math.cos(angle),
+      speed,
+      turn,
+      end: Math.hypot(X - x, Z - z),
+    };
   }
   // Portico and Mall. Leave the centre stair and mission approach open.
   add("security", 18, 96.92, -129.21, 0.37, 0.037);
@@ -214,6 +248,8 @@ export function civicCast(parent, instrument, camera, blockers) {
       true,
     );
     a.atDesk = true;
+    // Direct glances toward the next operator around the octagon.
+    a.deskSide = face === 0 ? side : -side;
   }
   station("trader", 5, -1, 0, 1);
   station("broker", 9, -1, 1, 1);
@@ -230,9 +266,37 @@ export function civicCast(parent, instrument, camera, blockers) {
     y: offset.y,
     top: offset.y + h,
   }));
+  // Full cover requires the wall to cross the line to the actor's centre.
+  // For each fixed post, keep only the possible walls in each XZ quadrant.
+  // Partition once at setup. The exact corner test still decides visibility.
+  for (const a of people) {
+    if (a.mobile) continue;
+    a.sectors = [0, 1, 2, 3].map((q) =>
+      walls.filter((w) => {
+        const x =
+          q & 1
+            ? a.pos.x <= (w.x ? w.plane : w.right)
+            : a.pos.x >= (w.x ? w.plane : w.left);
+        const z =
+          q & 2
+            ? a.pos.z <= (w.x ? w.right : w.plane)
+            : a.pos.z >= (w.x ? w.left : w.plane);
+        return x && z;
+      }),
+    );
+  }
+  // Wall coverage is independent of view rotation. Keep the answer for
+  // fixed posts until the camera translates. Patrols always retest.
+  const lastEye = new T.Vector3(NaN, NaN, NaN);
+  let revision = 0;
   const hidden = (a, eye) => {
-    for (const wall of walls) if (covers(wall, eye, a.box)) return true;
-    return false;
+    if (!a.mobile && a.revision === revision) return a.blocked;
+    a.revision = revision;
+    const sector = (eye.x >= a.pos.x ? 1 : 0) + (eye.z >= a.pos.z ? 2 : 0);
+    const candidates = a.mobile ? walls : a.sectors[sector];
+    for (let i = 0; i < candidates.length; i++)
+      if (covers(candidates[i], eye, a.box)) return (a.blocked = true);
+    return (a.blocked = false);
   };
   const draw = ensemble(root, instrument, people, camera, true);
   const ground = contacts(root, people);
@@ -244,15 +308,17 @@ export function civicCast(parent, instrument, camera, blockers) {
       Math.abs(eye.x - 101) < 60 &&
       Math.abs(eye.z + 118) < 69;
     if (!root.visible) return;
+    if (!eye.equals(lastEye)) {
+      lastEye.copy(eye);
+      revision++;
+    }
+    const hill = (eye.x - 99) ** 2 + (eye.z + 137) ** 2 < 35 * 35;
+    const market = (eye.x - 102) ** 2 + (eye.z + 104) ** 2 < 35 * 35;
     for (const a of people) {
       a.contact = false;
       a.active =
         (!inside || (a.inside && (a.pos.z < -120 ? 1 : 2) === inside)) &&
-        (!a.inside ||
-          (a.pos.z < -120
-            ? (eye.x - 99) ** 2 + (eye.z + 137) ** 2
-            : (eye.x - 102) ** 2 + (eye.z + 104) ** 2) <
-            35 * 35);
+        (!a.inside || (a.pos.z < -120 ? hill : market));
       if (!a.active) continue;
       a.crash = s.crash > 0 ? 1 : 0;
       if (a.route) patrol(a, t, p, offset);

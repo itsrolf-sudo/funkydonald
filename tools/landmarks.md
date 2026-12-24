@@ -1165,3 +1165,84 @@ have more detail than before. Median and 95th-percentile moving-camera
 updates were lower in both sets. Static exterior updates increased by
 0.00505 ms. CPU timings vary between runs and cover the district update
 alone. They do not establish GPU cost or frame rate on desktop or mobile.
+
+## Capitol and Wall Street character detail
+
+[Portraits before](./staff-v91.webp) · [Portraits after](./staff-v92.webp) · [Motion study](./staff-v92.mp4)
+
+These offline studies show five fictional roles from the 30-person cast.
+They use the game meshes, poses and material shader with the fallback
+atlas under common lighting. The poses are sampled at matching times in
+each version. The motion study isolates the two participants in a debate,
+a guard answering the radio, a trader at a keyboard and a floor broker.
+The set, desk, game camera, environment reflections and shadow maps are
+omitted to make the silhouettes and changes of expression easier to see.
+
+### What to look for
+
+- At the Capitol, watch a conversation at the entrance or under the
+  Rotunda. The speaker leads with an open palm, the listener follows the
+  hand, and their eyes meet again as they exchange turns. The two dress
+  styles use rolled collars, fitted lapels, tie knots and a pinned scarf.
+- Guards glance into patrol turns and shift their weight over the
+  supporting leg. Look for the cap band, rank bars, radio, cuff hardware
+  and hand travelling to the earpiece. Each shoe has a separate moving
+  contact shadow. Together they use the old spot's twelve triangles.
+- On Wall Street, the trading jackets have contrast piping, credentials,
+  cuff and pocket details. Operators at all six desks look toward a
+  neighbouring worker, check the tape and return to the keys. The market
+  event keeps its staggered reaction and faster working rhythm.
+
+### Rendering and checks
+
+Contoured cheeks and noses, fitted eyelids, coloured irises, tear ducts,
+ear folds and sculpted hair share the existing facial controls. Two
+channels of the material swatches now hold directional slopes for hair
+and clothes, or creases and skin colour variation on the face. The same
+sample supplies both pigment and relief. Fine detail fades with the pixel
+footprint. Rebuild the atlas with `python tools/crowd_atlas.py`.
+
+The 1024 × 1024 atlas keeps its eleven mip levels. KTX2 grew from 923,546
+to 958,880 bytes. The alternative WebP fell from 294,514 to 289,230 bytes.
+The game loads one format. The portrait and motion studies stay outside
+the game build.
+
+Run `node tools/check-civic-crowds.mjs` for the 24-second pose sweep,
+coordinated eyelines, foot planting and shadow placement, gesture timing,
+desk clearances, detail changes and geometry limits. The visibility
+comparison against v91 matched all 31,832 submitted character and shadow
+instances across 5,500 camera positions. Fixed posts skip walls outside
+the camera-facing quadrant and cache coverage until the camera translates.
+
+### Matched character and district views against v91
+
+The five close models use 20,022 triangles combined, down from 20,467.
+The middle and distant models remain at 2,974 and 1,177 triangles.
+Geometry and instance buffers for the full cast fell from 653,606 to
+637,166 bytes, including the per-shoe contacts. One standard material
+still serves all five roles at all three detail levels.
+
+For the nine close approaches, run `node tools/profile-civic-staff.mjs`.
+Use the same script in the v91 checkout for comparison. All five roles
+reach their nearest detail level. Across these views, staff draws held
+at 31 and shadow casters at 11. Visible triangles fell from 72,401 to
+70,880. Median CPU time for the staff update rose from 0.01536 ms to
+0.01672 ms. This small difference falls within the run-to-run variation
+of the five alternating Node runs.
+
+For the wider comparison, use `node tools/profile-landmarks.mjs --civic --motion --json`
+and repeat with `--inside` in place of `--civic`. Counts sum 14 exterior
+and seven interior views, with both shadow cascades. Times in milliseconds
+are medians of five alternating Node 24 runs, including the median of
+each run's 95th percentile in the last column.
+
+| Cameras | Build | Calls | Triangles | Shadow calls | Shadow triangles | Static CPU | Moving CPU | Moving p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exterior | v91 (16487f3) | 325 | 230,440 | 299 | 219,254 | 0.02602 | 0.02419 | 0.38194 |
+| Exterior | v92 | 325 | 230,440 | 299 | 219,254 | 0.02305 | 0.02178 | 0.33509 |
+| Interior | v91 (16487f3) | 65 | 48,791 | 98 | 68,994 | 0.01987 | 0.01610 | 0.14416 |
+| Interior | v92 | 65 | 48,320 | 98 | 68,994 | 0.01657 | 0.01473 | 0.14060 |
+
+The district update took less CPU time in both view sets, with 471 fewer
+interior triangles. The tests exclude GPU execution and the remainder
+of the game loop. Device frame rates still require hardware testing.
