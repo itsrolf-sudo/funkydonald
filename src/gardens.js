@@ -187,29 +187,110 @@ function lance() {
   return g;
 }
 const blade = lance();
+// The shorter waxy flower bracts taper to a curling point. A single fold
+// gives each alternating petal a bright rim and a shaded underside.
+function flowerBract() {
+  const g = new T.BufferGeometry().setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        0, 0, 0, -0.26, 0.068, 0.394, 0, 0.463, 0.346, 0.26, 0.068, 0.394, 0,
+        0.718, 1,
+      ],
+      3,
+    ),
+  );
+  const faces = [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3];
+  g.setIndex(faces);
+  g.computeVertexNormals();
+  g.setIndex([...faces, ...faces.reverse()]);
+  return g;
+}
+const bract = flowerBract();
+// Slender cast-iron standards with tapered glazing. The mitred hips and
+// metal corner lights land on the same vertices as the glass lantern.
 const pole = lathe(
   [
-    [0.126, 0],
-    [0.126, 0.1],
-    [0.087, 0.14],
-    [0.089, 0.24],
-    [0.044, 0.28],
-    [0.035, 0.91],
-    [0.1, 0.96],
-    [0.13, 1],
+    [0.137, -0.01],
+    [0.137, 0.085],
+    [0.073, 0.138],
+    [0.048, 0.26],
+    [0.035, 0.94],
+    [0.099, 1],
   ],
-  6,
+  5,
 );
-const shade = lathe(
+const quadrant = Math.PI / 4;
+const carriage = lathe(
   [
-    [0.2, 0],
-    [0.12, 0.13],
-    [0.055, 0.15],
-    [0, 0.26],
+    [0.171, 0],
+    [0.224, 0],
+    [0.19, 0.036],
+    [0.087, 0.106],
+    [0.046, 0.16],
   ],
-  6,
+  4,
 );
-const bulb = new T.CylinderGeometry(0.169, 0.117, 0.34, 6, 1, true);
+const glass = lathe(
+  [
+    [0.124, -0.009],
+    [0.178, 0.33],
+  ],
+  4,
+);
+const finial = lathe(
+  [
+    [0.048, 0],
+    [0.057, 0.044],
+    [0, 0.135],
+  ],
+  5,
+);
+const postCuff = lathe(
+  [
+    [0, -0.065],
+    [0.072, -0.065],
+    [0.088, -0.035],
+    [0.134, 0],
+  ],
+  4,
+);
+
+// A single open-backed run of stone. Both kerb and plants follow the
+// actual circumference of the bed instead of overlapping rectangular cuts.
+function curb(radius, span, height, width) {
+  const p = [],
+    n = [],
+    faces = [];
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps - 0.5) * span,
+      u = Math.sin(a),
+      v = Math.cos(a);
+    for (const [dr, y, ny, nr] of [
+      [width, -0.014, 0.02, 1],
+      [width * 0.91, height * 0.92, 0.4, 0.9165],
+      [width * 0.76, height, 0.975, 0.222],
+      [-width, height * 0.96, 0.89, -0.456],
+      [-width, -0.01, 0, -1],
+    ]) {
+      const r = radius + dr;
+      p.push(u * r, y, v * r);
+      n.push(u * nr, ny, v * nr);
+    }
+    const k = 5 * i;
+    if (i < steps)
+      for (let m = k; m < k + 4; m++)
+        faces.push(m, m + 5, m + 1, m + 1, m + 5, m + 6);
+    else
+      for (let m = 1; m < 4; m++) faces.push(0, m, m + 1, k, k + m + 1, k + m);
+  }
+  return new T.BufferGeometry()
+    .setAttribute("position", new T.Float32BufferAttribute(p, 3))
+    .setAttribute("normal", new T.Float32BufferAttribute(n, 3))
+    .setIndex(faces);
+}
+
 const lime = 0xe6d7b3,
   bronze = 0x493721,
   black = 0x23302c,
@@ -348,19 +429,34 @@ export function gardens(parent, instrument, dc, camera, wall) {
           z + r * v,
           0.043,
         ]);
-        plant(
-          x + r * u,
-          y - 0.76,
-          z + r * v,
-          1.34,
-          1.46 + seed() * 0.39,
-          14,
-          2,
-          0.46,
-          1.15,
+        // Wrap the crown with outward-facing fans. Underplant with
+        // compact sprays of white so the lower scaffold stays visible.
+        shoots.push(
+          [
+            x + 0.81 * r * u,
+            y - 0.695,
+            z + 0.81 * r * v,
+            a,
+            0.17 + seed() * 0.15,
+            1.56,
+            1.38 + seed() * 0.26,
+            14,
+            1.085,
+          ],
+          [
+            x + 0.99 * r * u,
+            y - 0.462,
+            z + 0.99 * r * v,
+            a + 0.476,
+            0.28,
+            0.92,
+            1.03 + seed() * 0.11,
+            11,
+            1.066,
+          ],
         );
       }
-      plant(x, y - 0.66, z, 1.69, 1.98, 14, 3, 0.24, 1.22);
+      plant(x, y - 0.532, z, 1.716, 1.74, 14, 3, 0.12, 1.16);
     } else if (h > 1.75) {
       stamp(pine, 0xe6eeb8, 1, x, 0.024, z, r, h, r);
       plant(x, h * 0.13, z, r * 2.47, h * 0.51, 12, 2);
@@ -440,52 +536,101 @@ export function gardens(parent, instrument, dc, camera, wall) {
               -u * v * 0.545,
             );
       }
+  // Open, spreading blossom boughs against denser and more upright
+  // shade trees. Forks emerge from the elbow of the scaffold branches.
+  // Pendulous tips and crown fans share the established botanical atlas.
   for (const [x, z, h, leaf, lean] of mature) {
-    const r = h * 0.32;
+    const cherry = leaf === 14;
+    const r = h * (cherry ? 0.357 : 0.309);
+    const offset = x * 0.71 + z * 0.63;
     for (let i = 0; i < 6; i++) {
-      const a = i * 2.39996 + lean,
-        spread = r * (0.98 + 0.24 * Math.sin(x * 0.46 + z * 1.8 + a)),
-        u = Math.cos(a) * spread,
+      const a = i * 2.39996 + offset,
+        side = i % 2 === 0 ? 1 : -1;
+      const spread = r * (0.97 + 0.21 * Math.sin(x * 0.46 + z * 1.8 + a));
+      const u = Math.cos(a) * spread,
         v = Math.sin(a) * spread;
-      const y = h * (0.57 + 0.074 * (i % 3) + 0.05 * Math.cos(x * 0.6 + a)),
-        ax = x + lean + u * 0.32,
-        az = z + v * 0.32;
-      limb(x + lean * 0.67, h * (0.25 + 0.033 * i), z, ax, y * 0.77, az, 0.076);
-      limb(ax, y * 0.77, az, x + u * 0.72, y, z + v * 0.72, 0.058);
+      const y =
+        h *
+        ((cherry ? 0.548 : 0.585) +
+          0.075 * (i % 3) +
+          0.047 * Math.cos(x * 0.6 + a));
+      const ax = x + lean + u * 0.344 - side * 0.093 * v,
+        az = z + v * 0.344 + side * 0.093 * u;
+      const by = (0.753 + 0.074 * (i % 2)) * y;
+      const start = 0.231 + 0.038 * i;
+      limb(x + (lean * start) / 0.47, h * start, z, ax, by, az, 0.079);
+      limb(ax, by, az, x + u * 0.781, y, z + v * 0.781, 0.05);
       stamp(
         crown,
-        leaf === 14 ? 0xd5b595 : 0xaabd8a,
+        cherry ? 0xd5b595 : 0xaabd8a,
         1,
-        x + u * 0.69,
+        x + u * 0.715,
         y,
-        z + v * 0.69,
-        r * 0.56,
-        r * 0.47,
-        r * 0.47,
+        z + v * 0.715,
+        r * 0.562,
+        r * (cherry ? 0.326 : 0.47),
+        r * 0.466,
+        0,
+        -a,
       );
-      plant(
-        x + u * 0.74,
-        y - r * 0.58,
-        z + v * 0.74,
-        r * 1.63,
-        r * 1.11,
-        leaf,
-        3,
-        0.5,
-      );
-      plant(
-        x + u * 0.92,
-        y - r * 0.61,
-        z + v * 0.92,
-        r * 1.2,
-        r * 0.76,
-        leaf === 14 && i % 2 === 1 ? 14 : 13,
-        1,
-        0.33,
-        0.73,
-      );
+      // Splay the atlas cards across the branch. The outer rim is
+      // irregular and illuminated, the inner sprays shaded by the crown.
+      for (let j = -1; j <= 1; j++) {
+        const yaw = Math.PI / 2 - a + j * 1.146;
+        const x0 = x + u * 0.684 + r * 0.218 * Math.sin(yaw);
+        const z0 = z + v * 0.684 + r * 0.218 * Math.cos(yaw);
+        shoots.push([
+          x0,
+          y - r * 0.497,
+          z0,
+          yaw,
+          j === 0 ? 0.278 : 0.131,
+          r * 1.31,
+          r * (cherry ? 0.913 : 1.097),
+          leaf,
+          0.88 + seed() * 0.228,
+        ]);
+      }
+      shoots.push([
+        x + u * 0.947,
+        y - r * 0.377,
+        z + v * 0.947,
+        Math.PI * 0.5 - a,
+        0.526,
+        r * 1.024,
+        r * 0.68,
+        cherry ? 14 : 13,
+        0.86 + seed() * 0.2,
+      ]);
+      if (cherry && i % 2 === 0) {
+        const tipX = x + u * 0.975 - v * 0.289,
+          tipZ = z + v * 0.975 + u * 0.289;
+        limb(ax, by, az, tipX, y - r * 0.087, tipZ, 0.036);
+        shoots.push([
+          tipX,
+          y - r * 0.131,
+          tipZ,
+          Math.PI * 0.5 - a,
+          2.37,
+          r * 0.77,
+          r * 0.533,
+          14,
+          0.88,
+        ]);
+        shoots.push([
+          tipX,
+          y - r * 0.251,
+          tipZ,
+          1 - a,
+          0.12,
+          r * 0.63,
+          r * 0.455,
+          11,
+          1.1,
+        ]);
+      }
     }
-    plant(x + lean, h * 0.49, z, r * 2.23, h * 0.535, leaf, 4, 0.24);
+    plant(x + lean, h * 0.49, z, r * 2.23, h * 0.535, leaf, 3, 0.24);
     plant(x, 0.013, z, r * 0.81, 0.76, 8, 3);
   }
   // Dressed limestone and a narrow contrasting inlay follow the circular
@@ -500,7 +645,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [rim - 0.158, 0.036],
           [rim - 0.183, -0.013],
         ],
-        44,
+        40,
       ),
       dc ? lime : 0xffcf90,
       0,
@@ -514,7 +659,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           [rim - 0.24, 0.017],
           [rim - 0.281, 0.017],
         ],
-        44,
+        40,
       ),
       dc ? 0x807255 : 0x913c23,
       0,
@@ -554,76 +699,106 @@ export function gardens(parent, instrument, dc, camera, wall) {
   // Iron lanterns, timber benches and planted urns share one indexed batch.
   for (const [x, z, h] of plot.lanterns) {
     const f = dc ? black : bronze;
-    const a = h - 0.52;
-    stamp(pole, f, 3, x, 0, z, 1, a, 1);
-    stamp(bulb, 0xffdd8e, 5, x, a + 0.17, z);
-    // Enamel mount and bronze collar below the faceted flame.
-    stamp(shade, f, 3, x, a - 0.027, z, 0.774, 0.48, 0.774, Math.PI);
-    box(gilt, 4, x, a - 0.013, z, 0.221, 0.035, 0.221, 0, 0.57);
-    stamp(shade, f, 3, x, a + 0.34, z);
+    const a = h - 0.57;
+    const angle = dc ? quadrant : 0;
+    stamp(pole, f, 3, x, 0, z, 1, a - 0.029, 1);
+    stamp(postCuff, gilt, 4, x, a, z, 1, 1, 1, 0, angle);
+    stamp(glass, dc ? 0xffe6ad : 0xffca76, 5, x, a, z, 1, 1, 1, 0, angle);
+    stamp(carriage, f, 3, x, a + 0.327, z, 1, 1, 1, 0, angle);
     for (let j = 0; j < 4; j++) {
-      const dx = 0.118 * Math.cos(j * 1.571 + 0.58),
-        dz = 0.118 * Math.sin(j * 1.571 + 0.58);
-      b.post(f, 3, x + dx, a + 0.16, z + dz, 0.021, 0.36, 0.021);
+      const dir = angle + j * Math.PI * 0.5;
+      // Open metal corner channels hold the slanted panes at both ends.
+      b.post(
+        f,
+        3,
+        x + 0.15 * Math.sin(dir),
+        a + 0.16,
+        z + 0.15 * Math.cos(dir),
+        0.022,
+        0.347,
+        0.022,
+        0.16,
+        dir,
+      );
     }
-    box(gilt, 4, x, a + 0.342, z, 0.297, 0.032, 0.297, 0, 0.57);
-    box(gilt, 4, x, h + 0.069, z, 0.053, 0.066, 0.053, 0, 0.42, 0.785);
+    stamp(finial, gilt, 4, x, a + 0.475, z);
     wall(x, z, 0.21, 0.21, h);
   }
   for (const [x, z, a] of plot.benches) {
     const u = Math.sin(a),
       v = Math.cos(a);
+    const frame = dc ? 0x224036 : bronze;
+    // Forked feet, inclined arms and reclined hardwood slats. All shoe
+    // bottoms are buried and the open rod ends terminate within rails.
     for (const k of [-1, 1]) {
+      const bx = x + v * k * 0.727,
+        bz = z - u * k * 0.727;
+      box(frame, 3, bx, 0.403, bz, 0.072, 0.057, 0.476, 0, a);
+      for (const j of [-1, 1])
+        b.post(
+          frame,
+          3,
+          bx + j * u * 0.194,
+          0.216,
+          bz + j * v * 0.194,
+          0.067,
+          0.407,
+          0.073,
+          -0.23 * j,
+          a,
+        );
       box(
-        black,
+        frame,
         3,
-        x + v * k * 0.72,
-        0.227,
-        z - u * k * 0.72,
-        0.1,
-        0.45,
-        0.49,
-        0,
+        bx - 0.25 * u,
+        0.711,
+        bz - 0.25 * v,
+        0.069,
+        0.564,
+        0.06,
+        -0.2,
+        a,
+      );
+      b.post(
+        frame,
+        3,
+        bx + 0.207 * u,
+        0.565,
+        bz + 0.207 * v,
+        0.062,
+        0.21,
+        0.05,
+        0.31,
         a,
       );
       box(
-        black,
+        frame,
         3,
-        x + v * k * 0.72 - u * 0.221,
-        0.67,
-        z - u * k * 0.72 - v * 0.221,
-        0.074,
-        0.58,
-        0.077,
-        0,
-        a,
-      );
-      box(
-        black,
-        3,
-        x + v * k * 0.72,
-        0.614,
-        z - u * k * 0.72,
-        0.082,
-        0.068,
-        0.51,
+        bx + 0.019 * u,
+        0.661,
+        bz + 0.019 * v,
+        0.084,
+        0.056,
+        0.518,
         0,
         a,
       );
     }
     for (let i = 0; i < 4; i++) {
-      const d = (i - 1.5) * 0.14;
-      box(0xa05a30, 6, x + d * u, 0.457, z + d * v, 1.86, 0.059, 0.118, 0, a);
+      const d = (i - 1.5) * 0.134,
+        back = 0.178 + i * 0.025;
+      const wood = [0x98522a, 0xb06936, 0x965426, 0xa66036][i];
+      box(wood, 6, x + d * u, 0.454, z + d * v, 1.84, 0.059, 0.118, 0, a);
       box(
-        0x884621,
+        wood,
         6,
-        x - 0.179 * u,
-        0.62 + i * 0.105,
-        z - 0.179 * v,
-        1.86,
-        0.087,
-        0.041,
-        0,
+        x - back * u,
+        0.573 + i * 0.12,
+        z - back * v,
+        1.84,
+        0.102,
+        0.043,
+        -0.2,
         a,
       );
     }
@@ -699,54 +874,41 @@ export function gardens(parent, instrument, dc, camera, wall) {
     // North Lawn fountain. A split crescent of scarlet flowers runs inside
     // a creamy stone kerb. Four straight lanes continue to the approaches.
     for (const [cx, cz, r] of plot.springs) {
+      const span = cz > 0 ? 0.91 : 0.97;
+      const cut = curb(r + 0.701, span, 0.19, 0.222);
+      const border = curb(r + 1.032, span + 0.036, 0.107, 0.061);
       for (let corner = 0; corner < 4; corner++) {
         const a0 = (tau * (corner + 0.5)) / 4;
-        const span = cz > 0 ? 0.734 : 0.814;
-        for (let i = 0; i < 10; i++) {
-          const a = a0 + span * (i / 9 - 0.5),
+        stamp(cut, 0xd3da98, 1, cx, 0, cz, 1, 1, 1, 0, a0);
+        stamp(border, lime, 0, cx, 0, cz, 1, 1, 1, 0, a0);
+        for (let i = 0; i < 11; i++) {
+          const a = a0 + span * (i / 10 - 0.5),
             u = Math.sin(a),
             v = Math.cos(a);
-          const x = cx + u * (r + 0.716),
-            z = cz + v * (r + 0.716);
-          if (i % 2 === 0) {
-            stamp(
-              hedge,
-              0xe9da99,
-              1,
-              x,
-              v * 0.009,
-              z,
-              0.594,
-              0.247,
-              0.41,
-              0,
-              a,
-            );
-            box(
-              lime,
-              0,
-              cx + u * (r + 1.002),
-              0.044,
-              cz + v * (r + 1.002),
-              0.612,
-              0.108,
-              0.095,
-              0,
-              a,
-            );
-          }
-          plant(x, 0.102, z, 0.502, 0.36 + 0.14 * seed(), 0, 2, 0.25, 1.13);
+          const h = 0.35 + 0.133 * Math.sin(i * Math.PI * 0.1) + 0.032 * seed();
           plant(
-            cx + u * (r + 0.924),
-            0.008,
-            cz + v * (r + 0.924),
-            0.36,
-            0.22,
-            3,
-            1,
-            0.22,
-            1.04,
+            cx + u * (r + 0.629),
+            0.115,
+            cz + v * (r + 0.629),
+            0.619,
+            h,
+            0,
+            2,
+            0.15,
+            1.06,
           );
+          // Face the fine outer alyssum towards the viewer.
+          shoots.push([
+            cx + u * (r + 0.877),
+            0.026,
+            cz + v * (r + 0.877),
+            a,
+            0.24,
+            0.449,
+            h * 0.63,
+            3,
+            0.95 + seed() * 0.16,
+          ]);
         }
       }
     }
@@ -766,21 +928,57 @@ export function gardens(parent, instrument, dc, camera, wall) {
     function rosette(x, y, z, size) {
       const rotation = seed() * tau;
       for (let i = 0; i < 6; i++) {
-        const reach = size * (0.68 + 0.33 * seed()),
+        const reach = size * (0.67 + 0.351 * seed()),
           a = rotation + i * 2.39996;
+        const fold = i * 0.13;
+        // Narrow young leaves next to the flower use just the central
+        // crease. Keep the rolled shoulders on the four broad outer leaves.
+        const spear = i >= 4;
         stamp(
-          blade,
-          i % 3 === 0 ? 0x93ad49 : i % 3 === 1 ? 0x244e29 : 0x3d762e,
+          spear ? bract : blade,
+          [0x598832, 0x235932, 0x43772b, 0x325b27, 0x688e33, 0xa1b84d][i],
           8,
           x,
           y,
           z,
-          reach * 0.79,
-          reach * (1.04 + 0.63 * (i % 2)),
-          reach,
-          -0.056 - i * 0.073,
+          reach * (spear ? 0.467 : 0.84 + fold * 0.22),
+          reach * (spear ? 1.076 : 1.02 + fold * 0.622),
+          reach * 0.886,
+          0.123 - fold,
           a,
-          0.16 * (seed() - 0.5),
+          0.31 * (seed() - 0.5),
+        );
+      }
+      // Stagger orange and scarlet bracts on a single ascending stem.
+      // Keep the final golden tip just above the supporting stem.
+      const rise = size * (0.993 + 0.231 * seed());
+      const yaw = rotation + 0.51;
+      stamp(
+        twig,
+        0x628631,
+        8,
+        x,
+        y + rise * 0.524,
+        z,
+        0.024,
+        rise * 1.048,
+        0.024,
+      );
+      for (let i = 0; i < 4; i++) {
+        const floret = size * (0.258 - 0.023 * i);
+        stamp(
+          bract,
+          [0xab3317, 0xe44813, 0xff8012, 0xffb932][i],
+          8,
+          x,
+          y + rise * (0.885 + 0.05 * i),
+          z,
+          floret * 1.082,
+          floret * 0.955,
+          floret,
+          -0.047 - i * 0.16,
+          yaw + 2.861 * i,
+          0.19 * Math.cos(i),
         );
       }
     }
@@ -841,23 +1039,52 @@ export function gardens(parent, instrument, dc, camera, wall) {
     const horizontal = w >= d,
       length = Math.max(w, d),
       depth = Math.min(w, d);
-    const formal = dc && z < -14 && Math.abs(x) < 10;
-    const rows = Math.max(1, Math.round(depth / (0.77 * h + 0.17)));
-    const steps = Math.ceil(length / (h * 0.688 + 0.083));
+    const parterre = dc && z < -14 && Math.abs(x) < 10;
+    const north = dc && z > 10 && z < 12 && Math.abs(x) < 13;
+    const formal = parterre || north;
+    const palms = !dc && horizontal && length > 14;
+    const rows = palms ? 2 : Math.max(1, Math.round(depth / (0.77 * h + 0.17)));
+    const steps = Math.ceil(length / (h * (palms ? 0.873 : 0.688) + 0.083));
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < steps; i++) {
         const t = ((i + 0.41 + seed() * 0.19) / steps - 0.5) * length;
         const u = ((j + 0.5 + seed() * 0.24 - 0.12) / rows - 0.5) * depth;
         const edge = rows > 1 && (j === 0 || j === rows - 1);
+        // Low, symmetrical edge planting frames the white standards and
+        // keeps the taller roses and heliconias clear of the walkway.
         const size =
           h *
-          (0.82 + seed() * 0.33) *
-          (rows > 2 && !edge ? 1.18 : formal ? 0.76 : 0.92);
-        let tile = flowers[(Math.floor((i + j) / 3) + 2 * j) % flowers.length];
-        if (formal) {
-          // Bands of icy white and carmine roses with lavender edging.
-          tile = Math.floor(Math.abs(t) * 0.95) % 2;
-          if (edge) tile = i % 5 === 0 ? 3 : 2;
+          (0.867 + seed() * 0.256) *
+          (formal
+            ? edge
+              ? 0.61
+              : north
+                ? 0.984
+                : 0.842
+            : palms
+              ? 0.91 + 0.16 * Math.cos(t * 1.74)
+              : rows > 2 && !edge
+                ? 1.162
+                : 0.94);
+        const drift = Math.floor(
+          Math.abs(t + Math.sin(u * 1.731 + x) * 0.43) * 0.823,
+        );
+        let tile = flowers[(drift + 2 * j) % flowers.length];
+        if (parterre) {
+          tile = edge
+            ? Math.abs(t) > 2.5
+              ? 3
+              : 2
+            : Math.abs(t) < 1.26
+              ? 1
+              : 0;
+        } else if (north) {
+          tile = edge ? 3 : Math.abs(t) < 1.24 || Math.abs(t) > 2.43 ? 0 : 1;
+        } else if (palms) {
+          // Broad leaves behind paired birds of paradise, croton and
+          // hibiscus. Reverse the rows along the opposite pool border.
+          const fore = z < 24 ? j : rows - 1 - j;
+          tile = fore === 0 ? [7, 9, 7, 4][drift % 4] : [6, 5, 5, 6][drift % 4];
         }
         const px = x + (horizontal ? t : u),
           pz = z + (horizontal ? u : t);

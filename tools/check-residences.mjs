@@ -1,3 +1,8 @@
+import { SUN } from "../src/land.js";
+import {
+  landmarkVisibility,
+  optimizeShaftShadows,
+} from "../src/landmarkVisibility.js";
 import { civicProbes, civicArt } from "../src/civicLight.js";
 // Node-only validation of the shipped material data and staged startup.
 import assert from "node:assert/strict";
@@ -99,6 +104,21 @@ scene.traverse((mesh) => {
   }
 });
 assert.equal(works.size, 8);
+for (const name of [
+  "Palm Beach balconies",
+  "Royal palms",
+  "Gilded arcade and chandeliers",
+  "Twelve salons • gallery floor",
+]) {
+  const geometry = scene.getObjectByName(name).geometry;
+  assert(geometry.userData.resortPigment);
+  const { color, finish } = geometry.attributes;
+  assert(color.normalized);
+  assert.equal(
+    color.array.BYTES_PER_ELEMENT,
+    finish.array.some((id) => id >= 23) ? 2 : 1,
+  );
+}
 assert.equal(home.fountains.length, 3);
 assert.equal(city.fountains.length, 2);
 const programs = new Set();
@@ -187,6 +207,93 @@ for (const dest of [
   shell.onAfterShadow();
   assert.deepEqual(g.drawRange, { start: 0, count: visible });
 }
+// Verify shadow compaction against a world-space triangle test, including
+// scaled and reversed copies. Every rasterizable PCF face must survive.
+{
+  const g = new T.BoxGeometry();
+  const finish = new T.InstancedBufferAttribute(new Uint8Array([4, 15, 20]), 1);
+  g.setAttribute("finish", finish);
+  const material = new T.MeshStandardMaterial();
+  const columns = new T.InstancedMesh(g, material, 3);
+  const m = new T.Matrix4();
+  for (let i = 0; i < 3; i++)
+    columns.setMatrixAt(
+      i,
+      m.makeRotationY(i * Math.PI * 0.5).scale(new T.Vector3(0.15, 1.1, 0.23)),
+    );
+  const ids = g.index.array.slice();
+  optimizeShaftShadows(columns);
+  const range = g.userData.shadowRange;
+  assert(range.count < ids.length);
+  columns.onBeforeShadow();
+  assert.deepEqual(g.drawRange, range);
+  const kept = new Set();
+  const tri = (a, index) => a.slice(index, index + 3).join("/");
+  for (let i = range.start; i < range.start + range.count; i += 3)
+    kept.add(tri(g.index.array, i));
+  for (let i = 0; i < 3; i++) {
+    columns.getMatrixAt(i, m);
+    const point = (k) =>
+      new T.Vector3()
+        .fromBufferAttribute(g.attributes.position, ids[k])
+        .applyMatrix4(m);
+    for (let k = 0; k < ids.length; k += 3) {
+      const a = point(k);
+      if (
+        point(k + 1)
+          .sub(a)
+          .cross(point(k + 2).sub(a))
+          .dot(SUN) <= 0
+      )
+        assert(kept.has(tri(ids, k)));
+    }
+  }
+  columns.onAfterShadow();
+  assert.deepEqual(g.drawRange, { start: 0, count: ids.length });
+  assert.deepEqual(g.index.array.slice(0, ids.length), ids);
+}
+// Move the eye between window bays. Check that matrix, colour and finish
+// streams stay paired even when only a suffix of the batch is rebuilt.
+{
+  const g = new T.PlaneGeometry(),
+    material = new T.MeshBasicMaterial();
+  material.userData.residence = true;
+  const panes = new T.InstancedMesh(g, material, 8);
+  const finishes = new T.InstancedBufferAttribute(new Uint8Array(8), 1);
+  g.setAttribute("finish", finishes);
+  for (let i = 0; i < 8; i++) {
+    const m = new T.Matrix4().makeTranslation(i * 4, 0, 0);
+    if (i % 2) m.multiply(new T.Matrix4().makeScale(-1, 1, -1));
+    panes.setMatrixAt(i, m);
+    panes.setColorAt(i, new T.Color(i / 8, 0.5, 0.5));
+    finishes.setX(i, i);
+  }
+  const view = new T.PerspectiveCamera(43, 1.75, 0.1, 100);
+  const compact = landmarkVisibility(
+    view,
+    new T.Vector3(),
+    [panes],
+    [],
+    0.09,
+    2,
+  );
+  for (const z of [9, -9, 9]) {
+    for (let x = 0; x <= 28; x += 4) {
+      view.position.set(x, 0, z);
+      view.lookAt(x, 0, 0);
+      view.updateMatrixWorld();
+      compact();
+      let hit = false;
+      for (let i = 0; i < panes.count; i++) {
+        const id = finishes.getX(i);
+        assert.equal(panes.instanceMatrix.array[i * 16 + 12], 4 * id);
+        assert.equal(panes.instanceColor.getX(i), id / 8);
+        if (4 * id === x) hit = true;
+      }
+      assert.equal(hit, ((x / 4) % 2 === 0) === z > 0);
+    }
+  }
+}
 console.log(
-  "Residence maps, portraits, program warmup and campaign changes passed.",
+  "Residence maps, portraits, program warmup, visibility, shadow ranges and campaign changes passed.",
 );

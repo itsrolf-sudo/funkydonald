@@ -2,6 +2,7 @@
 // stepped chimneys, the clay hips and the light/dark rhythm of the loggia.
 // These templates are stamped into static visibility batches at bake time.
 import * as T from "three";
+import { jewel } from "./palmBeach.js";
 
 const pi = Math.PI,
   half = pi * 0.5,
@@ -16,9 +17,7 @@ const pi = Math.PI,
   clay = 0xc65b35,
   ruby = 0x901f29,
   sides = [-1, 1],
-  jewel = new T.OctahedronGeometry(1),
-  crescent = new T.RingGeometry(0.65, 1, 6, 1, 0, pi),
-  recess = new T.CircleGeometry(0.71, 6, 0, pi),
+  crescent = new T.RingGeometry(0.68, 1, 5, 1, 0, pi),
   roundel = new T.CircleGeometry(1, 10),
   ogee = new T.Shape();
 ogee
@@ -79,26 +78,16 @@ function gables({ stamp, box, panel, rod }) {
 
 // The tiles have a dark throat and a separate sunlit folded lip. Use a single
 // front course and continue the same pitch into the slope's normal field.
-function eave({ stamp, box }, x, y, z, w, s) {
+function eave(b, x, y, z, w, s) {
+  const { stamp, box } = b;
   const n = Math.round(w / 0.254),
     pitch = w / n,
     yaw = s === 1 ? 0 : pi;
-  box(0x7a3627, 1, x, y - 0.154, z, w, 0.121, 0.091);
+  box(0x7a3627, 1, x, y - 0.17, z, w, 0.102, 0.091);
+  // The continuous shaded throat lies just behind the curved clay ends.
+  b.panel(0x451e14, 0, x, y - 0.083, z + s * 0.047, w, 0.081, 1, 0, yaw);
   for (let i = 0; i < n; i++) {
     const u = x + (i + 0.5 - n / 2) * pitch;
-    stamp(
-      recess,
-      0x451e14,
-      0,
-      u,
-      y - 0.123,
-      z + s * 0.047,
-      pitch * 0.493,
-      0.135,
-      1,
-      0,
-      yaw,
-    );
     stamp(
       crescent,
       [0xe88449, 0xe59a5f, 0xcc693c, 0xd16c47, 0xd78050][i % 5],

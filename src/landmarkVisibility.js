@@ -5,6 +5,11 @@ import { SUN } from "./land.js";
 // Strip only triangles guaranteed to be culled by the depth pass. Keep
 // grazing faces and the wind-deformed flags, and leave the colour indices
 // intact. No camera-dependent shadow rebuild or per-frame normal work.
+// The same shader displaces water and flags at the resort and banners
+// in the city. Neither the rest plane nor its winding is a safe bound.
+function fixedFace(id) {
+  return id !== 10 && id !== 12 && id < 27;
+}
 function staticCaster(g) {
   const { position, finish } = g.attributes;
   const index = g.index.array;
@@ -17,7 +22,7 @@ function staticCaster(g) {
     const j = index[i],
       k = index[i + 1],
       l = index[i + 2];
-    if (finish.getX(j) < 27) {
+    if (fixedFace(finish.getX(j))) {
       a.fromBufferAttribute(position, j);
       b.fromBufferAttribute(position, k).sub(a);
       c.fromBufferAttribute(position, l).sub(a);
@@ -29,6 +34,57 @@ function staticCaster(g) {
     result[n++] = l;
   }
   return result.subarray(0, n);
+}
+
+// A repeated column, sill or cornice can share a shorter index range
+// across both shadow cascades if all copies face away from the same ray.
+// Transform the sun into each copy's space once. Never alter colour winding.
+export function optimizeShaftShadows(mesh) {
+  const g = mesh.geometry;
+  if (
+    !g.index ||
+    mesh.material.side !== T.FrontSide ||
+    mesh.material.shadowSide != null ||
+    !mesh.count ||
+    !g.attributes.finish.array.every(fixedFace)
+  )
+    return;
+  const m = new T.Matrix4();
+  const rays = [];
+  const known = new Set();
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, m);
+    if (m.determinant() <= 0) return;
+    const ray = SUN.clone().transformDirection(m.invert());
+    const key = ray.toArray().join(",");
+    if (!known.has(key)) {
+      known.add(key);
+      rays.push(ray);
+    }
+  }
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3();
+  const p = g.attributes.position,
+    ids = g.index.array,
+    shadow = [];
+  for (let i = 0; i < ids.length; i += 3) {
+    a.fromBufferAttribute(p, ids[i]);
+    b.fromBufferAttribute(p, ids[i + 1]).sub(a);
+    c.fromBufferAttribute(p, ids[i + 2]).sub(a);
+    b.cross(c).normalize();
+    if (rays.some((ray) => b.dot(ray) <= 0.018))
+      shadow.push(ids[i], ids[i + 1], ids[i + 2]);
+  }
+  if (shadow.length === ids.length) return;
+  const both = new ids.constructor(ids.length + shadow.length);
+  both.set(ids);
+  both.set(shadow, ids.length);
+  g.setIndex(new T.BufferAttribute(both, 1));
+  g.setDrawRange(0, ids.length);
+  g.userData.shadowRange = { start: ids.length, count: shadow.length };
+  mesh.onBeforeShadow = () => g.setDrawRange(ids.length, shadow.length);
+  mesh.onAfterShadow = () => g.setDrawRange(0, ids.length);
 }
 
 // Opaque architectural batches and ornament. Split a batch into cells
@@ -47,7 +103,7 @@ function cellsFor(mesh, offset, cellSize, guard) {
     const n = g.index.count,
       data = g.index.array;
     const faces =
-      mesh.material.userData.civic &&
+      mesh.material.userData.residence &&
       mesh.material.side === T.FrontSide &&
       mesh.material.shadowSide == null
         ? staticCaster(g)
@@ -78,7 +134,25 @@ function cellsFor(mesh, offset, cellSize, guard) {
   // back-facing triangles. Wind flags and curved surfaces stay two-way
   // here so the rasterizer still gets the final say.
   const flat =
-    !inst && mesh.material.userData.civic && mesh.material.side === T.FrontSide;
+    !inst &&
+    mesh.material.userData.residence &&
+    mesh.material.side === T.FrontSide;
+  // Coplanar trim can use the same facing masks without splitting the
+  // instance draw. A rotated panel has an inflated box and stays two-sided
+  // in the coarse pass. Only exact axis-aligned planes qualify.
+  const sheet =
+    inst &&
+    !mesh.material.userData.civic &&
+    mesh.material.userData.residence &&
+    g.attributes.finish.isInstancedBufferAttribute &&
+    g.attributes.finish.array.every(fixedFace) &&
+    mesh.material.side === T.FrontSide &&
+    g.boundingBox.min.z === g.boundingBox.max.z &&
+    pos.count === 4 &&
+    g.index &&
+    g.index.count === 6 &&
+    g.attributes.normal.getZ(0) === 1;
+  const facing = flat || sheet;
   const step = inst ? 1 : 3;
   const length = inst ? mesh.count : Math.min(g.drawRange.count, g.index.count);
   for (let i = 0; i < length; i += step) {
@@ -101,10 +175,16 @@ function cellsFor(mesh, offset, cellSize, guard) {
       cells.set(id, cell);
     }
     cell.box.union(box);
-    if (flat) {
+    if (sheet) {
+      let kind = 0;
+      if (box.min.x === box.max.x) kind = m.elements[8] > 0 ? 1 : 4;
+      else if (box.min.y === box.max.y) kind = m.elements[9] > 0 ? 2 : 5;
+      else if (box.min.z === box.max.z) kind = m.elements[10] > 0 ? 3 : 6;
+      (cell.items[kind] ??= []).push(i);
+    } else if (flat) {
       const id = g.index.array[i];
       let kind = 0;
-      if (g.attributes.finish.getX(id) < 27) {
+      if (fixedFace(g.attributes.finish.getX(id))) {
         if (box.min.x === box.max.x) kind = 1;
         else if (box.min.y === box.max.y) kind = 2;
         else if (box.min.z === box.max.z) kind = 3;
@@ -143,22 +223,24 @@ function cellsFor(mesh, offset, cellSize, guard) {
     let p = 0;
     const slices = [];
     for (const cell of clusters) {
-      if (flat) {
-        const runs = [];
+      if (facing) {
+        const runs = [],
+          rangeStart = p;
         cell.present = 0;
         for (let kind = 0; kind < cell.items.length; kind++) {
           const faces = cell.items[kind];
           if (!faces) continue;
           const start = p;
           for (const i of faces) {
-            src[p++] = attr.array[i];
-            src[p++] = attr.array[i + 1];
-            src[p++] = attr.array[i + 2];
+            const start = i * attr.itemSize;
+            for (let j = 0; j < stride; j++) src[p++] = attr.array[start + j];
           }
           cell.present |= 1 << kind;
           runs.push({ mask: 1 << kind, indices: src.subarray(start, p) });
         }
-        slices.push(runs);
+        // Near the camera (or for irregular silhouettes) the full
+        // range is a single copy. Avoid a separate transfer per face.
+        slices.push({ runs, full: src.subarray(rangeStart, p) });
         continue;
       }
       const start = p;
@@ -170,19 +252,38 @@ function cellsFor(mesh, offset, cellSize, guard) {
     }
     return { slices, attr };
   });
+  const overview = clusters.length > 12 ? new T.Box3() : null;
   for (const cell of clusters) {
     cell.items = null;
     // Includes the slight swaying of dinner guests and the near clip margin.
     cell.box.expandByScalar(0.13);
+    if (overview) overview.union(cell.box);
   }
-  let first = true;
+  let first = true,
+    hidden = false,
+    cachedCount = length;
   return (visible, eye) => {
+    // Entire rooms and perimeter batches often leave the lens together.
+    // Keep the last compacted indices intact for a turn back toward them.
+    if (overview && !visible(overview)) {
+      if (!hidden) {
+        if (inst) mesh.count = 0;
+        else g.setDrawRange(0, 0);
+        hidden = true;
+      }
+      return;
+    }
+    if (hidden) {
+      if (inst) mesh.count = cachedCount;
+      else g.setDrawRange(0, cachedCount);
+      hidden = false;
+    }
     let changed = first ? 0 : clusters.length;
     first = false;
     for (let i = 0; i < clusters.length; i++) {
       const cell = clusters[i];
       let on = visible(cell.box);
-      if (flat && on) {
+      if (facing && on) {
         const { min, max } = cell.box;
         on =
           1 |
@@ -207,22 +308,26 @@ function cellsFor(mesh, offset, cellSize, guard) {
       let n = 0;
       for (let i = 0; i < changed; i++)
         if (clusters[i].visible)
-          n += flat ? clusters[i].count : slices[i].length;
+          n += facing ? clusters[i].count * attr.itemSize : slices[i].length;
       const start = n;
       for (let i = changed; i < clusters.length; i++)
         if (clusters[i].visible) {
-          if (flat) {
+          if (facing) {
             const from = n,
               cell = clusters[i],
-              pieces = slices[i];
-            for (let k = 0; k < pieces.length; k++) {
-              const part = pieces[k];
-              if (cell.visible & part.mask) {
-                attr.array.set(part.indices, n);
-                n += part.indices.length;
+              group = slices[i];
+            if (cell.visible === cell.present) {
+              attr.array.set(group.full, n);
+              n += group.full.length;
+            } else
+              for (let k = 0; k < group.runs.length; k++) {
+                const part = group.runs[k];
+                if (cell.visible & part.mask) {
+                  attr.array.set(part.indices, n);
+                  n += part.indices.length;
+                }
               }
-            }
-            cell.count = n - from;
+            cell.count = (n - from) / attr.itemSize;
             continue;
           }
           attr.array.set(slices[i], n);
@@ -240,6 +345,7 @@ function cellsFor(mesh, offset, cellSize, guard) {
         attr.needsUpdate = true;
       }
     }
+    cachedCount = count;
     if (inst) mesh.count = count;
     else g.setDrawRange(0, count);
   };
@@ -336,9 +442,21 @@ function streetView(camera, walls, batches, guard) {
     );
   }
   function visible(box) {
-    if (!cone.intersectsBox(box)) return false;
     const a = box.min,
       b = box.max;
+    // Reject exterior cells before projecting them onto the interior
+    // partition list. This is the support point along each plane normal.
+    for (let i = 0; i < 6; i++) {
+      const plane = cone.planes[i],
+        n = plane.normal;
+      if (
+        n.x * (n.x > 0 ? b.x : a.x) +
+          n.y * (n.y > 0 ? b.y : a.y) +
+          n.z * (n.z > 0 ? b.z : a.z) <
+        -plane.constant
+      )
+        return false;
+    }
     for (let i = 0; i < active.length; i++) {
       const w = active[i];
       const lo = w.x ? a.x : a.z,

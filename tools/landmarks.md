@@ -527,3 +527,83 @@ buffers grow from 4,860,157 to 5,490,831 bytes. The extra pose table uses
 30,720 bytes. These figures exclude driver allocations, load time and the
 rest of the game. Different passes have different GPU costs. Sustained
 frame rate and thermal performance still require device testing.
+
+## Residence lighting and craftsmanship
+
+The new White House South Portico follows the curved bays and projecting
+upper balcony in the [façade photographs](https://commons.wikimedia.org/wiki/File:White_House_north_and_south_sides.jpg).
+The [East Room](https://commons.wikimedia.org/wiki/File:WHClintonEastroom.jpg)
+informed the piano, gilded mantel furniture, tall drapes and chandelier
+spacing. The [Oval Office](https://commons.wikimedia.org/wiki/File:View_of_Oval_Office_in_2017.jpg)
+informed the window treatment, cabinet woods, paired flags and warm cove.
+The gardens combine pruned flowering standards, forked cherry trees, rose
+and alyssum crescents, carriage lights and refinished fountain bowls.
+One low piano collision box was added clear of mission and guest positions.
+
+The [Mar-a-Lago Club](https://www.maralagoclub.com/) photographs and the
+[Library of Congress HABS record](https://www.loc.gov/pictures/item/fl0181/)
+informed the tower, arched stone surrounds, roof tile profiles, ironwork,
+palms, lounge furniture and arcade details. The ornament inside the
+ballroom draws on the [1967 living room survey](https://commons.wikimedia.org/wiki/File:Mar-a-Lago,_Living_Room_looking_southwest_(1967).jpg).
+There are twelve furnished salon bays, a pool terrace with scalloped
+parasols, folded heliconia leaves and an updated vault. Both locations
+preserve the game's compact layout. Private rooms and the vault are
+fictional. The linked images served as visual references.
+
+### Materials and rendering
+
+- Rebuild using the [residence bake steps](#residence-architecture-and-art-pass).
+  The 1536-square linear finish atlas still packs 16 mipmapped surfaces.
+  The revised relief includes foil seams, lime pits, overlapping terracotta
+  edges, marble inlay, parquet stringing and distortions in the rolled glass.
+- Soft shadows between lamps, partitions and furniture come from tracing
+  the static lighting grid at bake time. Window light and warm wall bounce
+  share the existing 160 × 112 × 48 texture. Glossy fittings and polished
+  floors use the same lamp positions for their moving highlights. Nearby
+  windows project the transmitted ray into the room separately from the
+  garden reflection. The 28 reflection captures contain static scenery.
+- Downloads and decompression overlap staged texture uploads before play.
+  The resort packs most vertex tints with a square-root encoding. Printed
+  art keeps 16-bit coordinates. Check that new materials using the resort
+  builder also decode the vertex tint in the offline probe exporter.
+- The visibility pass tests flat trim and correctly wound panels in groups.
+  A separate immutable index range drops backface-culled triangles from
+  both PCF shadow passes under the fixed sun. Wind and water remain dynamic.
+  Run `node tools/check-residences.mjs` to check the instance attribute
+  alignment, shadow orientation, map bounds, startup order and campaign
+  transitions. Recheck shadow filtering if the sun direction ever moves.
+
+
+### Matched residence views against v83
+
+Five alternating Node 24 runs of `node tools/profile-landmarks.mjs --motion --json`
+compare v83 (`7fd9168`) with this pass. Totals cover seven camera setups
+at each residence. Shadow totals include both cascades. The last two
+columns are the median across runs of each moving-camera CPU update
+statistic, in milliseconds. Buffer sizes include geometry and instances.
+
+| Location | Build | Main draws | Main triangles | Shadow draws | Shadow triangles | Buffer bytes | Median ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| White House | v83 | 174 | 202,674 | 130 | 122,803 | 5,490,831 | 0.01054 | 0.17889 |
+| White House | v84 | 174 | 193,951 | 130 | 105,199 | 5,483,744 | 0.00949 | 0.17309 |
+| Mar-a-Lago | v83 | 81 | 263,230 | 67 | 328,564 | 5,759,287 | 0.00474 | 0.21820 |
+| Mar-a-Lago | v84 | 81 | 232,743 | 67 | 268,924 | 5,246,805 | 0.00515 | 0.25340 |
+
+Across those views main triangles fall 8.4% and shadow triangles fall
+17.1%. Draw totals are unchanged. Individual views vary. A separate
+nine-camera walk past the rally on the lawn used 210 main draws instead of
+207, with 285,373 main triangles instead of 297,612. Its 215 shadow draws
+fell from 193,618 to 167,266 triangles.
+
+The new culling and shading have costs. The resort's moving p95 update
+increased by 0.0352 ms. The White House p95 fell by 0.0058 ms. Nearby
+glazing can sample both sides of the room. The three compressed material
+and reflection maps plus the room light field grew by 53,717 bytes on
+the KTX2 path or 17,261 bytes with WebP fallback. Map dimensions and
+sample counts in the static grids are unchanged.
+
+These measurements exclude the rest of the game, the graphics driver,
+GPU frame time, downloads and thermal throttling. The offline material
+renders were inspected in software. To assess the 60 FPS target, profile
+the same routes in a browser on the target hardware with shadows enabled,
+including the transition from the garden to each interior.

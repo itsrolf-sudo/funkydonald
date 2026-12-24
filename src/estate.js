@@ -1,3 +1,4 @@
+import { carvedHall, suites, jewel as stud, strongRoom } from "./palmBeach.js";
 import {
   grandSalon,
   tileFronts,
@@ -478,18 +479,18 @@ function signs(parent) {
     uv.push(0, bottom, 1, bottom, 1, top, 0, top);
     idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
   }
-  plate(0, 0, 4.56, 14.746, 4.43);
-  plate(0, 0, 4.4, -12.246, 4.39, Math.PI);
+  plate(0, 0, 4.445, 14.975, 4.43);
+  plate(0, 0, 4.4, -12.312, 4.39, Math.PI);
   for (const s of [-1, 1]) plate(1, s * 4.43, 4.476, -12.441, 2.57, Math.PI);
-  plate(1, 0, 3.86, -11.61, 3.8);
+  plate(1, 0, 3.86, -11.539, 3.8);
   for (let i = 0; i < 12; i++) {
     const side = i % 6 < 3 ? -1 : 1;
     plate(
       2 + i,
       side * (i < 6 ? 6.83 : 13.83),
-      3.45,
+      i < 6 ? 3.365 : 3.45,
       ((i % 3) - 1) * 8,
-      2.55,
+      i < 6 ? 2.16 : 2.55,
       -side * rad,
     );
   }
@@ -598,6 +599,7 @@ function interiors(b, root, block) {
   ballroom(b);
   arches(b);
   grandSalon(b);
+  carvedHall(b);
   flush(room, "Gilded arcade and chandeliers", false);
   function desk(x, z, w, d = 1, h = 0.97) {
     block(x, z, w, d, h);
@@ -648,7 +650,6 @@ function interiors(b, root, block) {
       }
     }
   }
-  const stud = new T.OctahedronGeometry(1);
   function seats(x, z, w, shade = red) {
     block(x, z, w, 0.88, 1.08);
     box(maple, 18, x, 0.234, z, w - 0.09, 0.336, 0.752);
@@ -793,6 +794,7 @@ function interiors(b, root, block) {
   salonDetail(b);
   clubCeilings(b);
   clubFurnishing(b);
+  suites(b);
   const salons = flush(room, "Twelve salons • gallery floor", false);
   for (const s of [-1, 1]) {
     box(gold, 8, s * 6.28, 4.46, 0, 0.25, 0.55, 23.58);
@@ -821,13 +823,7 @@ function treasury(root, walls) {
     seal(0, 10 * s, 24, 0.3);
     box(ink, 0, 12 * s, 4, 0, 0.3, 8, 20);
     box(ink, 0, 0, 4, 10 * s, 24, 8, 0.3);
-    for (let j = -11; j <= 11; j++) {
-      if (Math.abs(j) < 3 && s < 0) continue;
-      for (let k = 0; k < 6; k++) {
-        box(0x89602d, 8, j, 0.7 + k, 9.8 * s, 0.969, 0.957, 0.1);
-        box(gold, 8, j, 0.7 + k, 9.7 * s, 0.34, 0.09, 0.13);
-      }
-    }
+    strongRoom(b, s);
     for (let j = -4; j <= 4; j++) {
       box(0x314453, 0, 11.8 * s, 4, j * 2, 0.4, 8, 1.89);
       box(0xf4b949, 9, 11.52 * s, 4, j * 2, 0.11, 6, 0.092);
@@ -1003,8 +999,8 @@ export function estate(scene, instrument, hero, camera) {
         [1, x, 9.31, 11.95, 4.85],
       ]),
     ],
-    0.19,
-    3.6,
+    0.23,
+    4.05,
   );
   const vault = treasury(vaultRoot, walls);
   const motorcade = fleet(root, instrument, false, camera);

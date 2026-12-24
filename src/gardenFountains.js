@@ -11,7 +11,8 @@ const cream = 0xe9d4ae,
   travertine = 0xc6ad8a,
   wet = 0x7a7763,
   bright = 0xffedcf,
-  gold = 0xe6a238;
+  gold = 0xe6a238,
+  glaze = 0x1e7180;
 const compact = (a) =>
   new T.Int16BufferAttribute(
     a.map((v) => Math.round(32767 * v)),
@@ -41,21 +42,26 @@ function stone(tiers, level) {
   function lathe(points, count, reed = 0) {
     for (let i = 1; i < points.length; i++) {
       const [r0, h0, , t0 = 1] = points[i - 1],
-        [r1, h1, pigment = cream, t1 = 1] = points[i];
+        [r1, h1, pigment = cream, t1 = 1, cap = false] = points[i];
       const mat = pigment === gold ? 8 : pigment === travertine ? 4 : 2;
       const scale = 1 / Math.hypot(h1 - h0, r1 - r0);
       const horizontal = (h1 - h0) * scale,
         vertical = (r0 - r1) * scale;
       const base = finish.length;
+      // Cut-stone voussoirs take slightly different mineral hues.
+      // The coastal frieze alternates ivory glaze and cobalt lozenges.
+      const band = pigment === glaze;
       c.setHex(pigment);
       for (let j = 0; j < count; j++) {
         const a = (tau * j) / count,
           x = Math.cos(a),
           z = Math.sin(a);
         const ridge = j % 2 === 0 ? 1 : 1 - reed;
+        const stoneTone = cap ? 0.951 + 0.048 * Math.cos(3 * a + 1.31) : 1;
         for (let k = 0; k < 2; k++) {
           const r = (k ? r1 : r0) * ridge,
-            ao = (k ? t1 : t0) * ridge;
+            ao = (k ? t1 : t0) * ridge * stoneTone;
+          if (band) c.setHex((k + j) % 2 ? glaze : 0xe9dcaa);
           p.push(x * r, k ? h1 : h0, z * r);
           n.push(x * horizontal, vertical, z * horizontal);
           finish.push(mat);
@@ -63,11 +69,18 @@ function stone(tiers, level) {
         }
         const u = base + 2 * j,
           v = base + 2 * ((j + 1) % count);
-        index.push(u, u + 1, v, v, u + 1, v + 1);
+        // Stitch opposed diagonals into a repeated chevron. The pole of
+        // the bronze crown uses one triangle per segment rather than two.
+        if (band && j % 2 === 0) index.push(u, u + 1, v + 1, u, v + 1, v);
+        else {
+          index.push(u, u + 1, v);
+          if (r1 > 0) index.push(v, u + 1, v + 1);
+        }
       }
     }
   }
   const round = near ? 32 : far ? 12 : 18;
+  const coastal = tiers > 1;
   const cut = near ? 14 : far ? 8 : 10;
   lathe(
     near
@@ -77,19 +90,19 @@ function stone(tiers, level) {
           [0.982, 0.052, bright, 1],
           [0.958, 0.057, cream, 0.64],
           [0.948, 0.071, wet, 0.67],
-          [0.944, 0.158, travertine, 0.9],
+          [0.944, 0.158, coastal ? glaze : travertine, 0.9],
           [0.964, 0.17, gold, 0.88],
           [0.99, 0.192, travertine, 0.82],
           [0.99, 0.221, cream, 1],
           [0.978, 0.234, bright],
-          [0.894, 0.234, cream],
+          [0.894, 0.234, cream, 1, true],
           [0.881, 0.22, bright],
           [0.87, 0.059, wet, 0.61],
         ]
       : [
           [1, -0.014, 0, 0.48],
           [0.98, 0.052, travertine, 0.71],
-          [0.945, 0.16, cream, 0.87],
+          [0.945, 0.16, coastal ? 0x91b6aa : cream, 0.87],
           [0.99, 0.198, travertine],
           [0.976, 0.234, bright],
           [0.88, 0.234, cream],
@@ -122,11 +135,11 @@ function stone(tiers, level) {
         [0.038, 0.266, gold],
         [0, 0.251, wet],
       ],
-      cut,
+      near ? 12 : 8,
     );
   }
   for (let i = 0; tiers > 1 && i < tiers; i++) {
-    const r = tiers === 1 ? 0.355 : 0.395 - 0.092 * i;
+    const r = 0.395 - 0.092 * i;
     const y = h + step;
     bowls.push([r, y]);
     if (near) {
@@ -135,17 +148,16 @@ function stone(tiers, level) {
           [i === 0 ? 0.215 : 0.117, i === 0 ? 0.04 : h - 0.026, 0, 0.48],
           [0.157, h + 0.031, travertine, 0.79],
           [0.113, h + 0.054, gold, 0.85],
-          [0.084, h + 0.076, cream, 0.69],
           [0.068, h + step * 0.46, cream, 0.52],
           [0.114, y - 0.083, travertine, 0.65],
-          [r * 0.76, y - 0.063, cream, 0.84],
+          [r * 0.73, y - 0.066, bright, 0.93],
           [r, y - 0.019, gold],
           [r, y, bright],
           [r * 0.87, y + 0.001, cream],
           [0.069, y - 0.018, wet, 0.71],
         ],
         cut,
-        0.047,
+        0.078,
       );
     } else {
       lathe(
@@ -172,14 +184,14 @@ function stone(tiers, level) {
             [0.055, h + 0.117, bright],
             [0.052, h + 0.14, gold],
             [0.032, h + 0.154, gold],
-            [0.005, h + 0.191, gold],
+            [0, h + 0.191, gold],
           ]
         : [
             [0.082, h - 0.021],
             [0.079, h + 0.099, cream],
-            [0.004, h + 0.184, gold],
+            [0, h + 0.184, gold],
           ],
-      cut,
+      near ? 10 : 8,
       0.063,
     );
 
@@ -307,12 +319,15 @@ function basin(top, level, bowls) {
       if (j > 0 && (i + j) % 2 === 0) continue;
       const [r, y] = bowls[j];
       const lower = j === 0 ? waterline : bowls[j - 1][1];
+      // Upper spills land just inside the lower lip, while the final
+      // curtain drops directly onto the main pool's annular foam field.
+      const landing = j === 0 ? r + 0.116 : bowls[j - 1][0] * 0.914;
       arch(
         angle + tau / 16,
         y + 0.001,
-        r * 0.88,
-        r + 0.116,
-        y - lower + 0.128,
+        r * 0.931,
+        landing,
+        y - lower + 0.183,
         0.012,
         4,
         3,
@@ -385,7 +400,11 @@ const ripples = `
     float inner=vSite.z<0.?.197:.507;
     float froth=1.-smoothstep(.01,.099,abs(radius-inner+.26*slope.y));
     foam=max(foam,froth*(.53+.39*smoothstep(.04,.25,swell.x)));
-    float ring=cos(dist*113.-worldTime*10.);
+    // Reuse the two surface normal samples to break the foam into
+    // feathery striations and carry the ripple from each impact outward.
+    float bubbles=smoothstep(.097,.384,swell.x*.61+chop.x*.7);
+    foam*=.446+.554*bubbles;
+    float ring=cos(dist*113.-worldTime*10.+slope.y*8.);
     float pattern=sin(53.*radius+worldTime*8.);
     slope+=normalize(localPool+vec2(.0001))*pattern*.036+ring*.067*max(.0,1.-dist*2.);
     normal=normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
@@ -395,7 +414,8 @@ const ripples = `
     vec3 horizon=galleryLight(vSite,reflected,.13+.18*foam,false);
     horizon+=vec3(.09,.184,.265)*smoothstep(.01,.46,reflected.y)*(1.-dusk);
     float glint=pow(max(0.,dot(reflected,normalize(vec3(.294,.261,-1.)))),220.);
-    float caustic=1.-smoothstep(.025,.26,abs(swell.x-chop.y+.12*pattern));
+    float caustic=1.-smoothstep(.012,.204,abs(swell.x-chop.y+.109*pattern));
+    caustic*=.48+.52*bubbles;
     float rim=1.-smoothstep(.812,.887,radius);
     vec3 turquoise=mix(vec3(.021,.144,.154),vec3(.091,.39,.384),caustic);
     // The dark blue band below the coping refracts with each wave.
@@ -411,7 +431,8 @@ const ripples = `
     float pulse=sin(vFlow.y*91.-worldTime*25.+vFlow.z*4.)*.5+.5;
     float shine=1.-abs(dot(normal,eyeDir));
     float bead=smoothstep(1.3,1.8,vFlow.x);
-    diffuseColor.rgb=mix(vec3(.108,.365,.47),vec3(.68,.86,.91),.51*pulse+.35*bead);
+    float aeration=clamp(vFlow.y*vFlow.y+.3*bead,0.,1.);
+    diffuseColor.rgb=mix(vec3(.112,.319,.386),vec3(.77,.899,.962),.4*pulse+.43*aeration+.16*shine);
     totalEmissiveRadiance+=vec3(.22,.48,.64)*(.18+shine*shine*.66+.18*pulse+dusk*.86)
       +vec3(.81,.7,.48)*(.27*bead+pulse*pulse*.24);
     if(vFlow.x>1.13&&vFlow.x<1.4){

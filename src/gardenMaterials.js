@@ -173,7 +173,13 @@ export function plantedMaterial(instrument) {
       vec3 upView=mat3(viewMatrix)*vec3(0.,1.,0.);
       normal=normalize(normal*.53+upView*.82-vec3(clamp(contour,vec2(-.15),vec2(.15)),0.));
       float edge=1.-max(.0,dot(normal,normalize(vViewPosition)));
-      totalEmissiveRadiance+=diffuseColor.rgb*(.056+.133*vBed.w+.11*edge);
+      // Give waxy upper leaves a cooler sky glint. Retain the direct
+      // light's shadowed transmission and darken the clump at the soil.
+      float leaf=smoothstep(.012,.14,petals.g-petals.r);
+      float crown=smoothstep(.01,.84,vBed.w);
+      diffuseColor.rgb*=.83+.17*crown;
+      totalEmissiveRadiance+=diffuseColor.rgb*(.048+.124*vBed.w+.09*edge)
+        +vec3(.029,.043,.061)*edge*edge*leaf*crown*(.64+.48*vein);
     `,
         );
   };

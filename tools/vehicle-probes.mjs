@@ -112,6 +112,9 @@ for (const dc of civic ? [true] : [true, false]) {
         d[step + 12] = a.finish
           ? a.finish.getX(a.finish.isInstancedBufferAttribute ? k : j)
           : 20;
+        if (g.userData.resortPigment && d[step + 12] < 22.5) {
+          for (let ch = 9; ch <= 11; ch++) d[step + ch] **= 2;
+        }
         if (m.name === "gardenFloor") d[step + 12] = 30;
         if (m.name === "Botanical borders") {
           d[step + 12] = 40 + a.finish.getX(k);

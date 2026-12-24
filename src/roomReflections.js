@@ -35,14 +35,14 @@ const vec3 captureEye[28]=vec3[28](
 vec3 transmittedGarden(vec3 p, vec3 ray) {
   bool dc=p.z<0.;
   vec3 q=p-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
-  int id=(dc?10:25)+(q.z>0.?1:0);
+  int id=(!dc && q.x>20.)?27:((dc?10:25)+(q.z>0.?1:0));
   vec3 r=q+ray*31.-captureEye[id];
-  r.y=r.y*.8-1.46;
+  r.y=r.y*.89-1.24;
   r/=max(1e-5,dot(abs(r),vec3(1.)));
   vec2 uv=r.y>=0.?r.xz:(1.-abs(r.zx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),r.xz));
   vec2 cell=vec2(id%7,id/7);
-  vec3 garden=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),.55).rgb;
-  vec3 daylight=vec3(.23,.259,.24)+garden*garden*vec3(3.44,3.75,3.84);
+  vec3 garden=textureLod(galleriesMap,(cell+.5+uv*(64./144.))/vec2(7.,4.),.15).rgb;
+  vec3 daylight=vec3(.085,.107,.111)+garden*garden*vec3(2.96,3.16,3.39);
   return mix(daylight,vec3(.026,.057,.119)+garden*vec3(.061,.138,.256),evening);
 }
 vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
@@ -54,8 +54,11 @@ vec3 galleryLight(vec3 p,vec3 ray,float rough,bool basin) {
   int id;
   vec3 halfBox,center;
   if(outer || basin){
-    id=basin?27:((dc?10:25)+(q.z>0.?1:0));
-    halfBox=basin?vec3(6.,4.,9.):vec3(22.,7.,16.);
+    // The east casements face the pool. Keep those reflections anchored
+    // to the palms as the camera crosses the villa's centre plane.
+    bool terrace=basin || (!dc && q.x>20.9 && mag.z<12.);
+    id=terrace?27:((dc?10:25)+(q.z>0.?1:0));
+    halfBox=terrace?vec3(6.,4.,9.):vec3(22.,7.,16.);
     center=captureEye[id];
   }else if(dc){
     if(q.z<1.){
@@ -101,8 +104,24 @@ export const reflectFinish = `
     grazing*=grazing;
     float nearWeight=1.-smoothstep(34.,48.,length(vViewPosition));
     vec3 reflection=galleryLight(vSite,R,roughnessFactor,pool);
-    if(ft==17)outgoingLight=mix(outgoingLight,transmittedGarden(vSite,normalize(vSite-cameraPosition)),.84*nearWeight);
-    vec3 f0=metal?diffuseColor.rgb*.835:vec3(pool?.133:glaze?.19:ft==2?.114:.052);
+    if(ft==17)outgoingLight=mix(outgoingLight,transmittedGarden(vSite,normalize(vSite-cameraPosition)),.91*nearWeight);
+    if(ft==3 && axes.y<.2 && length(vViewPosition)<29.){
+      // Opposite ray through the glazing. Move the sample beyond the
+      // exterior wall and project it into the furnished room behind it.
+      // The street reflection remains in a separate coordinate frame.
+      bool dc=vSite.z<0.;
+      vec3 origin=dc?vec3(56.,2.,-108.):vec3(54.,1.,64.);
+      vec3 extent=dc?vec3(15.62,4.3,8.71):vec3(20.66,4.85,11.57);
+      vec3 pane=vSite-origin;
+      float level=1.-smoothstep(extent.y+.05,extent.y+.31,pane.y);
+      vec3 local=clamp(pane,-extent,extent);
+      vec3 look=normalize(vSite-cameraPosition);
+      float pass=(1.-smoothstep(15.,29.,length(vViewPosition)))*level;
+      vec3 behind=galleryLight(origin+local,look,.144,false);
+      vec3 reveal=behind*mix(vec3(.32,.39,.44),vec3(1.09,.804,.57),evening);
+      outgoingLight=mix(outgoingLight,outgoingLight*.35+reveal,pass*(1.-grazing));
+    }
+    vec3 f0=metal?diffuseColor.rgb*.887:vec3(pool?.086:glaze?.162:ft==2?.096:.062);
     vec3 f=mix(f0,vec3(metal?.95:glaze?.61:.47),grazing)*nearWeight;
     outgoingLight=outgoingLight*(1.-f*(metal?.14:.68))+reflection*f;
   }

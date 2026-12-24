@@ -24,7 +24,9 @@ const surfaces = { value: null },
   ambientTime = { value: 0 };
 export { rooms as residenceProbes, ambientTime as residenceNight };
 export async function loadArchitecture(texLoad, renderer) {
-  const [atlas, probes, reflection, civicTextures, museum] = await Promise.all([
+  // Start all requests immediately. Upload the finish, room light and
+  // gallery atlases while the larger collections are still decoding.
+  const jobs = [
     texLoad("architecture.ktx2"),
     fetch("assets/residences.bin.gz").then((r) => {
       if (!r.ok) throw Error("Missing architectural light probes");
@@ -35,26 +37,35 @@ export async function loadArchitecture(texLoad, renderer) {
     texLoad("galleries.ktx2"),
     loadCivic(texLoad),
     prepareCollection(texLoad),
-  ]);
-  reflection.flipY = false;
-  reflection.needsUpdate = true;
-  reflections.value = reflection;
-  atlas.flipY = false;
-  atlas.anisotropy = 4;
-  surfaces.value = atlas;
-  const light = new T.Data3DTexture(new Uint8Array(probes), 160, 112, 48);
-  light.format = T.RGBAFormat;
-  light.magFilter = light.minFilter = T.LinearFilter;
-  light.needsUpdate = true;
-  rooms.value = light;
-  // Queue the first uploads while the player is still on the loading screen.
-  // Yield between textures so input and progress events can run on phones.
-  if (renderer?.initTexture) {
-    for (const tex of [atlas, light, reflection, ...civicTextures, museum]) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      renderer.initTexture(tex);
-    }
+  ];
+  async function upload(tex) {
+    if (!renderer?.initTexture) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    renderer.initTexture(tex);
   }
+  async function stage() {
+    const atlas = await jobs[0];
+    atlas.flipY = false;
+    atlas.anisotropy = 4;
+    surfaces.value = atlas;
+    await upload(atlas);
+    const probes = await jobs[1];
+    const light = new T.Data3DTexture(new Uint8Array(probes), 160, 112, 48);
+    light.format = T.RGBAFormat;
+    light.magFilter = light.minFilter = T.LinearFilter;
+    light.needsUpdate = true;
+    rooms.value = light;
+    await upload(light);
+    const reflection = await jobs[2];
+    reflection.flipY = false;
+    reflection.needsUpdate = true;
+    reflections.value = reflection;
+    await upload(reflection);
+    for (const texture of await jobs[3]) await upload(texture);
+    await upload(await jobs[4]);
+  }
+  // Observe errors immediately, even for jobs later in the upload queue.
+  await Promise.all([...jobs, stage()]);
 }
 export function architecturalNight(n) {
   ambientTime.value = n;
@@ -81,14 +92,16 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float cavity=mix(1.,.09+.91*probe.r,fade);
   float facing=clamp(.58+.38*n.y-.18*n.z,.14,1.);
   // Ochre limestone in the villa, cool pearl and parquet in Washington.
-  vec3 bounce=mix(dc?vec3(.139,.087,.062):vec3(.168,.094,.046),
-                  vec3(.075,.093,.12),facing);
+  vec3 bounce=mix(dc?vec3(.15,.105,.079):vec3(.182,.102,.048),
+                  dc?vec3(.091,.111,.151):vec3(.068,.079,.112),facing);
   float warm=probe.g*probe.g*(1.+evening*.37);
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
   vec3 dir=normalize(vec3(.294,.261,-1.));
   vec3 windowKey=vec3(3.04,2.246,1.49)*sun*(.14+max(0.,dot(n,dir)));
-  vec3 tungsten=vec3(1.54,.89,.403)*warm*(.82+.29*n.y);
+  // Pearl plaster bounces more cool sky, warm stucco absorbs blue.
+  vec3 lampTint=dc?vec3(1.42,.972,.593):vec3(1.68,.907,.371);
+  vec3 tungsten=lampTint*warm*(.81+.34*n.y);
   vec3 fill=bounce+vec3(.81,1.035,1.25)*sky*(.66+.49*facing);
   vec3 lit=mix(radiance,.54*radiance+base*(fill+windowKey),inside);
   lit+=base*tungsten*fade;
@@ -107,9 +120,15 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
     }
     vec3 ray=fixture-p;
     float spread=1.-max(0.,dot(refl,normalize(ray)));
-    float pool=1./(1.+spread*95.+spread*spread*2500.);
-    lit+=sheen*inside*gloss*(vec3(1.,.64,.29)*pool*1.22+
-          vec3(.33,.37,.42)*sky*max(0.,-refl.z));
+    // A soft pool from the crystal basket and a sharper reflection of
+    // the central lamp. Glossy elbows and dark polished floors resolve both.
+    float lobe=spread*mix(49.,188.,gloss);
+    float pool=1./(1.+lobe+lobe*lobe*.35);
+    float glint=pool*pool*gloss;
+    float energy=min(1.,.27+2.8*warm);
+    float skySide=max(0.,abs(refl.z)-.5*abs(refl.y));
+    lit+=sheen*inside*gloss*(lampTint*(.96*pool+1.28*glint)*energy+
+          vec3(.44,.48,.56)*sky*skySide);
   }
   // Airborne light remains confined to the window transmission volume.
   vec3 dust=vec3(.118,.086,.056)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
@@ -219,14 +238,21 @@ const finishGLSL = `
   vec3 vAxis=floorPlane?vec3(0.,0.,1.):vec3(0.,1.,0.);
   vec2 plan=vec2(dot(fP,uAxis),dot(fP,vAxis));
   vec2 q=plan*cfg.y;
-  if(ft==1)q=axes.z>axes.x?fP.xz*cfg.y:fP.zx*cfg.y;
+  if(ft==1){
+    // Run pan tiles downhill on both halves of a pitched roof.
+    q=axes.z>axes.x?fP.xz:fP.zx;
+    q*=vec2(cfg.y,(axes.z>axes.x?shape.z:shape.x)<0.?-cfg.y:cfg.y);
+  }
   if(ft==2 && !floorPlane)q=plan.yx*.36;
   if(ft==18)q=plan*vec2(1.12,.86);
   if(ft==3||ft==17)q.y=clamp((fP.y-.3)*.255,.03,.97);
   if(ft==5||ft==6)q+=vec2(.5);
   vec4 relief=sampleRelief(q,cfg.x);
   vec2 grad=(relief.xy-.5)*cfg.z;
-  if(ft==1 && axes.x>axes.z)grad=grad.yx;
+  if(ft==1){
+    if((axes.z>axes.x?shape.z:shape.x)<0.) grad.y=-grad.y;
+    if(axes.x>=axes.z)grad=grad.yx;
+  }
   if(ft==2 && !floorPlane)grad=grad.yx;
   vec3 slope=uAxis*grad.x+vAxis*grad.y;
   // Keep the slope in the tangent plane on vaulted and rounded geometry.
@@ -234,6 +260,12 @@ const finishGLSL = `
   vec3 pigment=diffuseColor.rgb;
   float tone=relief.b*1.61;
   if(ft==0 || ft==4 || ft==15 || ft==20) {
+    // Dry caps are brighter than lower, exposed courses. Avoid a
+    // stark division at every repeat of the relief texture.
+    float exposure=clamp(.5+shape.y*.37+.24*(tone-1.),0.,1.);
+    if(ft==15 || ft==0) {
+      pigment*=mix(vec3(.898,.852,.774),vec3(1.045,1.04,1.022),exposure);
+    }
     // Rain-darkened stones along the skirt and soft dirt under projecting lips.
     float patina=(1.-smoothstep(.08,.86,fP.y))*(1.-axes.y);
     pigment*=mix(vec3(1.),vec3(.77,.726,.594),patina);
@@ -268,18 +300,26 @@ const finishGLSL = `
     float openPore=1.-smoothstep(.55,1.14,tone);
     pigment*=mix(vec3(1.05,1.,.99),vec3(.903,.79,.69),openPore);
     roughnessFactor=.218+.206*openPore+.105*abs(grad.y);
+    if(ft==16){
+      pigment=mix(pigment,vec3(.61,.314,.106),gilt*.79);
+      roughnessFactor-=.054*gilt;
+    }
   }else if(ft==8){
-    metalnessFactor=.884;
-    pigment*=mix(vec3(.73,.65,.48),vec3(1.025,1.009,1.),smoothstep(.65,1.,tone));
-    roughnessFactor=clamp(.235+.59*(1.-tone)+abs(grad.y)*.6,.155,.46);
+    // Mask stores exposed bole and darker bronze at worn relief edges.
+    metalnessFactor=.917-.32*gilt;
+    pigment*=mix(vec3(.67,.56,.368),vec3(1.045,1.024,1.),smoothstep(.65,1.,tone));
+    roughnessFactor=clamp(.223+.59*(1.-tone)+abs(grad.y)*.6+.217*gilt,.155,.54);
     totalEmissiveRadiance+=pigment*.045;
   }else if(ft==9){
-    totalEmissiveRadiance+=pigment*(2.7+1.4*(1.-nv));
+    // A warm core through the cut crystal, with cooler grazing facets.
+    float rim=1.-nv;
+    totalEmissiveRadiance+=pigment*(2.18+1.62*rim)+vec3(.68,.59,.42)*rim*rim;
   }else if(ft==14 || ft==19){
     float rim=1.-nv;
-    pigment*=mix(vec3(.68,.614,.641),vec3(1.09,1.01,1.),nv);
+    pigment*=mix(vec3(.61,.58,.605),vec3(1.087,1.048,1.),nv);
+    if(ft==14) pigment=mix(pigment,vec3(.76,.377,.071),gilt*.56);
     roughnessFactor=clamp(cfg.w-.18*rim,.31,.93);
-    totalEmissiveRadiance+=(pigment+.016)*rim*rim*(ft==14?.57:.17);
+    totalEmissiveRadiance+=(pigment+.016)*rim*rim*(ft==14?.64:.17);
   }else if(ft==17){
     vec3 sky=mix(vec3(.49,.66,.63),vec3(1.75,1.6,1.23),tone);
     totalEmissiveRadiance+=mix(sky,vec3(.058,.15,.28),evening)*(1.-.62*gilt);
@@ -335,6 +375,7 @@ export function architecturalMaterial(instrument, kind = "estate") {
   if (!vault) instrument(mat, kind);
   const civic = kind === "civic";
   mat.userData.civic = civic;
+  mat.userData.resortPigment = outside;
   mat.userData.residence = true;
   mat.customProgramCacheKey = () =>
     "architectural-v3-" + (vault ? "vault" : kind);
@@ -360,6 +401,11 @@ export function architecturalMaterial(instrument, kind = "estate") {
         `
       #include <begin_vertex>
       fP=position;fN=normal;fKind=finish;
+      ${outside ? `
+      #ifdef USE_COLOR
+        if(finish<22.5)vColor.rgb*=vColor.rgb;
+      #endif
+      ` : ""}
       ${
         civic
           ? `
@@ -410,7 +456,21 @@ export function architecturalMaterial(instrument, kind = "estate") {
           `
         ${
           vault
-            ? "outgoingLight+=.14*diffuseColor.rgb;"
+            ? `
+        // Amber vertical wall lights and mirrored ceiling bars follow
+        // the underground vault layout, even when switching stock tiers.
+        vec3 viewRay=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+        float dx=11.57-abs(fP.x);
+        float wallStrip=1./(1.+.39*dx*dx);
+        vec3 lightTint=vec3(1.,.55,.21);
+        outgoingLight+=diffuseColor.rgb*(vec3(.101,.139,.19)+lightTint*wallStrip*.88);
+        if((ft==2 || ft==8) && viewRay.y>.04) {
+          vec2 bars=fP.xz+viewRay.xz*(7.94-fP.y)/max(.04,viewRay.y);
+          float width=abs(fract(bars.y*.5+.5)-.5);
+          float gloss=1.-smoothstep(.025,.06+roughnessFactor*.26,width);
+          vec2 edge=1.-smoothstep(vec2(9.,7.74),vec2(10.5,8.84),abs(bars));
+          outgoingLight+=mix(vec3(.107),pigment,metalnessFactor)*lightTint*edge.x*edge.y*gloss;
+        }`
             : `
         vec3 specTint=mix(vec3(.19),diffuseColor.rgb,metalnessFactor);
         outgoingLight=${civic ? "civicLighting" : "residenceLight"}(vSite,inverseTransformDirection(normal,viewMatrix),

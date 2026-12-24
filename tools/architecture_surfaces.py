@@ -43,7 +43,12 @@ pits = np.maximum(noise(120)-1.22,0)**1.8
 # Lime bloom and pinholes in the render, burnished at the high spots.
 mineral=cloud(5)
 patina=np.maximum(0,-mineral-.85)
-emit(1+rock*.87-.11*pits-.058*patina+.016*mineral,.88*rock-.15*pits+.05*patina)
+# Directional float marks, voids and lime slurry. Reuse the same noise
+# fields to keep the other swatches independent of material revisions.
+float_marks = ridge(mineral + .56*rock, .18) * np.tanh(nd.gaussian_filter(dust,(.6,4),mode="wrap")*5)
+void = np.clip(pits*(.63+.34*patina), 0, 1.6)
+emit(1+rock*.79-.16*void-.077*patina+.02*mineral+.051*float_marks,
+     .84*rock-.23*void+.057*patina+.069*float_marks)
 # 1 overlapping clay half-round barrel tiles, with a scalloped lip
 x=6*u
 roll=np.cos(tau*x)
@@ -54,8 +59,12 @@ underlap=joint(x-.5,.054)
 clay=joint(y-.055,.009)*(roll+.54)
 oxide=.94+.044*cloud(2)-.047*patina
 tile=rng.normal(size=(4,6))[np.floor(y).astype(int)%4,np.floor(x+.5).astype(int)%6]
-emit((.96+rock+.089*tile+.174*roll-.46*edge-.22*underlap+.15*joint(y-.05,.023)+.1*clay)*oxide,
-     roll*2.55-edge*.63-.56*underlap+.32*rock+.78*(y%1)+.105*clay)
+# Efflorescence follows the raised edges and rain accumulates underneath.
+bloom=joint(y-.105,.059)*np.maximum(0,mineral+.59)
+rain=joint(y+.049,.067)*(.88+.38*patina)
+emit((.96+.79*rock+.105*tile+.192*roll-.49*edge-.26*underlap+.17*joint(y-.05,.023)
+      +.084*clay+.081*bloom-.167*rain)*oxide,
+     roll*2.85-edge*.64-.64*underlap+.34*rock+.78*(y%1)+.125*clay+.057*bloom)
 # 2 book-matched marble with warped mineral veins
 delta=cloud(3)
 streak=np.sin(tau*(u+v*2)+.91*delta)
@@ -69,8 +78,16 @@ seam=joint(u*2,.008)+joint(v*2,.008)
 keystone=(abs((u*2+.5)%1-.5)+abs((v*2+.5)%1-.5))
 star=np.clip((.087-keystone)*90,0,1)
 filigree=ridge(keystone-.112,.008)+ridge(keystone-.135,.005)
-emit(marble-.42*seam-.42*star,-.37*seam+.045*rock+.078*filigree,
-     .63*(joint(u*2-.026,.005)+joint(v*2-.026,.005))+.68*filigree+.4*star)
+# Acanthus darts inset in the corners of the large marble slabs. Two
+# inlay widths catch different highlights from the same relief sample.
+mx,my=abs((u*2+.5)%1-.5),abs((v*2+.5)%1-.5)
+lance=np.maximum(mx,my)+4*np.minimum(mx,my)
+leaf=np.clip((.234-lance)*64,0,1)*np.clip((keystone-.144)*65,0,1)
+wire=joint(u*2-.026,.006)+joint(v*2-.026,.006)
+vein=ridge(branch+.055,.022)*np.maximum(0,1-patina)
+emit(marble-.39*seam-.42*star+.086*leaf+.07*vein,
+     -.42*seam+.048*rock+.085*filigree+.13*leaf-.067*wire-.022*fork,
+     .62*wire+.75*filigree+.51*star+.89*leaf+.19*vein)
 # 3 hand-rubbed walnut, dark summerwood stripes and open grain
 curl=cloud(3)*.015+noise(2,11)*.004
 a=tau*(v*19+curl*12+.25*np.sin(tau*2*u+noise(2)))
@@ -117,7 +134,12 @@ emit(.87+.17*a*b+.086*dust+.06*noise(140,80)+.11*trefoil-.17*fringe,.16*lace+.06
 # 6 brushed brass, burnished highlights and faint hairline scratches
 scratches=noise(4,265)
 tarnish=np.clip(.41*patina+.08*dust,0,1)
-emit(1.03+rock*.42+.053*scratches-.154*tarnish,.027*scratches+.18*rock-.057*tarnish)
+# Gold leaf overlaps at hand-laid foil joints, with tiny cracks in the bole.
+foil=joint(u*8+.018*delta,.024)+joint(v*8+.016*mineral,.026)
+hammer=nd.gaussian_filter(dust,1.85,mode="wrap")
+wear=np.clip(tarnish+np.maximum(0,.34*pits+.3*patina-.45),0,1)
+emit(1.03+rock*.36+.045*scratches-.29*wear-.09*foil+.147*hammer,
+     .021*scratches+.17*rock-.09*wear-.055*foil+.29*hammer,wear)
 # 7 running bond limestone with individual block offsets
 x=u*2+.5*(np.floor(4*v)%2)
 seam=joint(x,.011)+joint(4*v,.022)
@@ -142,7 +164,17 @@ x,y=np.where(crossed,a,b),np.where(crossed,b,a)
 tint=rng.normal(size=(4,20))[np.floor(x).astype(int),np.floor(y*5).astype(int)]
 boards=np.where(crossed,wood,wood.T)
 seam=joint(y*5,.056)+joint(x,.014)
-emit(.985*boards+.125*tint-.51*seam,.17*boards-.19*seam)
+# Walnut basket weave with darker mitred borders, maple stringing
+# and a tapered diamond at the joint where four square panels meet.
+px,py = abs((2*u+.5)%1-.5),abs((2*v+.5)%1-.5)
+l=np.minimum(px,py)
+frame=l<.066
+edge=joint(l-.064,.008)+joint(l,.006)
+band=ridge(l-.043,.008)
+diamond=np.clip((.134-px-py)*97,0,1)
+inlay=np.where(px>py,wood,wood.T)*(.67+.27*diamond+.47*band)
+veneer=np.where(frame,inlay,.99*boards+.106*tint-.43*seam)
+emit(veneer-.25*edge+.31*diamond,.139*veneer-.16*edge-.093*seam*(~frame)+.099*band,band*.8+diamond*.48)
 # 10 wall panelling with cockbead and raised fields
 d=np.maximum(abs(u-.5),abs(v-.5))
 edge=bands(d,[.375,.433,.49],.006)
@@ -171,7 +203,9 @@ emit(1+rock*.59+.042*stroke-.039*lap,rock*.45+.024*stroke-.039*lap)
 # 14 leaded glazing with a soft reflection of sky over trees
 horizon=.49+.074*noise(7,2)+.04*noise(25,2)+.019*noise(63,4)
 land=nd.gaussian_filter((v<horizon).astype(float),1.6)
-emit(.62+.48*v-.36*land+.035*delta,.005*delta,land*.75)
+# Rolled glass has slight broad distortions and a few fine seed lines.
+ripple=nd.gaussian_filter(delta,(4.1,1.5),mode="wrap")
+emit(.67+.43*v-.34*land+.028*delta,.097*ripple+.004*stroke,land*.75)
 # 15 diamond-tufted upholstery. Stitches draw toward each gold button.
 x,y=u+v,u-v
 edge=joint(x,.049)+joint(y,.049)

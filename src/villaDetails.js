@@ -1,3 +1,4 @@
+import { portals, belvedere, parasol, jewel as drop } from "./palmBeach.js";
 import { salonPainting, poolMosaic } from "./villaCraft.js";
 // Reusable profiles for plaster, carved wood, and cut-glass ornament.
 // Profiles are stamped into the same opaque batches as the building.
@@ -13,7 +14,7 @@ const gold = 0xffc45d,
   ivory = 0xfff4d5;
 const pi = Math.PI,
   tau = pi * 2;
-const drop = new T.OctahedronGeometry(1);
+
 const pipe = new T.CylinderGeometry(1, 1, 1, 7, 1, true);
 function profile(a, n = 10) {
   const g = new T.LatheGeometry(
@@ -38,11 +39,9 @@ function profile(a, n = 10) {
 const capital = profile(
   [
     [0.87, 0],
-    [1.17, 0.08],
     [0.94, 0.19],
     [1.18, 0.5],
     [1.58, 0.76],
-    [1.62, 0.91],
     [1.13, 1],
   ],
   12,
@@ -90,10 +89,8 @@ const coupe = profile(
 const cup = profile(
   [
     [0, 0],
-    [1, 0.35],
-    [1, 0.47],
-    [0.61, 0.47],
-    [0.61, 0.78],
+    [1, 0.41],
+    [0.68, 0.69],
     [0, 1],
   ],
   6,
@@ -131,7 +128,7 @@ export function loggia(b) {
     box(teak, 18, x, 2.44, 12.209, 2.08, 3.44, 0.112);
     box(jade, 3, x, 2.4, 12.284, 1.87, 3.11, 0.064);
     for (let i = -3; i <= 3; i++) {
-      box(ochre, 8, x + i * 0.271, 2.42, 12.331, 0.035, 3.07, 0.04);
+      b.post(ochre, 8, x + i * 0.271, 2.42, 12.331, 0.035, 3.07, 0.04);
       box(ochre, 8, x, 2.42 + i * 0.42, 12.336, 1.93, 0.042, 0.049);
     }
     for (let i = -1; i <= 1; i++)
@@ -150,31 +147,7 @@ export function loggia(b) {
     box(limestone, 20, x, 0.794, 12.36, 2.39, 0.21, 0.32);
     box(ochre, 20, x, 4.079, 12.39, 2.54, 0.165, 0.41);
   }
-  for (const [x, y, z, r, sign] of [
-    [-3.3, 2.55, 14.72, 1.65, 1],
-    [0, 2.55, 14.72, 1.65, 1],
-    [3.3, 2.55, 14.72, 1.65, 1],
-    [-4.43, 2.57, -12.27, 1.48, -1],
-    [4.43, 2.57, -12.27, 1.48, -1],
-  ]) {
-    for (let j = 0; j < 15; j++) {
-      const a = ((j + 0.5) * pi) / 15,
-        u = r + 0.09;
-      box(
-        j === 7 ? ochre : j % 2 ? 0xf3d6a1 : limestone,
-        20,
-        x + u * Math.cos(a),
-        y + u * Math.sin(a),
-        z + sign * 0.057,
-        j === 7 ? 0.41 : 0.184,
-        u * 0.205,
-        0.18,
-        0,
-        0,
-        a,
-      );
-    }
-  }
+  portals(b);
   for (const s of [-1, 1])
     for (const x of [2.71, 6.4]) {
       const u = x * s,
@@ -212,8 +185,26 @@ export function loggia(b) {
     }
     for (const u of [-1.68, 0, 1.68]) {
       for (const y of [9.9, 12.28]) {
-        box(limestone, 20, u, y + 0.87, -3 + 3.22 * s, 1.12, 0.16, 0.32);
-        box(limestone, 20, 3.22 * s, y + 0.87, -3 + u, 0.32, 0.16, 1.12);
+        box(
+          limestone,
+          20,
+          u,
+          y + (y > 11 ? 1.06 : 0.87),
+          -3 + 3.22 * s,
+          1.12,
+          0.16,
+          0.32,
+        );
+        box(
+          limestone,
+          20,
+          3.22 * s,
+          y + (y > 11 ? 1.06 : 0.87),
+          -3 + u,
+          0.32,
+          0.16,
+          1.12,
+        );
         box(ochre, 20, u, y, -3 + 3.24 * s, 0.058, 1.65, 0.08);
         box(ochre, 20, 3.24 * s, y, -3 + u, 0.08, 1.65, 0.058);
       }
@@ -225,7 +216,18 @@ export function fanlight(b, x, z, s) {
   const { box, stamp } = b;
   for (const k of [-1, 1]) {
     const u = x + k * 1.35;
-    box(0x345b3c, 7, u, 2.47, z + 0.12 * s, 0.53, 3.23, 0.05);
+    b.panel(
+      0x345b3c,
+      7,
+      u,
+      2.47,
+      z + 0.145 * s,
+      0.53,
+      3.23,
+      1,
+      0,
+      s < 0 ? pi : 0,
+    );
     for (let i = 0; i < 13; i++)
       b.panel(
         i % 2 ? 0x21422c : 0x163821,
@@ -240,7 +242,18 @@ export function fanlight(b, x, z, s) {
         s < 0 ? pi : 0,
       );
     for (const y of [1.06, 1.96, 2.88, 3.78])
-      box(0x1c382b, 7, u, y, z + 0.16 * s, 0.52, 0.094, 0.069);
+      b.panel(
+        0x1c382b,
+        7,
+        u,
+        y,
+        z + 0.168 * s,
+        0.52,
+        0.094,
+        1,
+        0,
+        s < 0 ? pi : 0,
+      );
     box(ochre, 20, x + 1.076 * k, 2.43, z + 0.17 * s, 0.118, 3.39, 0.24);
   }
   box(ochre, 20, x, 4.07, z + 0.23 * s, 2.6, 0.115, 0.34);
@@ -399,7 +412,7 @@ export function ballroom(b) {
       stamp(drop, teak, 7, 1.699 * s, 0.041, k * 1.505, 0.19, 0.004, 0.31);
   }
   // Murano glass teardrops around each chandelier on two tiers of gilded hoops.
-  const halfRing = new T.TorusGeometry(1, 0.026, 4, 24);
+  const halfRing = new T.TorusGeometry(1, 0.026, 3, 24);
   for (const z of [-5.2, 0, 5.2]) {
     stamp(cornice, gold, 8, 0, 4.65, z, 0.48, 0.18, 0.48, pi);
     stamp(pipe, gold, 8, 0, 4.15, z, 0.072, 1.14, 0.072);
@@ -509,7 +522,7 @@ export function salonDetail(b) {
       for (const k of [-1, 0, 1]) {
         const a = x + 1.33 * k,
           v = z + s * 3.02;
-        box(teak, 7, a, 0.28, v, 0.414, 0.43, 0.41);
+        b.post(teak, 7, a, 0.244, v, 0.414, 0.439, 0.41);
         stamp(
           pipe,
           gold,
@@ -534,7 +547,18 @@ export function salonDetail(b) {
         );
         box(jade, 14, a, 0.48, v, 0.75, 0.167, 0.62);
         box(walnut, 7, a, 0.81, v + s * 0.28, 0.747, 0.907, 0.119);
-        box(jade, 14, a, 0.895, v + s * 0.201, 0.614, 0.58, 0.072);
+        b.panel(
+          jade,
+          14,
+          a,
+          0.895,
+          v + s * 0.201,
+          0.614,
+          0.58,
+          1,
+          0,
+          s > 0 ? pi : 0,
+        );
         box(ochre, 8, a, 1.24, v + s * 0.28, 0.78, 0.08, 0.144);
         stamp(drop, gold, 8, a, 0.905, v + s * 0.15, 0.084, 0.1, 0.049);
         for (const d of [-1, 1])
@@ -588,11 +612,6 @@ export const upholstered = (() => {
 
 const half = pi / 2,
   disc = new T.CircleGeometry(1, 16);
-const canopy = new T.ConeGeometry(1, 1, 12, 1, true);
-const canopyLining = canopy.clone();
-canopyLining.index.array.reverse();
-canopyLining.attributes.normal.array.forEach((v, i, a) => (a[i] = -v));
-
 // Gold parasols, woven chaises and a glazed tile waterline along the Beach Club.
 // Set the supports beyond the playable lip of the pool, out of the swim lane.
 export function poolDeck(b) {
@@ -653,16 +672,8 @@ export function poolDeck(b) {
       z = 4.27 * s;
     stamp(pipe, teak, 7, x, 1.5, z, 0.052, 3, 0.052);
     stamp(cup, limestone, 20, x, 0, z, 0.29, 0.2, 0.29);
-    stamp(canopy, 0xeeb247, 14, x, 2.605, z, 1.62, 0.716, 1.62);
-    stamp(canopyLining, 0xffda88, 14, x, 2.602, z, 1.614, 0.708, 1.614);
-    stamp(finial, gold, 8, x, 2.94, z, 0.072, 0.18, 0.072);
-    for (let j = 0; j < 12; j++) {
-      const a = ((j + 0.5) * tau) / 12;
-      const u = x + 1.564 * Math.sin(a),
-        v = z + 1.564 * Math.cos(a);
-      box(j % 2 ? 0xffd376 : ivory, 14, u, 2.201, v, 0.842, 0.128, 0.023, 0, a);
-      b.rod(ivory, 14, [x, 2.948, z], [u, 2.227, v], 0.026, true);
-    }
+    parasol(b, x, z);
+    stamp(finial, gold, 8, x, 2.975, z, 0.072, 0.18, 0.072);
     for (const k of [-1, 1]) {
       const v = z + k * 0.806;
       for (const sign of [-1, 1]) {
@@ -703,7 +714,9 @@ const ladderRail = new T.TorusGeometry(1, 0.102, 5, 10, pi);
 
 // Cut-stone belfry and tall lantern. The terracotta ridges meet at the
 // corner standards, under the pale finial visible above the palms.
-export function bellTower({ box, stamp, panel }) {
+export function bellTower(b) {
+  belvedere(b);
+  const { box, stamp, panel } = b;
   for (const s of [-1, 1]) {
     for (const t of [-1, 1]) {
       const x = 2.77 * s,
@@ -905,8 +918,6 @@ export function arches(b) {
     }
     box(0x885633, 18, s * 6.638, 4.501, 0, 0.407, 0.156, 23.611);
     box(gold, 8, s * 6.422, 4.497, 0, 0.038, 0.069, 23.615);
-    for (let i = -11; i <= 11; i++)
-      stamp(drop, ochre, 8, s * 6.43, 4.384, i * 1.007, 0.155, 0.224, 0.175);
     for (let i = -5; i <= 5; i++) {
       const v = i * 2.027;
       // Black and Breccia inlay set flush into the pale marble.

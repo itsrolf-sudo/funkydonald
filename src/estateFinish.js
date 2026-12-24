@@ -56,6 +56,13 @@ export function builder(material) {
     c = new T.Color(),
     rot = new T.Euler(),
     unit = new T.Vector3(0, 1, 0);
+  // Encode pigment in perceptual space. Keep printed UVs at 16 bits so
+  // adjacent atlas panels cannot bleed into portraits or displays.
+  const packed = material.userData.resortPigment;
+  const channel = packed
+    ? (v) => Math.round(Math.sqrt(v) * 65535)
+    : (v) => Math.round(v * 65535);
+  let prints = false;
   let v = [],
     f = [],
     color = [],
@@ -84,9 +91,10 @@ export function builder(material) {
     c.set(tint);
     // Pack only bounded channels. Vertex fetch expands both normalized
     // formats back to linear floats before shading, preserving dark finishes.
-    const red = Math.round(65535 * c.r),
-      green = Math.round(65535 * c.g),
-      blue = Math.round(65535 * c.b);
+    const red = channel(c.r),
+      green = channel(c.g),
+      blue = channel(c.b);
+    if (g.userData.print) prints = true;
     const { unique, order } = profile(g);
     for (const j of unique) {
       p.fromBufferAttribute(position, j).applyMatrix4(m);
@@ -125,7 +133,15 @@ export function builder(material) {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
     g.setAttribute("normal", new T.Int8BufferAttribute(ns, 3, true));
-    g.setAttribute("color", new T.Uint16BufferAttribute(color, 3, true));
+    if (packed && !prints) {
+      for (let i = 0; i < color.length; i++)
+        color[i] = Math.round(color[i] / 257);
+      g.setAttribute("color", new T.Uint8BufferAttribute(color, 3, true));
+    } else {
+      g.setAttribute("color", new T.Uint16BufferAttribute(color, 3, true));
+    }
+    prints = false;
+    if (packed) g.userData.resortPigment = true;
     g.setAttribute("finish", new T.Uint8BufferAttribute(f, 1));
     g.setIndex(indices);
     v = [];

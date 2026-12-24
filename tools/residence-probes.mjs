@@ -74,12 +74,21 @@ for (const dc of [true, false]) {
           .applyMatrix4(M)
           .sub(origin);
       }
-      for (let k = 0; k < (g.index?.count ?? position.count); k += 3) {
+      const limit = Math.min(
+        g.drawRange.count,
+        g.index?.count ?? position.count,
+      );
+      for (let k = 0; k < limit; k += 3) {
         const f = finish.getX(
           finish.isInstancedBufferAttribute ? i : g.index ? g.index.getX(k) : k,
         );
         if ([10, 12, 13, 17, 23, 24].includes(f)) continue;
-        touch(vertex(k, A), vertex(k + 1, B), vertex(k + 2, C), f === 9 ? 2 : 1);
+        touch(
+          vertex(k, A),
+          vertex(k + 1, B),
+          vertex(k + 2, C),
+          f === 9 ? 2 : 1,
+        );
       }
     }
   });
