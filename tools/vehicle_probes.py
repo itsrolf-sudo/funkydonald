@@ -123,14 +123,15 @@ v,u=(np.mgrid[:S,:S]+.5)*2/S-1
 y=1-np.abs(u)-np.abs(v)
 x=np.where(y>=0,u,(1-np.abs(v))*np.sign(u))
 z=np.where(y>=0,v,(1-np.abs(u))*np.sign(v))
-# The room sheet spends more angular resolution along the horizon.
+# The room and civic sheets spend more angular resolution along the
+# horizon. The civic district keeps extra space overhead for the dome.
 # Supersample the cube offline. Its size has no effect on the shipped map.
 sidePixels=N
-if rooms:
+if rooms or civic:
     sidePixels=N*2
     f=c.framebuffer([c.texture((sidePixels,sidePixels),4,dtype='f2')],c.depth_renderbuffer((sidePixels,sidePixels)))
     f.use()
-dirs=np.stack([x,y/(1.74 if rooms else 1.),z],-1)
+dirs=np.stack([x,y/(1.74 if rooms else 1.49 if civic else 1.),z],-1)
 dirs/=np.linalg.norm(dirs,axis=2,keepdims=True)
 axes=[]
 for i,axis in enumerate(np.eye(3)):
@@ -170,7 +171,7 @@ def capture(vao,eye):
         p["top"].value=tuple(up)
         vao.render()
         pixels=np.frombuffer(f.read(components=4,dtype='f4'),np.float32).reshape(sidePixels,sidePixels,4)
-        if rooms:
+        if rooms or civic:
             # Resolve radiance with premultiplied coverage at silhouettes.
             iy,ix=rows.astype(int),cols.astype(int)
             ty,tx=(rows-iy)[:,None],(cols-ix)[:,None]

@@ -904,3 +904,91 @@ bytes before HTTP compression. The render sheet is outside the game build.
 These timings measure the landmark update on the CPU. Graphics hardware,
 the full game loop and browser frame pacing are outside this test. No
 hardware GPU was available for a device frame-rate measurement.
+
+## Capitol and Wall Street light and detail
+
+[View 14 studies of the two districts](./civic-v89.webp). The Capitol is on the
+left and Wall Street on the right. These are offline EGL renders of the game
+geometry, materials, baked lighting and reflections. The views omit crowds,
+the player, dynamic shadows, the sky renderer, volumetric haze and the final
+post-processing. They illustrate the architecture and lighting in isolation.
+
+This pass builds on the [public architectural and art references](#capitol-hill-and-wall-street).
+It keeps the game's compressed geography, public interiors and fictional
+trading displays. The original 75 Capitol, 28 Exchange and 48 grounds
+collision records remain unchanged.
+
+### Architectural details
+
+- **Capitol.** Look up at the shield and staff in the pediment, the
+  alternating pediments and arched window hoods, and the collar under the
+  dome. Inside, light from the clerestory falls on polished stone and a
+  gilt gallery. Gilded acanthus rosettes have recessed dark borders.
+  The chamber has new drapery and leather portfolios, and the carved
+  figures in Statuary Hall have open books and bronze plinth trim.
+- **Wall Street.** The Exchange has raised bronze lettering with a
+  bevel, more sculpted relief in the pediment and recessed lights in
+  the arcade. Office floors have distinct lighting temperatures and
+  shades that vary by window. See the reworked clock surround and
+  bell yoke from the entrance. The four faces of each trading post
+  now hold their displays flush with the angled hoods.
+- **Public spaces.** Branching dogwoods shade the flower beds on the
+  Hill. Narrower trees line the sidewalks on Broad Street. Revised
+  lamp brackets and globes, framed bench slats, planters, floral
+  borders and brass paving details share the existing material sets.
+
+### Lighting and visibility
+
+The [offline build](#runtime-and-asset-preparation) softens lamp and
+sun shadows as the gap between receiver and blocker increases. The
+light field includes contact shade under the cornices and street furniture,
+light reflected from pale paving, warm pools along the paths and a cooler
+return from the actual display panels. The indoor atmosphere still samples
+the field six times. The 12 reflection probes now resolve higher-resolution
+cube faces with coverage at the edges, then store more angular detail near
+the horizon. The delivered texture sizes, sampler count and number of live
+shadow maps are unchanged.
+
+The exterior visibility cells group details up each half-column. Lower
+cells separate furnishings from the balconies indoors. When a camera
+inside one landmark cannot see an opening, the other landmark skips its
+colour pass. Both shadow cascades keep the original full outline. The
+civic regression check revisits the same exterior camera after looking
+away from each entrance, across three aspect ratios. It checks the
+restored draw counts as well as the shadow indices.
+
+On camera turns the culler compares each frustum plane with the extent of
+the whole batch group, including sway and movement margins. Only planes
+intersecting that extent need further per-cell comparisons. A group behind
+the camera skips wall projection altogether. This shortcut changed none of
+the triangle or draw counts in the 21 matched views.
+
+### Matched civic views against v88
+
+Five alternating runs of each build on Node 24 compare 14 approaches
+and seven interior views. Use `node tools/profile-landmarks.mjs --civic --motion --json`
+and repeat with `--inside` in place of `--civic`. Counts are totals across
+the views and include both cascades in the shadow columns. CPU figures
+in milliseconds are medians across the five runs. Moving p95 is the median
+of the within-run 95th percentiles.
+
+| Cameras | Build | Calls | Triangles | Shadow calls | Shadow triangles | Static CPU | Moving CPU | Moving p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exterior | v88 (796b37c) | 325 | 244,238 | 299 | 229,450 | 0.02437 | 0.02316 | 0.29306 |
+| Exterior | v89 | 325 | 236,046 | 299 | 222,530 | 0.02640 | 0.02214 | 0.26125 |
+| Interior | v88 (796b37c) | 66 | 51,035 | 98 | 73,670 | 0.01348 | 0.01584 | 0.17076 |
+| Interior | v89 | 65 | 49,178 | 98 | 70,262 | 0.01794 | 0.01535 | 0.14947 |
+
+The main pass submitted 3.4% fewer triangles outside and 3.6% fewer
+inside. Across the exterior views the Capitol gained one draw and Wall
+Street saved one. The indoor views saved one draw. Geometry and instance
+buffers in the DC builder fell from 5,294,290 to 5,267,121 bytes. The
+three civic assets grew by 21,863 bytes for KTX2 or 11,633 bytes for
+WebP. The minified script grew by 11,633 bytes before transfer compression.
+The render studies are outside the runtime build.
+
+The median and 95th percentile moving CPU updates were faster in both
+sets. Stationary CPU times rose by 0.00203 ms outside and 0.00446 ms
+inside. These small timings vary across runs. The test covers scene
+updates and render submissions. GPU shading, full-game frame times and
+mobile thermal limits require measurements on physical devices.

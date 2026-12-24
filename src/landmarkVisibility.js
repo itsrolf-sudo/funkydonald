@@ -447,6 +447,9 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   const cosHalf = Math.cos(0.5 * arc);
   let ceiling = Infinity;
   const active = [];
+  // Only the planes cutting this district need testing on individual
+  // cells. The enclosing extent already includes their sway margins.
+  const cuts = [];
   for (const w of walls) {
     w.box = new T.Box3(
       new T.Vector3(w.x ? w.plane : w.left, w.y, w.x ? w.left : w.plane),
@@ -461,8 +464,8 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
     if (a.y > ceiling) return false;
     // Reject exterior cells before projecting them onto the interior
     // partition list. This is the support point along each plane normal.
-    for (let i = 0; i < 6; i++) {
-      const plane = cone.planes[i],
+    for (let i = 0; i < cuts.length; i++) {
+      const plane = cuts[i],
         n = plane.normal;
       if (
         n.x * (n.x > 0 ? b.x : a.x) +
@@ -499,6 +502,7 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   // opened batch must become current even with a motionless camera.
   const gated = trackVisibility && batches.length <= 31;
   let lastMask = 0;
+  const outside = () => false;
   return (visibleHeight = Infinity) => {
     let mask = -1;
     if (gated) {
@@ -528,8 +532,25 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
       view.elements[i] = 1 / Math.tan(Math.min(1.569, half + arc));
     }
     cone.setFromProjectionMatrix(view.multiply(camera.matrixWorldInverse));
-    for (const plane of cone.planes) plane.constant += guard;
+    cuts.length = 0;
+    for (const plane of cone.planes) {
+      plane.constant += guard;
+      const n = plane.normal,
+        lo = extent.min,
+        hi = extent.max;
+      const least =
+        n.x * (n.x > 0 ? lo.x : hi.x) +
+        n.y * (n.y > 0 ? lo.y : hi.y) +
+        n.z * (n.z > 0 ? lo.z : hi.z);
+      if (least < -plane.constant) cuts.push(plane);
+    }
     active.length = 0;
+    if (!visible(extent)) {
+      for (let i = 0; i < batches.length; i++) {
+        if (mask & (1 << i)) batches[i](outside, eye);
+      }
+      return;
+    }
     for (const w of walls) {
       const axis = w.x ? eye.x : eye.z,
         d = Math.abs(w.plane - axis);

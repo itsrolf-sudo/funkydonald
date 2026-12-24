@@ -1,5 +1,5 @@
 """Repack public Rotunda works and draw the exchange screens. Run in the repo root.
-Requires NumPy, Pillow, Basis Universal 1.16+ on PATH and optional local AOC_CACHE."""
+Requires NumPy, SciPy, Pillow, Basis Universal 1.16+ on PATH and optional local AOC_CACHE."""
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageOps
 from math import cos,sin,pi
@@ -88,6 +88,23 @@ def sign(name,x,y,w,h,s,bg,ink,f="Serif-Bold"):
         d.line((0,a+4,w*3,a+4),"#fbf3da",2)
     for dx,dy,col in [(4,5,"#aa916a"),(-2,-3,"#fff7d9"),(1,2,"#87633d"),(0,0,ink)]:
         label(d,w*1.5+dx,h*1.51+dy,s,int(h*1.66),col,f,"mm")
+    if name in ("exchange","capitol"):
+        # Relief made from a distance field at print resolution. The
+        # bevel is narrow enough to keep the serifs on the lower mips.
+        from scipy.ndimage import distance_transform_edt, gaussian_filter
+        glyphs=Image.new("L",i.size)
+        label(ImageDraw.Draw(glyphs),w*1.5,h*1.51,s,int(h*1.66),255,f,"mm")
+        alpha=np.asarray(glyphs,dtype="f")/255
+        edge=distance_transform_edt(alpha>.5)
+        profile=gaussian_filter(np.clip(edge/(.039*h),0.,1.),.81)
+        dy,dx=np.gradient(profile)
+        gleam=np.clip((dx*.62+dy)*3.3,-.78,1.)
+        brass=(np.array([114,75,39])+np.sin(.091*yy+.0028*xx)[...,None]*[14,9,5]
+               +np.maximum(gleam,0)[...,None]*[158,150,121]
+               +np.minimum(gleam,0)[...,None]*[73,62,42])
+        cast=gaussian_filter(np.roll(alpha,(4,3),(0,1)),2.2)
+        relief=np.asarray(i)*(1.-cast*.341)[...,None]
+        i=Image.fromarray(np.uint8(np.clip(relief*(1.-alpha[...,None])+brass*alpha[...,None],0,255)))
     add(name,x,y,w,h,i)
 sign("capitol",8,802,416,38,"U N I T E D   S T A T E S","#e3d6bb","#53402c")
 sign("exchange",440,714,1088,76,"N E W  Y O R K   S T O C K  E X C H A N G E","#eadcc3","#332e24")
@@ -211,6 +228,13 @@ for n,street in enumerate(["Wall","Broad"]):
     d.rounded_rectangle((6,6,713,153),13,"#096044","#f8f9ed",6)
     label(d,319,76,street,150 if not n else 135,"#fffffc","Sans-Bold","mm")
     label(d,603,60,"St",79,"#fffdf2","Sans-Bold","mm")
+    # Enamel highlights on the rolled rim, mounting washers and edge.
+    d.line((22,16,698,16),"#8eac9a",3)
+    d.line((21,145,696,145),"#082f29",6)
+    for j in (27,694):
+        d.ellipse((j-8,72,j+8,89),"#052c25")
+        d.ellipse((j-7,70,j+7,84),"#c7c8b5","#fffcea",2)
+        d.line((j-4,81,j+4,73),"#455659",3)
     add(("wallSt","broadSt")[n],664,488+56*n,180,40,i)
 i,d=canvas(720,360,"#0d131d")
 for row,s in enumerate(["•1234567890-+","QWERTYUIOP[]","ASDFGHJKL:","ZXCVBNM,.?","❖    ↑←↓→"]):
@@ -264,7 +288,28 @@ for j in range(7):
     d.rectangle((x-5,259,x+5,336-.63*abs(x-250)),"#a02825")
 d.rectangle((194,230,306,259),"#214f7a")
 for j in range(6):d.ellipse((201+j*18,240,208+j*18,248),cream)
-add("eagle",892,908,108,108,i)
+# Laurel branch, fletching and raised wing coverts in the navy field.
+for side in (-1,1):
+    def unit(x,y):return 250+side*x,y
+    for j in range(7):
+        x,y=73+13*j,221-7*j
+        d.line((unit(x,y),unit(x+12,y-1),unit(x+7,y+12)),deep,4)
+        d.line((unit(x,y+1),unit(x+10,y+2)),cream,3)
+    d.line((unit(38,385),unit(135,316)),cream,4)
+    for j in range(4):
+        x,y=57+j*20,371-j*14
+        d.polygon([unit(x,y),unit(x+7,y-18),unit(x+14,y-22),unit(x+9,y-7)],gold)
+        d.polygon([unit(x,y),unit(x+19,y-5),unit(x+27,y),unit(x+17,y+4)],cream)
+def gilded(image):
+    base=np.array(image,dtype='f')
+    # Model thread and burnishing before downsampling.
+    yy,xx=np.indices(base.shape[:2])
+    bare=np.clip((base[:,:,0]-50)/155,0,1)
+    emboss=(np.roll(bare,3,axis=0)-np.roll(bare,-3,axis=0))
+    beam=np.exp(-((xx+yy*.49-image.width*.78)/67)**2)
+    pattern=1+.057*np.cos(.93*xx+.19*yy)-.217*emboss+.18*beam*bare
+    return Image.fromarray(np.uint8(np.clip(base*pattern[...,None],0,255)))
+add("eagle",892,908,108,108,gilded(i))
 v,u=(np.indices((432,432))+.5)/216-1
 rad,phi=np.hypot(u,v),np.arctan2(v,u)
 height=.68*np.exp(-((rad-.83)/.024)**2)+.73*np.exp(-((rad-.94)/.027)**2)
@@ -277,9 +322,17 @@ height+=.87*np.exp(-((rad-.881)/.034)**2)*(.51+.49*np.cos(40*phi))
 height-=.52*np.exp(-((rad-.766)/.035)**2)
 height+=1.45*np.exp(-((rad-1.127)/.137)**2)*np.cos(phi*2)**4
 height+=.71*np.exp(-((rad-1.19)/.065)**2)*np.sin(phi*2)**8
+# Scalloped acanthus leaves with paired engraved veins and a sunken
+# lacquer well. Keep the outermost spandrels warm limestone.
+leaf=phi*16+1.186*rad
+height+=.72*np.exp(-((rad-.555)/.184)**4)*np.maximum(0,np.cos(leaf))**8
+height-=.64*np.exp(-((rad-.66)/.093)**4)*np.maximum(0,-np.cos(leaf))**3
+height+=.45*np.exp(-((rad-.19)/.018)**2)
 dy,dx=np.gradient(height)
 relief=np.clip(.86+.121*height+(dx+dy)*1.75+.024*np.cos(126*u+33*v),.39,1.44)
-stone=np.where((rad<.799)[...,None],[196.,153.,87.],[206.,187.,151.])
+stone=np.where((rad<.872)[...,None],[208.,151.,66.],[212.,191.,151.])
+well=np.exp(-((rad-.761)/.046)**4)+.66*np.exp(-((rad-.916)/.016)**4)
+stone=stone*(1.-.65*well[...,None])+np.maximum(0.,height-.94)[...,None]*[15,19,18]
 add("rose",1016,908,108,108,Image.fromarray(np.uint8(np.minimum(255,relief[...,None]*stone))))
 i,d=canvas(260,540,"#fcfcf9")
 for n in range(12):
@@ -305,7 +358,15 @@ d.pieslice((73,145,197,255),180,360,gold)
 d.line((135,95,135,119),gold,8)
 label(d,135,409,"CAPITOL",43,cream,"Serif-Bold","mm")
 d.line((45,453,225,453),gold,4)
-add("hillPenant",1208,908,54,108,i)
+for n in range(-2,3):
+    x=135+n*15
+    d.arc((x-22,150,x+22,249),181,359,deep,3)
+d.polygon([(34,276),(135,253),(236,276)],gold)
+d.line((42,281,228,281),cream,5)
+for y in [38,487]:
+    d.line((77,y,192,y),gold,4)
+    d.polygon([(118,y),(135,y-9),(152,y),(135,y+9)],cream)
+add("hillPenant",1208,908,54,108,gilded(i))
 i,d=canvas(672,432,"#051929")
 d.rectangle((0,0,672,54),"#144e76")
 label(d,23,26,"NYSE    /    EQUITIES     •     DEPTH",30,white)

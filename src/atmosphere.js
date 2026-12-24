@@ -91,14 +91,17 @@ void main(){
      float towards=max(0.,dot(rd,axis));
      towards*=towards;
      vec3 shaft=(hill?vec3(1.,.827,.597):vec3(.797,.919,1.))*
-       (.0052+.0157*towards*towards*towards)*(1.-evening);
+       (.00451+.0224*towards*towards*towards)*(1.-evening);
      vec3 lamps=vec3(.0026,.00136,.00062)*(1.+.38*evening);
      vec3 fill=vec3(.0007,.00093,.00115)*(1.-evening);
      for(int i=0;i<6;i++){
        vec3 coord=(eye+segment*((float(i)+jitter)/6.)-vec3(76.,1.75,-148.)).xzy/vec3(48.,66.,20.);
        vec4 probe=texture(civicGrid,coord);
        // Fade out of corners blocked from the upper hemisphere.
-       glow+=(lamps*probe.g*probe.g+shaft*probe.a+fill*probe.b*probe.b)*(.42+.58*probe.r);
+       // Keep a soft aureole around the brighter shafts while allowing
+       // deep shade to separate their projected bars in the trading pit.
+       float scatter=probe.a*(.681+.728*probe.a);
+       glow+=(lamps*probe.g*probe.g+shaft*scatter+fill*probe.b*probe.b)*(.337+.663*probe.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00245*end));
      return;

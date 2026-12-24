@@ -63,7 +63,6 @@ function lathe(profile, n = 7) {
 const districtStem = lathe(
   [
     [0.211, 0],
-    [0.207, 0.096],
     [0.149, 0.177],
     [0.133, 0.478],
     [0.083, 0.57],
@@ -75,7 +74,6 @@ const districtStem = lathe(
 const plinth = lathe(
   [
     [0.371, 0],
-    [0.37, 0.091],
     [0.292, 0.156],
     [0.248, 0.684],
     [0.297, 0.733],
@@ -90,7 +88,6 @@ const federalStem = lathe(
     [0.139, 1.03],
     [0.091, 1.784],
     [0.12, 1.843],
-    [0.119, 1.898],
     [0.054, 1.973],
     [0.043, 2.174],
     [0.18, 2.295],
@@ -115,7 +112,7 @@ const navel = lathe(
 );
 const finial = new T.OctahedronGeometry(1);
 const centerStamp = new T.CircleGeometry(0.5, 22),
-  streetSeal = new T.CircleGeometry(0.5, 7),
+  streetSeal = new T.CircleGeometry(0.5, 8),
   grate = new T.CircleGeometry(0.372, 16);
 const ring = new T.RingGeometry(0.291, 0.327, 16);
 const banner = new T.PlaneGeometry(1, 1, 6, 1),
@@ -132,8 +129,7 @@ banner.computeVertexNormals();
 const streetCap = lathe(
   [
     [0.237, 0],
-    [0.329, 0.011],
-    [0.292, 0.083],
+    [0.336, 0.021],
     [0.102, 0.201],
     [0, 0.267],
   ],
@@ -142,8 +138,14 @@ const streetCap = lathe(
 const lantern = lathe(
   [
     [0.14, -0.261],
-    [0.244, 0.172],
-    [0.237, 0.221],
+    [0.245, 0.221],
+  ],
+  6,
+);
+const glassBand = lathe(
+  [
+    [0.225, -0.009],
+    [0.229, 0.009],
   ],
   6,
 );
@@ -192,7 +194,6 @@ seatFaces.setIndex(
 const bollard = lathe(
   [
     [0.141, 0],
-    [0.14, 0.061],
     [0.095, 0.125],
     [0.084, 0.508],
     [0.117, 0.608],
@@ -241,7 +242,27 @@ const planter = new T.CylinderGeometry(
   true,
 ).rotateY(Math.PI / 4);
 
-const twig = new T.CylinderGeometry(0.469, 1, 1, 3, 1, true);
+const twig = new T.CylinderGeometry(0.556, 1, 1, 3, 1, true);
+const leader = lathe(
+  [
+    [1, -0.5],
+    [0, 0.5],
+  ],
+  3,
+);
+// The clipped hedge is bedded into masonry on its underside. Folding
+// normals towards the sun on the top ridge softens the cut edge.
+const hedgeRun = new T.BoxGeometry();
+hedgeRun.setIndex([
+  ...hedgeRun.index.array.slice(0, 18),
+  ...hedgeRun.index.array.slice(24),
+]);
+const hedgeN = hedgeRun.attributes.normal,
+  hedgeP = hedgeRun.attributes.position;
+for (let i = 0; i < hedgeN.count; i++) {
+  if (hedgeN.getY(i) === 0 && hedgeP.getY(i) > 0) hedgeN.setY(i, 0.114);
+}
+
 const crownTip = new T.OctahedronGeometry();
 crownTip.setAttribute("normal", crownTip.attributes.position);
 
@@ -254,8 +275,9 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     g = builder(hedge),
     seed = rng(market ? 13219 : 8503),
     plants = [];
-  const cut = rng(market ? 4812 : 1233);
+
   const botany = rng(market ? 33145 : 7963);
+  const bud = rng(market ? 1314 : 691);
   // Printed enamel street blades and the folds of the Capitol pennants
   // share UV-packed vertex colours with the civic art material.
   function print(name, x, y, z, w, h, yaw, shape = sign, pitch = 0) {
@@ -297,7 +319,19 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   function standard(x, y, z) {
     const offset = x < 99 ? 0.379 : -0.379;
     for (const h of [y - 0.454, y - 1.665])
-      b.box(bronze, 8, x + offset, h, z, 0.839, 0.036, 0.041);
+      b.post(
+        bronze,
+        8,
+        x + offset,
+        h,
+        z,
+        0.036,
+        0.839,
+        0.041,
+        0,
+        0,
+        Math.PI * 0.5,
+      );
     b.stamp(finial, gold, 8, x + offset * 2, y - 0.454, z, 0.074, 0.068, 0.068);
     for (const side of [-1, 1])
       print(
@@ -588,6 +622,32 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       pave(granite, 20, 99 + side * 2.82, -123.56, 0.18, 7.1, 0.031);
       pave(0xb2a392, 20, 99 + side * 2.53, -123.56, 0.06, 7.1, 0.031);
     }
+    // An inlaid limestone fan spreads from the seal along the walk.
+    // The dark tips point to the banner standards, framing the approach.
+    for (const side of [-1, 1]) {
+      const path = new T.Shape();
+      path.moveTo(0, 0);
+      path.lineTo(0.186, 0.476);
+      path.lineTo(0, 0.35);
+      path.closePath();
+      const wing = new T.ShapeGeometry(path);
+      for (let i = -3; i <= 3; i++) {
+        const yaw = side * Math.PI * 0.5 + i * 0.22;
+        b.stamp(
+          wing,
+          i % 2 === 0 ? 0x8b7e72 : 0xb89c69,
+          i % 2 === 0 ? 20 : 8,
+          99 + 1.516 * Math.sin(yaw),
+          0.033,
+          -123.92 - 1.516 * Math.cos(yaw),
+          1,
+          1,
+          1,
+          -Math.PI * 0.5,
+          -yaw,
+        );
+      }
+    }
     // Slate diamonds with matching brass stars at the four corners.
     for (const side of [-1, 1]) {
       for (const v of [-1, 1]) {
@@ -650,15 +710,23 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       ]);
     }
   }
+  // Reach along the branch, lateral offset, turn, lean, width, height,
+  // drop and sky exposure for the four overlapping leaf fans.
+  const fans = [
+    [0.746, -0.265, 0.635, 0.377, 1.565, 0.884, 0.422, 0.737],
+    [0.876, 0.25, -0.814, 0.624, 1.293, 0.816, 0.293, 1.014],
+    [0.614, 0.079, 1.445, 0.115, 1.395, 1.01, 0.236, 0.95],
+    [1.015, -0.131, -0.198, 1.013, 0.943, 0.587, 0.33, 0.916],
+  ];
   const up = new T.Vector3(0, 1, 0),
     axis = new T.Vector3(),
     q = new T.Quaternion();
-  function limb(x, y, z, a, b, c, r) {
+  function limb(x, y, z, a, b, c, r, tip = false) {
     axis.set(a - x, b - y, c - z);
     const h = axis.length();
     g.stamp(
-      twig,
-      0x70584a,
+      tip ? leader : twig,
+      tip ? 0x61443b : 0x745949,
       2,
       (x + a) / 2,
       (y + b) / 2,
@@ -672,7 +740,10 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
   function tree(x, z, h, flowering = false) {
     const lean = (botany() - 0.5) * 0.54,
       angle = botany() * tau,
-      r = h * (market ? 0.258 : flowering ? 0.385 : 0.335),
+      r =
+        h *
+        (market ? 0.275 : flowering ? 0.382 : 0.348) *
+        (0.918 + 0.159 * bud()),
       tile = flowering ? 14 : 13;
     wall(x, z, 0.3, 0.3, 2.4);
     // Four scaffold branches grow from a tapered, leaning trunk. The
@@ -685,11 +756,11 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       flowering ? 0xafd2a1 : 0x9db496,
       1,
       x + lean,
-      h * 0.695,
+      h * (market ? 0.754 : 0.698),
       z,
-      r * 0.773,
-      h * 0.201,
-      r * 0.842,
+      r * 0.63,
+      h * (flowering ? 0.135 : 0.165),
+      r * 0.723,
       0,
       angle,
     );
@@ -698,58 +769,69 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         reach = r * (0.713 + botany() * 0.376);
       const dx = Math.cos(u) * reach,
         dz = Math.sin(u) * reach;
-      const fork = 0.652 + k * 0.099;
+      // Arched dogwoods carry a broad low fan. Sidewalk trees keep
+      // a narrower vase with space for passers-by under the first fork.
+      const fork = (market ? 0.785 : 0.646) + k * (market ? 0.055 : 0.098);
       const y =
-        h * (0.506 + 0.073 * k + (market ? 0.078 : 0) + botany() * 0.048);
+        h *
+        ((market ? 0.644 : flowering ? 0.555 : 0.527) +
+          (flowering ? 0.053 : 0.071) * k +
+          botany() * 0.048);
       const ax = x + lean + dx * 0.49 - dz * 0.082,
         az = z + dz * 0.49 + dx * 0.082,
-        ay = y * 0.81;
+        ay = y * (market ? 0.851 : flowering ? 0.903 : 0.828);
       const cx = x + lean + dx,
         cz = z + dz;
       limb(x + lean * fork, split * fork, z, ax, ay, az, 0.103);
-      limb(ax, ay, az, cx, y, cz, 0.056);
-      // Tangential sprays feather into the wind around a shaded inner
-      // crotch. The outer leaf tips turn down, the leader bows upward.
-      for (let j = -1; j < 2; j++) {
-        const yaw = Math.PI * 0.5 - u + j * 1.193;
-        const f = 0.739 + 0.112 * j;
+      limb(ax, ay, az, cx, y, cz, 0.064, true);
+      if (k & 1)
+        limb(
+          ax,
+          ay,
+          az,
+          cx + dz * 0.234,
+          y + h * 0.059,
+          cz - dx * 0.234,
+          0.037,
+          true,
+        );
+      // Heavier, cooler leaves sit below the twigs. The outermost
+      // spray rolls forward into a hanging skirt, while slimmer sprays
+      // rise at the ends of the windward branches.
+      for (let j = 0; j < 4; j++) {
+        const [f, offset, turn, pitch, width, height, drop, light] = fans[j];
+        const lateral = offset + (bud() - 0.5) * 0.131;
+        const h0 = height * (0.858 + 0.217 * botany());
+        const tilt = pitch + 0.143 * (bud() - 0.5);
         plants.push([
-          x + lean + dx * f + r * 0.191 * Math.sin(yaw),
-          y - r * (0.391 + 0.094 * j),
-          z + dz * f + r * 0.191 * Math.cos(yaw),
-          yaw,
-          j === 0 ? 0.61 : j * 0.287,
-          r * (1.49 - 0.267 * j),
-          r * (flowering ? 0.882 : 1.102),
-          j === -1 || (!flowering && j === 1) ? 12 : tile,
-          0.692 + 0.156 * j + 0.231 * botany(),
+          x + lean + dx * f + dz * lateral,
+          y - r * drop,
+          z + dz * f - dx * lateral,
+          Math.PI * 0.5 - u + turn,
+          tilt,
+          r * width,
+          r * h0 * (flowering ? 0.953 : 1.055),
+          flowering && j > 0 ? 14 : j === 1 ? 13 : 12,
+          light * (0.917 + 0.212 * bud()),
         ]);
       }
-      // A single drooping lateral on the sunny side. Smaller leaves
-      // underneath break up the silhouette between the scaffold limbs.
+    }
+    // Splay the upper branches separately so the crown is irregular
+    // from the portico as well as street level.
+    for (let i = 0; i < 3; i++) {
+      const a = angle + (i * tau) / 3;
       plants.push([
-        cx + 0.248 * dz,
-        y - 0.335 * r,
-        cz - 0.248 * dx,
-        Math.PI * 0.5 - u - 0.421,
-        0.695,
-        0.956 * r,
-        0.624 * r,
-        flowering ? 14 : 12,
-        1.043,
+        x + lean + 0.18 * r * Math.sin(a),
+        h * (flowering ? 0.647 : 0.697),
+        z + 0.18 * r * Math.cos(a),
+        a,
+        0.225 + bud() * 0.364,
+        r * (1.473 + 0.287 * bud()),
+        h * (flowering ? 0.247 : 0.309) + r * bud() * 0.122,
+        i === 0 ? tile : 12,
+        1.074 + 0.107 * bud(),
       ]);
     }
-    spray(
-      x + lean,
-      h * 0.62,
-      z,
-      r * 1.817,
-      h * 0.389,
-      flowering ? tile : 12,
-      3,
-      0.47,
-      1.039,
-    );
     // Underplant the boulevard elms with a drift following the curve
     // between the trunk and the pedestrian route.
     if (!market)
@@ -772,7 +854,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     const y = raised ? 0.47 : 0.14,
       w = width - 0.15,
       d = depth - 0.15;
-    const stone = raised ? 0x34413f : 0xc4ad8d;
+    const stone = raised ? 0x26373b : 0xbaa386;
     // A projecting granite cap, with the centre packed with clipped
     // boxwood. Use open profiles where the soil fills the top and bottom.
     b.stamp(
@@ -787,7 +869,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       depth - 0.052,
     );
     b.post(
-      raised ? granite : 0xbbae93,
+      raised ? 0x656159 : 0xc8b798,
       20,
       x,
       y - 0.031,
@@ -812,7 +894,17 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       b.post(bronze, 8, x, y - 0.079, z, width - 0.025, 0.033, depth - 0.025);
       wall(x, z, width - 0.05, depth - 0.05, y + 0.17);
     }
-    g.box(raised ? 0x8fa782 : 0x9ca97a, 1, x, y + 0.071, z, w, 0.171, d);
+    g.stamp(
+      hedgeRun,
+      raised ? 0x97ac87 : 0xb6c39d,
+      1,
+      x,
+      y + 0.064,
+      z,
+      w,
+      0.157,
+      d,
+    );
     if (raised) {
       // Follow the rake of the casting with a horizontal brass trim
       // and a raised enamel diamond at the centre of each long face.
@@ -821,7 +913,7 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         const u = z + s * ((depth - 0.052) * 0.5 - rake * (y - 0.256) + 0.003);
         const angle = s < 0 ? Math.PI : 0;
         const tilt = -Math.atan(rake);
-        b.panel(0x172b32, 8, x, 0.256, u, w * 0.926, 0.197, 1, tilt, angle);
+        b.panel(0x174249, 8, x, 0.256, u, w * 0.926, 0.197, 1, tilt, angle);
         for (const j of [-1, 1]) {
           const h = j * 0.081;
           b.panel(
@@ -850,6 +942,36 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           angle,
           Math.PI / 4,
         );
+        // Brass pin heads and dark recessed enamel on the long sides.
+        if (w > 1.2)
+          for (const sign of [-1, 1]) {
+            b.panel(
+              gold,
+              8,
+              x + sign * w * 0.416,
+              0.256,
+              u + s * 0.008,
+              0.077,
+              0.077,
+              1,
+              tilt,
+              angle,
+              Math.PI * 0.25,
+            );
+            b.panel(
+              iron,
+              8,
+              x + sign * w * 0.416,
+              0.256,
+              u + s * 0.012,
+              0.042,
+              0.042,
+              1,
+              tilt,
+              angle,
+              Math.PI * 0.25,
+            );
+          }
         print(
           "rose",
           x,
@@ -882,64 +1004,96 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         );
       }
     }
-    // Alternate crests of lavender and cream, with trailing flowers
-    // leaning over the coping. The colour blocks continue around the
-    // corner rather than restarting at each plant.
-    const n = Math.ceil(w / 0.487);
+    // The outer flower beds have two overlapping crescents, with a
+    // single tall group at each turn. In the raised boxes the bronze
+    // grass fans and orange daylilies repeat the trim of the canopy.
+    const n = Math.ceil(w / (raised ? 0.489 : 0.509));
+    // Overhang the brass coping in a few places. These small ferns
+    // attach below the central flowers and tilt past horizontal.
+    if (raised)
+      for (const side of [-1, 1]) {
+        plants.push([
+          x + side * w * 0.281,
+          y + 0.09,
+          z + side * d * 0.472,
+          (side === 1 ? 0 : Math.PI) + bud() * 0.25 - 0.125,
+          1.97 + 0.125 * bud(),
+          0.368 + bud() * 0.178,
+          0.278 + bud() * 0.115,
+          side === 1 ? 8 : 12,
+          0.98 + bud() * 0.182,
+        ]);
+      }
     const phase = botany() * tau;
+    const accents = raised
+      ? tile === 10
+        ? [11, 5, 10, 5]
+        : [10, 5, 2, 11]
+      : tile === 0
+        ? [14, 1, 0, 0]
+        : tile === 1
+          ? [1, 2, 11, 0]
+          : [0, 1, 2, 2];
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n - 0.5;
       const a = x + u * w;
-      const lift = 0.5 + 0.5 * Math.sin(phase + u * (raised ? 6.2 : 13.4));
-      const inner = tile === 10 ? 11 : tile === 2 ? 1 : tile === 0 ? 14 : 11;
-      const height = 0.346 + 0.184 * botany() + (raised ? 0.342 : 0.281) * lift;
-      const front = tile === 10 ? 8 : tile === 0 ? 1 : 3;
-      spray(
-        a,
-        y + 0.054,
-        z + (0.083 * botany() - 0.03),
-        0.864,
-        height,
-        lift > 0.775 ? inner : tile,
-        2,
-        0.217,
-        0.977,
-      );
+      const wave = phase + u * (raised ? 6.2 : 13.4);
+      const lift = 0.5 + 0.5 * Math.sin(wave);
+      const height = 0.373 + 0.147 * botany() + (raised ? 0.333 : 0.306) * lift;
+      const flower = accents[Math.min(3, Math.floor(lift * 4))];
+      const drift = 0.231 * d * Math.cos(wave);
+      spray(a, y + 0.054, z + drift, 0.834, height, flower, 2, 0.227, 1.073);
       if (i % 2 === 0) {
-        const bloom = raised
+        // Smaller groups offset the mass of the main drifts.
+        const spike = raised
           ? tile === 10
-            ? 2
-            : 10
-          : tile === 1
-            ? 2
-            : tile === 2
-              ? 11
-              : 1;
+            ? 10
+            : i % 4 === 0
+              ? 6
+              : 9
+          : tile === 0
+            ? 11
+            : i % 4 === 0
+              ? 2
+              : 10;
         spray(
-          a - 0.093,
-          y + 0.127,
-          z - 0.056,
-          0.397 + 0.268 * botany(),
-          0.511 + 0.273 * lift + botany() * 0.137,
-          bloom,
+          a - 0.065,
+          y + 0.119,
+          z - drift,
+          0.385 + 0.275 * botany(),
+          0.538 + 0.297 * lift + botany() * 0.127,
+          spike,
           1,
-          0.25,
-          1.21,
+          0.347,
+          1.07,
         );
       }
       for (const s of [-1, 1]) {
-        const yaw = s < 0 ? Math.PI : 0;
-        const t = lift > 0.68 ? front : raised ? 8 : i % 3 === 0 ? 3 : 12;
+        const sunny = s === 1;
+        const outer = drift * s > 0;
+        const t = raised
+          ? outer
+            ? i % 2 === 0
+              ? 8
+              : 5
+            : 12
+          : outer
+            ? tile === 0
+              ? 0
+              : 3
+            : i % 3 === 0
+              ? 8
+              : 12;
         plants.push([
-          a + 0.053 * (botany() - 0.5),
-          y + 0.066,
-          z + s * (d * 0.5 - 0.082),
-          yaw + 0.75 * (botany() - 0.5),
-          0.423 + 0.224 * botany(),
-          0.59 + 0.21 * botany(),
-          0.198 + 0.189 * botany(),
+          a + 0.124 * (botany() - 0.5),
+          y + 0.061,
+          z + s * (d * 0.5 - 0.134),
+          (sunny ? 0 : Math.PI) + 0.762 * (botany() - 0.5),
+          0.487 + 0.429 * botany(),
+          0.634 + 0.237 * botany(),
+          0.231 + 0.216 * botany(),
           t,
-          1.12,
+          (sunny ? 1.139 : 0.984) * (outer ? 1.043 : 0.873),
         ]);
       }
     }
@@ -1015,7 +1169,20 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         0,
         turn,
       );
-      b.panel(0xac7740, 8, xx, 0.678, z, 0.048, 0.289, 1, -Math.PI / 2);
+      b.panel(0xb88e5e, 8, xx, 0.678, z, 0.048, 0.289, 1, -Math.PI / 2);
+      b.panel(
+        0xcb9355,
+        8,
+        xx,
+        0.57,
+        z - 0.135 * direction,
+        0.032,
+        0.036,
+        1,
+        -0.19,
+        turn,
+        Math.PI * 0.25,
+      );
     }
     const slats = market
       ? [0x815232, 0x7d492b, 0x9f613f, 0x99653e]
@@ -1047,7 +1214,8 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
         -0.182 * direction,
       );
     }
-    b.box(
+    b.stamp(
+      seatFaces,
       market ? 0x824524 : 0x25483c,
       7,
       x,
@@ -1092,6 +1260,47 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       streetSeal,
       -0.177,
     );
+    // The back is the first face seen from the approach. Trace a
+    // pair of brass diamond stops into the top rail at either side.
+    const rear = turn + Math.PI;
+    for (const s of [-1, 1]) {
+      b.panel(
+        market ? 0xd8ae75 : 0xc7a86b,
+        8,
+        x + s * 0.378,
+        0.878,
+        z - direction * 0.239,
+        0.484,
+        0.016,
+        1,
+        0.182,
+        rear,
+      );
+      b.panel(
+        0xc9a160,
+        8,
+        x + s * 0.128,
+        0.878,
+        z - direction * 0.241,
+        0.043,
+        0.043,
+        1,
+        0.182,
+        rear,
+        Math.PI * 0.25,
+      );
+    }
+    print(
+      market ? "rose" : "eagle",
+      x,
+      0.878,
+      z - direction * 0.243,
+      0.083,
+      0.083,
+      rear,
+      streetSeal,
+      0.182,
+    );
     wall(x, z, 1.81, 0.48, 0.92);
   }
   // A navy and oyster canvas shade, like those along Broad Street,
@@ -1126,6 +1335,25 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     for (let i = 0; i < 8; i++) {
       const a = (i + 0.5) * Math.PI * 0.25;
       b.stamp(gore, i % 2 ? 0x1c4059 : 0xeacfa2, 14, x, y, z, 1, 1, 1, 0, a);
+      // A sewn gold chevron follows each of the deep blue gores.
+      if (i % 2)
+        for (const side of [-1, 1]) {
+          const u = 1.194,
+            v = 0.234 * side;
+          b.panel(
+            0xffcb74,
+            14,
+            x + Math.cos(a) * u + Math.sin(a) * v,
+            y - 0.063,
+            z - Math.sin(a) * u + Math.cos(a) * v,
+            0.471,
+            0.019,
+            1,
+            0,
+            a + Math.PI * 0.5 + 0.06 * side,
+            -0.125 * side,
+          );
+        }
       const rib = a - Math.PI / 8;
       b.post(
         bronze,
@@ -1157,7 +1385,9 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
       );
       b.stamp(collar, bronze, 8, x, 0.54, z, 0.914, 0.94, 0.914);
       if (z === -89.35 || z === -107.55) blades(x, y, z);
-      b.stamp(lantern, 0xffcf85, 9, x, y, z);
+      b.stamp(lantern, 0xffdba8, 9, x, y, z);
+      // Slim gaslight transom between the inclined corner rails.
+      b.stamp(glassBand, 0x41362a, 8, x, y + 0.117, z);
       b.stamp(collar, bronze, 8, x, y - 0.247, z, 1.138, 0.59, 1.138);
       b.stamp(finial, gold, 8, x, y + 0.52, z, 0.057, 0.113, 0.057);
       b.stamp(streetCap, iron, 8, x, y + 0.217, z);
@@ -1201,22 +1431,23 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
           8,
           x,
           0.438,
-          z + 0.202 * d,
+          z + 0.198 * d,
           0.272,
           0.319,
           1,
-          0,
+          0.058,
           angle,
         );
         print(
           "eagle",
           x,
           0.438,
-          z + 0.205 * d,
+          z + 0.203 * d,
           0.226,
           0.226,
           angle,
           streetSeal,
+          0.058,
         );
       }
       if (founding) {
@@ -1303,8 +1534,9 @@ function site(parent, camera, wall, market, surfaces, hedge, leaf, blockers) {
     new T.Vector3(0, 2, 0),
     [fittings, foliage, woody, paving],
     blockers,
-    market ? 0.42 : 0.51,
-    3.9,
+    market ? 0.483 : 0.451,
+    [2.77, 3.32, 2.75],
+    true,
   );
   return (p, s, hide) => {
     const eye = camera?.position || p;

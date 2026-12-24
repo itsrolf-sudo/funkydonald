@@ -153,6 +153,25 @@ for (let i = 0; i < 2; i++) {
   assert.equal(outside.room, 0);
   assert(outside.highest > 22);
 }
+// A sealed room can omit the other district's colour work. Check the
+// transitions in both directions, including repeated visits to a single
+// camera position, where a stale zero count could hide the whole facade.
+for (const [name, x, z, otherX, otherZ] of [
+  ["Capitol masonry", 99, -119, 102, -102],
+  ["New York Stock Exchange", 102, -89, 99, -133],
+]) {
+  const masonry = meshes.find((m) => m.name.startsWith(name));
+  for (const aspect of [4 / 3, 16 / 9, 2.2]) {
+    pose(x, z, 0, aspect);
+    const colour = masonry.geometry.drawRange.count;
+    assert(colour > 0);
+    pose(otherX, otherZ, 0, aspect);
+    assert.equal(masonry.geometry.drawRange.count, 0);
+    assert(masonry.visible && masonry.castShadow);
+    pose(x, z, 0, aspect);
+    assert.equal(masonry.geometry.drawRange.count, colour);
+  }
+}
 pose(90, -30);
 assert.equal(
   meshes.filter((m) => m.visible && m.userData.zone === "far").length,

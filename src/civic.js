@@ -162,8 +162,8 @@ export function createCivic(parent, instrument, camera, wall) {
       (groups[kind] ??= []).push(mesh);
     }
     make({ b, wall, batch, art, flag });
-    // Size the bins to the bays of the colonnades and galleries. Finer
-    // bins clip more of the next bay behind piers and closed partitions.
+    // Keep the street bays narrow while sharing one test up each
+    // half-column. A lower pitch inside separates the balcony and desks.
     const compact = landmarkVisibility(
       camera,
       parent.position,
@@ -175,7 +175,7 @@ export function createCivic(parent, instrument, camera, wall) {
       ],
       blockers,
       hill ? 0.441 : 0.515,
-      2.57,
+      [2.1, 3.25, 2.05],
       true,
     );
     // The outer façades stay active beyond the last sight lines into
@@ -186,8 +186,14 @@ export function createCivic(parent, instrument, camera, wall) {
       groups.room,
       blockers,
       0.195,
-      2.47,
+      [2.2, 2.3, 2.06],
     );
+    // A closed room in the other district has no sightline to this
+    // building. Keep the immutable shadow index ranges available. Save
+    // the current colour prefix so an unchanged view can reuse its cache.
+    const shells = [...groups.core, ...(groups.towers || []), ...groups.room];
+    const savedCounts = new Float64Array(shells.length);
+    let masked = false;
     let near = true;
     return (eye, hide, inside) => {
       const dx = eye.x - x,
@@ -195,13 +201,23 @@ export function createCivic(parent, instrument, camera, wall) {
         r2 = dx * dx + dz * dz;
       if (near ? r2 > 62 ** 2 : r2 < 57 ** 2) near = !near;
       const on = near && !hide;
+      const blocked = inside === (hill ? 2 : 1);
+      if (blocked !== masked) {
+        masked = blocked;
+        for (let i = 0; i < shells.length; i++) {
+          const g = shells[i].geometry;
+          if (blocked) savedCounts[i] = g.drawRange.count;
+          g.setDrawRange(0, blocked ? 0 : savedCounts[i]);
+        }
+      }
       for (const m of groups.far)
-        m.visible = !near && !hide && r2 < (hill ? 276 : 220) ** 2;
+        m.visible = !near && !hide && !blocked && r2 < (hill ? 276 : 220) ** 2;
       for (const m of groups.core) m.visible = on;
-      for (const m of groups.dress) m.visible = on && r2 < 54 ** 2;
+      for (const m of groups.dress) m.visible = on && !blocked && r2 < 54 ** 2;
       if (!hill) {
         for (const m of groups.towers) m.visible = on;
-        for (const m of groups.highrise) m.visible = on && r2 < 49 ** 2;
+        for (const m of groups.highrise)
+          m.visible = on && !blocked && r2 < 49 ** 2;
       }
       // Open portals are also visible obliquely. Keep the floor and
       // furnishings active out to the last sight line through a doorway.
@@ -210,6 +226,7 @@ export function createCivic(parent, instrument, camera, wall) {
       // The public galleries have a continuous inner vault. Once the
       // door is out of view the upper cast-iron skin is fully behind it.
       // Keep the lower dresswork around the internal window reveals.
+      if (blocked) return;
       if (on)
         compact(hill && inside === 1 ? parent.position.y + 8.8 : Infinity);
       if (room) roomView();
