@@ -15,6 +15,40 @@ import { loadArchitecture, residenceProbes } from "../src/architecture.js";
 import { galleries, reflections } from "../src/roomReflections.js";
 import { collection, museumUV, paintingRect } from "../src/collection.js";
 
+// Swap two equal-size cells in front of a stable pair, then remove both
+// and come back. The three instance streams have different strides.
+{
+  const eye = new T.OrthographicCamera(-3.5, 3.5, 3, -3, .1, 20);
+  const g = new T.BoxGeometry(.16, .16, .16);
+  const batch = new T.InstancedMesh(g, new T.MeshStandardMaterial(), 4);
+  const xs = [-4, 4, 0, 1];
+  const tag = new T.InstancedBufferAttribute(new Float32Array([1, 2, 3, 4]), 1);
+  g.setAttribute("finish", tag);
+  for (const [i, x] of xs.entries()) {
+    batch.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 0, 0));
+    batch.setColorAt(i, new T.Color(i + 1, 0, 0));
+  }
+  const compact = landmarkVisibility(eye, new T.Vector3(), [batch], [], 0, .5);
+  for (const [x, expected, short] of [
+    [-1, [1, 3, 4]], [1, [2, 3, 4], true], [0, [3, 4]],
+    [-1, [1, 3, 4]], [9, []], [1, [2, 3, 4]],
+  ]) {
+    eye.position.set(x, 0, 5);
+    eye.updateMatrixWorld();
+    compact();
+    assert.equal(batch.count, expected.length);
+    for (const [i, id] of expected.entries()) {
+      assert.equal(batch.instanceMatrix.array[i * 16 + 12], xs[id - 1]);
+      assert.equal(batch.instanceColor.getX(i), id);
+      assert.equal(tag.getX(i), id);
+    }
+    for (const attr of [batch.instanceMatrix, batch.instanceColor, tag]) {
+      if (short) assert.equal(attr.updateRanges[0].count, attr.itemSize);
+      attr.clearUpdateRanges();
+    }
+  }
+}
+
 globalThis.matchMedia = () => ({ matches: false });
 const { prepareResidences } = await import("../src/adventure.js");
 const asset = (name) => readFileSync("dist/assets/" + name);
@@ -53,6 +87,30 @@ assert.equal(uploads[4], civicProbes.value);
 assert.equal(civicProbes.value.image.data.length, 112 * 152 * 36 * 4);
 assert.equal(uploads[2], reflections.value);
 assert.equal(residenceProbes.value.image.data.length, 160 * 112 * 48 * 4);
+// The floor has four panels per house. Both texels across each
+// boundary must match, including the gutter used by the linear sampler.
+{
+  const pixels = residenceProbes.value.image.data;
+  const offset = (layer, x, z) => ((layer * 112 + z) * 160 + x) * 4;
+  const same = (a, b, size) =>
+    assert.deepEqual(pixels.subarray(a, a + size), pixels.subarray(b, b + size));
+  for (const base of [20, 44]) {
+    for (let i = 0; i < 2; i++) {
+      for (let z = 0; z < 112; z++) {
+        const left = base + 2 * i;
+        same(offset(left, 158, z), offset(left + 1, 0, z), 8);
+      }
+      same(offset(base + i, 0, 110), offset(base + i + 2, 0, 0), 1280);
+    }
+    let dark = 255, bright = 0, direct = 0;
+    for (let i = offset(base, 0, 0); i < offset(base + 4, 0, 0); i += 4) {
+      dark = Math.min(dark, pixels[i]);
+      bright = Math.max(bright, pixels[i]);
+      direct = Math.max(direct, pixels[i + 3]);
+    }
+    assert(bright - dark > 100 && direct > 90, "Missing floor light or contact");
+  }
+}
 assert.equal(uploads[6], collection.value);
 assert.equal(collection.value.flipY, false);
 for (const id of [...Array.from({ length: 24 }, (_, i) => i), 14.5, 15.5]) {

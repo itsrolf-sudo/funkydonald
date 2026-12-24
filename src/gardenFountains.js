@@ -51,27 +51,35 @@ function stone(tiers, level) {
       // Cut-stone voussoirs take slightly different mineral hues.
       // The coastal frieze alternates ivory glaze and cobalt lozenges.
       const band = pigment === glaze;
+      // Alternating limestone keystones along the coping and a dark
+      // green patinated reveal below the brass edging in Washington.
+      const apron = near && !coastal && h1 === 0.157;
+      const crest = near && r1 === 0.99 && h1 === 0.221;
       // Flutes turn the normal as the radius falls and rises. A narrow
       // lobed underside emerges in alternating light and shade.
       const lobed = reed > 0 && r1 > 0.106;
-      const taper = lobed ? 0.206 : 0;
+      const taper = lobed ? 0.31 : 0;
       c.setHex(pigment);
       for (let j = 0; j < count; j++) {
         const a = (tau * j) / count,
           x = Math.cos(a),
           z = Math.sin(a);
         const ridge = j % 2 === 0 ? 1 : 1 - reed;
-        const stoneTone = cap ? 0.922 + 0.073 * Math.cos(3 * a + 1.31) : 1;
+        const stoneTone = cap
+          ? 0.915 + 0.05 * Math.cos(3 * a + 1.31) + 0.034 * Math.sin(j * 2.41)
+          : 1;
         const cut = j % 2 === 0 ? 1 : -1;
         for (let k = 0; k < 2; k++) {
           const r = (k ? r1 : r0) * ridge,
             ao =
               (k ? t1 : t0) * ridge * stoneTone * (lobed && cut < 0 ? 0.77 : 1);
           if (band)
-            c.setHex((k + j) % 2 ? glaze : j % 4 < 2 ? 0x98c9bb : 0xf9e3b4);
+            c.setHex((k + j) % 2 ? 0x114664 : j % 4 < 2 ? 0x42a79d : 0xf9e3b4);
+          if (apron) c.setHex((j + k) % 2 ? 0x415a50 : 0xa89870);
+          if (crest) c.setHex(k ? bright : coastal ? 0x9d6543 : 0xa49073);
           p.push(x * r, k ? h1 : h0, z * r);
           // A second gilded highlight on the scalloped undercut.
-          const relief = taper * cut * (k ? 0.63 : 1);
+          const relief = (band || apron ? 0.146 : taper) * cut * (k ? 0.63 : 1);
           const q = 1 / Math.sqrt(1 + relief * relief);
           n.push(
             (x * horizontal + z * relief) * q,
@@ -85,7 +93,8 @@ function stone(tiers, level) {
           v = base + 2 * ((j + 1) % count);
         // Stitch opposed diagonals into a repeated chevron. The pole of
         // the bronze crown uses one triangle per segment rather than two.
-        if (band && j % 2 === 0) index.push(u, u + 1, v + 1, u, v + 1, v);
+        if ((band || apron) && j % 2 === 0)
+          index.push(u, u + 1, v + 1, u, v + 1, v);
         else {
           index.push(u, u + 1, v);
           if (r1 > 0) index.push(v, u + 1, v + 1);
@@ -104,8 +113,8 @@ function stone(tiers, level) {
           [0.982, 0.052, bright, 1],
           [0.948, 0.064, wet, 0.49],
           [0.943, 0.157, coastal ? glaze : travertine, 0.95],
-          [0.961, 0.167, coastal ? gold : cream, 0.92],
-          [0.99, 0.192, travertine, 0.82],
+          [0.966, 0.171, gold, 0.95],
+          [0.99, 0.189, travertine, 0.67],
           [0.99, 0.221, cream, 1],
           [0.978, 0.234, bright],
           [0.894, 0.234, cream, 1, true],
@@ -163,8 +172,8 @@ function stone(tiers, level) {
           [0.113, h + 0.054, gold, 0.85],
           [0.068, h + step * 0.46, cream, 0.52],
           [0.114, y - 0.083, travertine, 0.65],
-          [r * 0.69, y - 0.072, bright, 0.93],
-          [r, y - 0.019, gold],
+          [r * 0.71, y - 0.069, bright, 0.93],
+          [r, y - 0.028, gold],
           [r, y, bright],
           [r * 0.87, y + 0.001, cream],
           [0.069, y - 0.018, wet, 0.71],

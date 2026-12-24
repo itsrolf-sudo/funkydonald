@@ -50,6 +50,9 @@ def bake(dc,p):
     a=x/.78+.5*(np.floor(brick)%2)
     tint=rng.normal(size=(201,201)).astype('f')[np.floor(a).astype(int),np.floor(brick).astype(int)]
     limestone=1+.036*tint-.161*(narrow(a,.063)+narrow(brick,.094))+.018*grit+.025*pebbles+.026*patches
+    # Dark water gathers in open joints. Rolled stone edges catch the sky.
+    recess=np.maximum(narrow(a,.135),narrow(brick,.198))
+    limestone+=.038*np.exp(-((recess-.37)*6)**2)-.042*recess*np.maximum(0,.36+grit*.69)
     for k,cx,cz,w,d,r in p['paths']:
         s=inside(cx,cz,w*.5+.5,d*.5+.5)
         dx=x[s]-cx
@@ -68,7 +71,17 @@ def bake(dc,p):
         if k in ('round','compass'):
             theta=np.arctan2(dz,dx)/(2*np.pi)
             radius=np.hypot(dx,dz)
-            tone=1+.031*pebbles[s]+.023*grit[s]-.19*(narrow(radius*2.4,.091)+narrow(theta*56,.079))
+            # Match the close-range normal field in gardenMaterials.js.
+            ring=radius*2.4
+            row=np.floor(ring)
+            blocks=8+4*row
+            sector=theta*blocks+row*.5
+            slab=(np.floor(sector)*.635237+row*.239147)%1-.5
+            joint=narrow(ring,.106)+narrow(sector,.088)
+            tone=1+.029*pebbles[s]+.021*grit[s]-.168*joint+.095*slab
+            # Set a darker course of contrasting radial voussoirs.
+            band=np.clip(1-abs(radius-r+.56)*6,0,1)
+            tone-=band*(.09+.14*(np.floor(sector)%2))
             tone-=.20*(narrow(radius/(r-.47),.027)+narrow(radius/(r-.66),.02))
             if k=='compass':
                 rays=np.abs(((theta+.0625)% .125)*16-1)
@@ -115,7 +128,8 @@ def bake(dc,p):
         floor[s]+=np.clip(.5-(e-.057)*scale,0,1)[...,None]*(patch-floor[s])
     for cx,cz,h in p['lanterns']:
         glow(cx,cz,1.25+h*.51,1.01)
-        shadow(cx,cz,.54,.54,.49)
+        shadow(cx,cz,.54,.54,.46)
+        shadow(cx,cz,.23,.23,.63)
     for cx,cz,f in p['uplights']:glow(cx,cz,1.65,f)
     for cx,cz,h,r in p['forms']:shadow(cx,cz,r*1.83,r*1.83,.41)
     for cx,cz,rad in p['springs']:
@@ -123,6 +137,9 @@ def bake(dc,p):
         edge=np.hypot(x[s]-cx,z[s]-cz)-rad
         ao[s]*=1-.49*np.exp(-abs(edge)*4.1)
         light[s]+=.62*np.exp(-abs(edge)*1.51)
+        # A broken damp apron at the base of the fountain.
+        wet=np.clip(.57+.16*pebbles[s]+.08*grit[s],0,1)*np.exp(-abs(edge-.14)*2.3)
+        floor[s]*=1-wet[...,None]*color([.19,.153,.101])
     for cx,cz,*_ in p['trees']:
         shadow(cx,cz,3.11,3.11,.31)
         glow(cx,cz,2.15,.94)
@@ -144,8 +161,16 @@ def bake(dc,p):
     outside=rounded(x,z,w,d,.12)
     ao*=1-.51*np.exp(-np.maximum(outside,0)*2.47)
     for side in [-1,1]:
-        for val in ([1.1,3.3,5.5] if dc else [1.65,4.95]):
-            shadow(val*side,12.54 if dc else 14.5,.66,.66,.48)
+        if dc:
+            for j in range(3):
+                a=(j+.5)*2.48/5.
+                for u,v in [(1.15+2.3*j,12.19),(5.81*np.sin(a),-9-5.81*np.cos(a))]:
+                    shadow(side*u,v,.69,.69,.53)
+                    glow(side*u,v,1.43,.55)
+            # The loggia intercepts skylight on the rear walk.
+            ao*=1-.21*np.exp(-((np.hypot(x,z+9)-5.42)/1.27)**2)*(z<-9)*(x*side>=0)
+        else:
+            for val in (1.65,4.95):shadow(val*side,14.5,.66,.66,.48)
         for a in ([1.9,4.8,9.6,14.4] if dc else [2.25,4.3,8.28,17.46]):
             for k in [-1,1]:glow(side*a,k*d/2,2.42,.66)
     return np.uint8(np.clip(np.dstack((floor*ao[...,None],38+217*light)),0,255))

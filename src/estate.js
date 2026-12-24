@@ -1366,6 +1366,10 @@ function interiors(b, root, block) {
         stamp(porcelain, pearl, 2, x + j * 1.33, 0.907, a, 0.38, 0.38, 1, -rad);
         stamp(rim, gold, 8, x + j * 1.33, 0.91, a, 0.3, 0.3, 1, -rad);
         bottle(x + j * 1.33 + 0.46, 0.86, a - 0.28, j);
+        // Folded linen with a gilt band and cabochon.
+        const place = x + j * 1.33;
+        stamp(stud, 0x285050, 14, place, 0.939, a, 0.119, 0.045, 0.275);
+        stamp(stud, 0xf3c37a, 8, place, 0.965, a, 0.127, 0.033, 0.056);
         // Silver setting beside each gilt-rimmed plate.
         const u = x + j * 1.33;
         for (const q of [-1, 1])
@@ -1731,7 +1735,7 @@ function landscape(root, b, block, hero, instrument) {
   const random = rng(4512),
     leaf = palmLeaf(12),
     silhouettes = [];
-  const nut = new T.IcosahedronGeometry(1);
+  const nut = new T.SphereGeometry(1, 6, 2);
   const shape = new T.LatheGeometry(
     [
       [0.38, 0],
@@ -1795,7 +1799,7 @@ function landscape(root, b, block, hero, instrument) {
     for (let j = 0; j < 3; j++)
       stamp(
         nut,
-        0x775720,
+        [0x8a5c2b, 0xaba33d, 0x705321][j],
         0,
         x + lean + Math.sin(j * 2.1) * 0.22,
         h - 0.14,

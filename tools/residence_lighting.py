@@ -8,7 +8,9 @@ import numpy as np
 from scipy.ndimage import gaussian_filter as blur, map_coordinates, shift
 
 occupancy = subprocess.check_output(["node","tools/residence-probes.mjs"])
-volumes = np.frombuffer(occupancy, np.uint8).reshape((2,24,112,160))
+count=2*24*112*160
+volumes=np.frombuffer(occupancy,np.uint8,count=count).reshape(2,24,112,160)
+depths=np.frombuffer(occupancy,np.uint8,offset=count).reshape(2,2,666,954)
 y,z,x = np.ogrid[0:24,0:112,0:160]
 x,z,y = ((x+.5)*.3-24).astype('f'), ((z+.5)/3.5-16).astype('f'), ((y+.5)*.25-.25).astype('f')
 output=[]
@@ -73,6 +75,7 @@ for i, solid in enumerate(volumes):
         # Soft finite-area fixtures. Diffusion below adds indirect spill.
         d=((x-a)**2+(y-b)**2+(z-c)**2)/(radius*radius)
         warm[:]+=transmit(a,b,c,scale*np.maximum(1/(1+d)-.044,0),max(.23,radius*.35))
+    apertures=[]
     def window(a,b,c,w,h,daylight=1,casts=True):
         # Irradiance of a tall area source and a fenestration mask sheared
         # along the game's fixed directional sun through the room.
@@ -80,6 +83,7 @@ for i, solid in enumerate(volumes):
         length=(x-a)**2+.9*(y-b)**2+.45*distance**2
         sky[:]+=transmit(a,b,c,daylight*np.maximum(0,1/(1+.22*length)-.14),.43,w,h)
         if not casts: return
+        apertures.append((a,b,c,w,h))
         depth=z-c
         sx=x+.294*depth-a
         sy=y+.261*depth-b
@@ -235,7 +239,56 @@ for i, solid in enumerate(volumes):
         # Preserve falloff around chandeliers in the 8-bit grid.
         return np.sqrt(np.minimum(.62,flux)+.38*(-np.expm1(-np.maximum(0,flux-.62)/.38)))
     packed=np.stack([ao,diffuse(warm),diffuse(sky),blur(key,.391)],axis=-1)
-    output.append(np.uint8(np.round(np.clip(packed,0,1)*63)*4+3))
+    # The walkable surfaces get four higher-resolution quadrants within
+    # this same 3D texture. Keep one texel of shared gutter on either
+    # side of both seams so bilinear samples match exactly. The first
+    # twenty slices cover everything from shoes to cornices.
+    def downsample(a):
+        return a.reshape(222,3,318,3).mean(axis=(1,3))
+    width,depth=(32,18) if dc else (42,24)
+    zz,xx=np.ogrid[:666,:954]
+    X=((xx+.5-477)*width/948).astype("f")
+    Z=((zz+.5-333)*depth/660).astype("f")
+    ceiling,hit=depths[i].astype("f")*.02
+    # Occlusion beneath tables spreads further than the shadow at the
+    # foot of a cabinet. Use the nearest surface once per height band.
+    support=downsample(ceiling<.31)
+    foot=blur(support,.565)
+    broad=blur(downsample(ceiling<1.26),2.08)
+    lower=blur(downsample(ceiling<.65),1.15)
+    cast=np.zeros_like(hit)
+    for a,b,c,w,h in apertures:
+        distance=Z-c
+        u=X+.294*distance-a
+        v=.04+.261*distance-b
+        aperture=(np.abs(u)<w*.5)&(np.abs(v)<h*.5)&(distance>.06)
+        if not dc and abs(a)<6:
+            aperture&=(u/(w*.5))**2+(np.maximum(0,v-h*.148)/(h*.352))**2<1.
+        # Project the vertical meeting rail, transoms and jambs onto
+        # the actual floor. Keep obstructions only up to this window.
+        sash=(abs(u)<.049)|(abs(abs(v)-h/6)<.04)
+        blocked=hit<(.04+.261*(distance-.345))
+        energy=np.maximum(0.,1.-distance*.056)*aperture*(1.-.86*sash)
+        cast=np.maximum(cast,energy*(1.-.943*blocked))
+    direct=downsample(cast)
+    direct=.73*blur(direct,.435)+.27*blur(direct,1.35)
+    # Use the same irradiance as the surrounding probes, with a little
+    # return near the edges of a bright patch of floor.
+    zz,xx=np.mgrid[:222,:318]
+    grid=np.array([(zz+.5-111)*depth/220*3.5+55.5,(xx+.5-159)*width/316/.3+79.5])
+    floor=np.stack([map_coordinates(channel,grid,order=1,mode='nearest')
+                    for channel in np.moveaxis(packed[1]*.67+packed[2]*.33,-1,0)],-1)
+    floor[...,0]=np.clip(.29+.715*floor[...,0]-.397*foot-.173*lower-.183*broad,.093,1.)
+    floor[...,1]*=1.-.14*lower
+    floor[...,2]=floor[...,2]*(1.-.115*broad)+.087*blur(direct,2.6)
+    floor[...,3]=direct
+    # Keep 25 cm spacing for the player and furniture. Combine upper
+    # diffuse samples only in the band above the highest room cornice.
+    layers=packed[1:21].copy()
+    layers[-1]=packed[20]*.59+packed[21]*.27+packed[22]*.14
+    tiles=np.stack([floor[a:a+112,b:b+160] for a in [0,110] for b in [0,158]])
+    combined=np.concatenate([layers,tiles])
+    output.append(np.uint8(np.round(np.clip(combined,0,1)*63)*4+3))
 payload=gzip.compress(np.array(output).tobytes(),compresslevel=8,mtime=0)
 Path("dist/assets/residences.bin.gz").write_bytes(payload)
 print('Baked probe bytes',len(payload))

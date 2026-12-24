@@ -49,7 +49,6 @@ const capital = profile(
 const cornice = profile([
   [0.95, 0],
   [1, 0.11],
-  [0.88, 0.23],
   [0.86, 0.37],
   [0.68, 0.59],
   [0.65, 1],
@@ -99,6 +98,27 @@ export function loggia(b) {
   const { box, stamp, rod } = b;
   // The two entrances sit on opposite approaches. Match their hood moulds.
   for (const s of [-1, 1]) {
+    // The ochre impost and glazed belt follow the limestone shafts below
+    // the capitals of the motor court, clear of the hanging lanterns.
+    for (const x of [2.71, 6.4]) {
+      const r = x < 3 ? 0.246 : 0.342;
+      for (const [y, h, tint] of [
+        [0.382, 0.221, jade],
+        [0.527, 0.067, ochre],
+        [3.827, 0.138, ochre],
+      ])
+        stamp(
+          pipe,
+          tint,
+          tint === jade ? 3 : 20,
+          x * s,
+          y,
+          x < 3 ? -12.24 : -12.2,
+          r,
+          h,
+          r,
+        );
+    }
     for (const x of [2.71, 6.4, 13.9, 20.6]) {
       for (const z of x < 3 ? [-12.24] : [-12.2, 12.2]) {
         const r = x < 3 ? 0.22 : 0.31;
@@ -108,6 +128,32 @@ export function loggia(b) {
       }
     }
     for (const x of [1.65, 4.95]) {
+      // Green glazed encaustic collars below the limestone capitals.
+      for (const [y, r, tint, h] of [
+        [0.42, 0.316, ochre, 0.092],
+        [0.523, 0.283, jade, 0.115],
+        [1.878, 0.269, jade, 0.146],
+        [1.984, 0.295, ochre, 0.066],
+      ])
+        stamp(pipe, tint, tint === jade ? 3 : 8, x * s, y, 14.5, r, h, r);
+      for (const side of [-1, 1]) {
+        const u = x * s + side * 0.212;
+        stamp(
+          drop,
+          0xf1b96f,
+          20,
+          u,
+          2.343,
+          14.808,
+          0.092,
+          0.229,
+          0.073,
+          0,
+          0,
+          -side * 0.424,
+        );
+        stamp(drop, jade, 3, u, 2.413, 14.87, 0.042, 0.059, 0.037);
+      }
       stamp(capital, limestone, 20, x * s, 1.91, 14.5, 0.25, 0.64, 0.25);
       box(ochre, 20, x * s, 2.55, 14.5, 0.83, 0.12, 0.83);
       box(limestone, 20, x * s, 0.19, 14.5, 0.76, 0.37, 0.76);
@@ -160,6 +206,14 @@ export function loggia(b) {
       stamp(cover, iron, 8, u, 2.68, z - 0.4, 0.28, 0.31, 0.28);
       stamp(drop, gold, 8, u, 2.03, z - 0.4, 0.121, 0.2, 0.121);
     }
+  // The back and upper faces of each rafter die into the eave.
+  const rafter = new T.BoxGeometry();
+  rafter.setIndex([
+    ...rafter.index.array.slice(0, 12),
+    ...rafter.index.array.slice(18, 30),
+  ]);
+  // Expand once, so the shared stamp builder drops the unused normals.
+  const cutRafter = rafter.toNonIndexed();
   // Decorative red clay ridge caps and dentils beneath projecting eaves.
   for (const s of [-1, 1]) {
     for (const x of [-14, 0, 14]) {
@@ -167,7 +221,8 @@ export function loggia(b) {
         w = x === 0 ? 15.6 : 16;
       box(ochre, 7, x, y, 12.53 * s, w - 0.54, 0.115, 0.31);
       for (let i = -9; i <= 9; i++)
-        box(
+        stamp(
+          cutRafter,
           teak,
           7,
           x + i * 0.787,
@@ -176,7 +231,8 @@ export function loggia(b) {
           0.19,
           0.28,
           0.56,
-          0.27 * s,
+          0.27,
+          s > 0 ? 0 : pi,
         );
     }
     for (let j = -2; j <= 2; j++) {
@@ -254,7 +310,7 @@ export function fanlight(b, x, z, s) {
         0,
         s < 0 ? pi : 0,
       );
-    box(ochre, 20, x + 1.076 * k, 2.43, z + 0.17 * s, 0.118, 3.39, 0.24);
+    b.post(ochre, 20, x + 1.076 * k, 2.43, z + 0.17 * s, 0.118, 3.39, 0.24);
   }
   box(ochre, 20, x, 4.07, z + 0.23 * s, 2.6, 0.115, 0.34);
   box(limestone, 20, x, 4.37, z + 0.23 * s, 2.83, 0.093, 0.51);
@@ -362,7 +418,7 @@ export function salonWindow(b, x, z) {
   swags(b, x, z > 0 ? 11.5 : -11.5, z > 0 ? -1 : 1, x > 0 ? jade : ruby);
 }
 export function ballroom(b) {
-  const { stamp, rod, box } = b;
+  const { stamp, post, box } = b;
   // Hand-painted ceiling panels set into a carved hardwood coffer grid.
   for (let k = -4; k <= 4; k++) {
     const z = k * 2.61;
@@ -384,6 +440,9 @@ export function ballroom(b) {
       stamp(capital, limestone, 20, x, 3.79, z, 0.297, 0.683, 0.297);
       stamp(cornice, limestone, 20, x, 0.28, z, 0.477, 0.37, 0.477);
       box(teak, 7, x, 0.14, z, 0.91, 0.28, 0.91);
+      // Long cut-brass backplate and two tapered pendants behind each sconce.
+      stamp(drop, 0xb87432, 8, 6.339 * s, 2.534, z, 0.068, 0.66, 0.181);
+      stamp(drop, jade, 3, 6.286 * s, 2.079, z, 0.058, 0.157, 0.077);
       stamp(cup, gold, 8, 6.11 * s, 2.43, z, 0.204, 0.147, 0.204);
       stamp(drop, gold, 8, 6.11 * s, 2.29, z, 0.066, 0.19, 0.066);
     }
@@ -411,9 +470,21 @@ export function ballroom(b) {
     for (let k = -7; k <= 7; k++)
       stamp(drop, teak, 7, 1.699 * s, 0.041, k * 1.505, 0.19, 0.004, 0.31);
   }
+  // Richly patterned verde-antique dados reinforce the base of the
+  // pilasters on both sides of the gallery. Brass fillets cap the stone.
+  for (const a of [-1, 1])
+    for (const z of [-10.8, -5.4, -2.54, 2.54, 5.4, 10.8]) {
+      stamp(pipe, jade, 2, a * 6.61, 0.784, z, 0.331, 0.286, 0.331);
+      stamp(pipe, gold, 8, a * 6.61, 0.949, z, 0.336, 0.044, 0.336);
+      stamp(drop, ochre, 8, a * 6.307, 0.786, z, 0.024, 0.103, 0.073);
+    }
   // Murano glass teardrops around each chandelier on two tiers of gilded hoops.
-  const halfRing = new T.TorusGeometry(1, 0.026, 3, 24);
+  const halfRing = new T.TorusGeometry(1, 0.026, 3, 16);
   for (const z of [-5.2, 0, 5.2]) {
+    // A cut crystal pendant and ruby collar anchor the central spindle.
+    stamp(drop, ivory, 3, 0, 3.361, z, 0.189, 0.336, 0.189);
+    stamp(pipe, 0xb54422, 3, 0, 3.603, z, 0.139, 0.147, 0.139);
+    stamp(drop, gold, 8, 0, 3.043, z, 0.055, 0.081, 0.055);
     stamp(cornice, gold, 8, 0, 4.65, z, 0.48, 0.18, 0.48, pi);
     stamp(pipe, gold, 8, 0, 4.15, z, 0.072, 1.14, 0.072);
     for (let i = 0; i < 2; i++) {
@@ -425,8 +496,32 @@ export function ballroom(b) {
           x = Math.cos(angle) * r,
           v = z + Math.sin(angle) * r;
         if (j % 2 === 0) {
-          rod(gold, 8, [0, 4.58, z], [x, y, v], 0.036, true);
+          // Each square arm joins the hub and hoop. Both end caps are buried.
+          post(
+            gold,
+            8,
+            x * 0.5,
+            (4.58 + y) * 0.5,
+            (v + z) * 0.5,
+            0.036,
+            Math.hypot(r, 4.58 - y),
+            0.036,
+            -Math.atan2(r, 4.58 - y),
+            half - angle,
+          );
           stamp(cup, gold, 8, x, y - 0.072, v, 0.107, 0.133, 0.107);
+          if (!i)
+            stamp(
+              drop,
+              0xc97531,
+              8,
+              x * 0.54,
+              (4.58 + y) * 0.5,
+              z + (v - z) * 0.54,
+              0.066,
+              0.093,
+              0.066,
+            );
           stamp(drop, 0xffda99, 9, x, y + 0.148, v, 0.067, 0.169, 0.067);
         }
         stamp(
@@ -986,6 +1081,30 @@ export function clubCeilings({ panel, stamp }) {
 
 export function clubFurnishing(b) {
   const { panel, stamp, box } = b;
+  // A gallery painting on linen with a stepped gilt slip at reception.
+  box(walnut, 18, 10.49, 2.751, 4.242, 3.488, 2.457, 0.142);
+  panel(gold, 8, 10.49, 2.751, 4.32, 3.408, 2.377);
+  panel(ivory, 14, 10.49, 2.751, 4.325, 3.298, 2.267);
+  panel(ochre, 8, 10.49, 2.751, 4.33, 3.084, 2.053);
+  b.oil(1, 10.49, 2.751, 4.336, 2.998, 1.958);
+  for (const x of [9.6, 11.43]) {
+    panel(jade, 3, x, 1.21, 6.049, 0.534, 0.28);
+    panel(gold, 8, x, 1.21, 6.056, 0.154, 0.154, 1, 0, 0, pi / 4);
+    for (const sign of [-1, 1])
+      panel(gold, 8, x + sign * 0.179, 1.21, 6.055, 0.105, 0.019);
+  }
+  // Marquetry above the trophy gallery. Keep the French windows opposite clear.
+  {
+    const z = 4.221;
+    panel(walnut, 18, -10.53, 2.663, z, 4.498, 1.145);
+    panel(gold, 8, -10.53, 2.663, z + 0.008, 4.371, 1.037);
+    panel(0x14352d, 14, -10.53, 2.663, z + 0.014, 4.326, 0.986);
+    for (let j = -3; j <= 3; j++) {
+      const u = -10.53 + j * 0.59;
+      stamp(drop, ochre, 8, u, 2.663, z + 0.031, 0.265, 0.327, 0.044);
+      panel(ivory, 14, u, 2.663, z + 0.08, 0.124, 0.124, 1, 0, 0, pi / 4);
+    }
+  }
   // Collected golf caps and quartered walnut display niches behind the shop.
   for (const x of [15.734, 19.24]) {
     box(walnut, 18, x, 2.028, 4.308, 1.006, 3.9, 0.26);
@@ -1096,7 +1215,22 @@ export function vaultDetail({ panel, post, box, stamp }) {
     panel(gold, 8, s * 4.239, 0.001, 0, 0.052, 18.67, 1, -half);
     for (let i = -4; i <= 4; i++) {
       const v = i * 2;
-      box(0x705027, 8, 11.501 * s, 6.88, v, 0.187, 0.126, 1.743);
+      panel(0x705027, 8, 11.407 * s, 6.88, v, 1.743, 0.126, 1, 0, -s * half);
+      panel(0xffc779, 9, 11.4 * s, 6.843, v, 1.413, 0.029, 1, 0, -s * half);
+      panel(
+        0x312425,
+        7,
+        11.491 * s,
+        2.158,
+        v,
+        0.26,
+        0.26,
+        1,
+        0,
+        -s * half,
+        pi / 4,
+      );
+      panel(gold, 8, 11.483 * s, 2.158, v, 0.134, 0.134, 1, 0, -s * half);
       panel(
         ochre,
         8,

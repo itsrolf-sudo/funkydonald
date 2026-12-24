@@ -79,6 +79,10 @@ clay+=.54*joint(y-.133,.021)*np.maximum(0.,roll)+roll_wear
 # Mottled copper oxide and a tiny returned lip where two rolls meet.
 clay+=joint(y-.076,.022)*(.83-.37*roll)
 rain+=.44*ridge(roll+.79,.19)*np.clip(.47+mineral*.33,.14,1.)
+# Small diagonal firing scars near the lower arris of selected pans.
+crazing=joint(x-.26+.37*np.sin(tau*y)+.056*mineral,.018)
+spall=crazing*joint(y-.097,.14)*np.clip(tile+.2,0,1)
+clay-=1.28*spall
 emit((.96+.79*rock+.105*tile+.192*roll-.49*edge-.26*underlap+.17*joint(y-.05,.023)
       +.084*clay+.081*bloom-.167*rain)*oxide,
      roll*2.85-edge*.64-.64*underlap+.34*rock+.78*(y%1)+.125*clay+.057*bloom)
@@ -214,6 +218,10 @@ shell=joint(4*v,.099)*np.maximum(0,noise(135)-.14)
 punch=joint(4*v+.043,.014)*np.clip(.68+.38*mineral,.03,1.)
 tool=joint(x*61+np.sin(tau*4*v)*.34,.195)*np.maximum(0.,.6-.46*patina)
 seam+=.35*punch+.061*tool
+# Water trails originate at perpends beneath the projecting bed.
+run=joint(x-.5+.013*mineral,.077)*np.maximum(0,.74-((4*v)%1))**2
+seam+=.25*run*np.clip(1.+.5*patina,.04,2.)
+bevel+=.29*joint(x+.021,.008)*np.clip(1.-pits,.16,1.)
 emit(.985-.41*seam+.036*tint+.56*rock-.052*pits+.021*noise(7,33)+.117*bevel-.061*shell-.08*chips,
      -.38*seam+.42*rock-.026*pits+.115*bevel-.08*shell-.091*chips)
 # 8 bias-cut velvet with ribbed nap
@@ -302,6 +310,12 @@ nap=(np.sin(np.pi*x)*np.sin(np.pi*y))**2
 button=ridge(tuck,.057)
 stitch=(joint(x+.039,.009)*joint(24*y,.23)+joint(y+.039,.009)*joint(24*x,.23))
 draw=ridge(tuck-.105,.097)*np.maximum(0,np.cos(14*np.arctan2(np.sin(tau*x),np.sin(tau*y))))**3
+# A raised piped seam around each padded diamond and a shadow
+# beneath the rolled brass rim of each button.
+welt=(joint(x-.068,.017)+joint(y-.068,.017))*np.clip(tuck*6,0,1)
+draw+=2.17*ridge(tuck-.079,.019)
+stitch+=.53*welt
+button+=.74*ridge(tuck-.047,.012)
 emit(.82-.094*draw+.147*stitch+.36*np.sqrt(nap)-.23*edge+.06*dust+.13*button,
      2.2*nap-.21*draw+.09*stitch-.28*edge+.2*button+.039*dust,
      np.clip((.068-tuck)*95,0,1))

@@ -125,6 +125,7 @@ export function washington(scene, instrument, camera) {
   const post = turned(9, 0.5),
     conic = turned(14, 0.43);
   const plane = new T.PlaneGeometry(),
+    saucer = new T.CircleGeometry(0.5, 18),
     circle = new T.CircleGeometry(0.5, 48);
   const gradient = (g) => {
     const p = g.attributes.position,
@@ -135,6 +136,7 @@ export function washington(scene, instrument, camera) {
     }
     g.setAttribute("color", new T.Float32BufferAttribute(v, 3));
   };
+  gradient(saucer);
   const crystal = new T.OctahedronGeometry(0.5);
   const blossom = new T.SphereGeometry(0.5, 5, 3);
   // Sewn profile, with a broad rolled welt between the two padded panels.
@@ -281,11 +283,12 @@ export function washington(scene, instrument, camera) {
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
       g.setAttribute("normal", new T.Int8BufferAttribute(n, 3, true));
-      // Preserve dark timber tones in normalized linear colour.
-      const rgb = Uint16Array.from(colors, (c) =>
-        Math.round(65535 * Math.min(c, 1)),
-      );
-      g.setAttribute("color", new T.Uint16BufferAttribute(rgb, 3, true));
+      // Keep full tonal range on indoor timber. The masonry uses
+      // the same normalized tint format as the instanced stonework.
+      const Tint = mat === indoor ? Uint16Array : Uint8Array;
+      const full = mat === indoor ? 65535 : 255;
+      const rgb = Tint.from(colors, (c) => Math.round(full * Math.min(c, 1)));
+      g.setAttribute("color", new T.BufferAttribute(rgb, 3, true));
       g.setAttribute("finish", new T.Uint8BufferAttribute(ids, 1));
       g.setIndex(tri);
       // Both room and facade use the same world-space finish library.
@@ -397,9 +400,9 @@ export function washington(scene, instrument, camera) {
     bead.setAttribute("color", new T.Float32BufferAttribute(tone, 3));
   }
   const fillet = (...a) => obj(bead, ...a);
-  // Flat moulding and lead strips share a two-triangle profile. The six-sided
+  // Flat moulding and lead strips share a two-triangle profile. The tapered
   // pins in the room set terminate inside a candle, collar or table top.
-  const pin = new T.CylinderGeometry(0.5, 0.5, 1, 6, 1, true);
+  const pin = new T.CylinderGeometry(0.512, 0.429, 1, 5, 1, true);
   gradient(pin);
   gradient(plane);
   const halfPI = Math.PI / 2;
@@ -573,8 +576,7 @@ export function washington(scene, instrument, camera) {
     [
       [0.65, 0.014],
       [0.65, 0.038],
-      [0.557, 0.043],
-      [0.56, 0.052],
+      [0.577, 0.049],
       [0.5, 0.06],
       [0.448, 0.92],
       [0.5, 0.927],
@@ -587,9 +589,7 @@ export function washington(scene, instrument, camera) {
   gradient(shaftProfile);
   const tone = shaftProfile.attributes.color;
   for (let j = 0; j < tone.count; j++) {
-    const value = [0.61, 0.86, 0.69, 1, 0.77, 0.93, 0.76, 0.59, 0.86, 0.69][
-      j % 10
-    ];
+    const value = [0.61, 0.86, 0.94, 0.77, 0.93, 0.76, 0.59, 0.86, 0.69][j % 9];
     tone.setXYZ(j, value, value, value);
   }
   // A second strip skips the fine capital rings in both shadow maps and
@@ -601,14 +601,14 @@ export function washington(scene, instrument, camera) {
       beauty = indices.length;
     for (let i = 0; i < 12; i++) {
       for (const [bottom, top] of [
-        [0, 4],
-        [4, 5],
-        [5, 9],
+        [0, 3],
+        [3, 4],
+        [4, 8],
       ]) {
-        const a = 10 * i + bottom,
-          b = a + 10,
-          c = 10 * i + top,
-          d = c + 10;
+        const a = 9 * i + bottom,
+          b = a + 9,
+          c = 9 * i + top,
+          d = c + 9;
         indices.push(a, b, c, d, c, b);
       }
     }
@@ -650,6 +650,34 @@ export function washington(scene, instrument, camera) {
     Math.PI,
   );
   gradient(terrace);
+  // The UV seam on each fan triangle inserts its own centre vertex.
+  // The stone has world-space UVs, so share the centres of each cap.
+  {
+    const index = terrace.index.array;
+    const centres = new Map();
+    const { position, normal } = terrace.attributes;
+    const remap = [],
+      order = [];
+    for (let i = 0; i < position.count; i++) {
+      if (position.getX(i) === 0 && position.getZ(i) === 0) {
+        const key = normal.getY(i);
+        if (centres.has(key)) {
+          remap.push(centres.get(key));
+          continue;
+        }
+        centres.set(key, order.length);
+      }
+      remap.push(order.length);
+      order.push(i);
+    }
+    for (let i = 0; i < index.length; i++) index[i] = remap[index[i]];
+    for (const attr of ["position", "normal", "color"]) {
+      const a = terrace.attributes[attr];
+      const values = order.flatMap((i) => [a.getX(i), a.getY(i), a.getZ(i)]);
+      terrace.setAttribute(attr, new T.Float32BufferAttribute(values, 3));
+    }
+    terrace.deleteAttribute("uv");
+  }
   // North and South porticos, upper residence and both wings.
   begin(56, -108, 244, facade);
   for (const dir of [-1, 1]) {
@@ -892,15 +920,17 @@ export function washington(scene, instrument, camera) {
         );
         for (const s of [-1, 1]) {
           // Faceted consoles sit below the projecting sill.
-          relief(
+          fillet(
             x + s * 0.451,
-            y - h * 0.5 - 0.176,
-            face + dir * 0.036,
-            0.147,
-            0.147,
+            y - h * 0.5 - 0.181,
+            face + dir * 0.057,
+            0.143,
+            0.194,
+            0.146,
             stone,
             yaw,
-            Math.PI / 4,
+            0,
+            0.332,
           );
         }
       }
@@ -1011,16 +1041,14 @@ export function washington(scene, instrument, camera) {
     }
     for (const y of [8.446, 8.931])
       box(56, y, face - dir * 0.5, 31.95, 0.094, 0.271, ivory);
-    for (let j = -26; j <= 26; j++)
-      box(
-        56 + 0.593 * j,
-        8.702,
-        face - dir * 0.5,
-        j % 5 ? 0.152 : 0.39,
-        0.458,
-        0.194,
-        stone,
-      );
+    // The attic masks the returns. Set the small balusters further
+    // into the rail than the square stone piers at each fifth bay.
+    for (let j = -26; j <= 26; j++) {
+      const x = 56 + 0.593 * j;
+      if (j % 5)
+        fillet(x, 8.702, face - dir * 0.51, 0.156, 0.46, 0.17, ivory, yaw);
+      else box(x, 8.702, face - dir * 0.5, 0.39, 0.458, 0.211, stone);
+    }
   }
   // Attic clerestory and recessed shadow band above the balustrade.
   for (const d of [-1, 1]) {
@@ -1160,6 +1188,22 @@ export function washington(scene, instrument, camera) {
       z = -117 - Math.cos(a) * 5.187;
     relief(x, 3.991, z, 2.008, 0.672, 0xada597, -a, 0, halfPI);
     relief(x, 3.983, z, 1.877, 0.567, ivory, -a, 0, halfPI);
+    if (j % 2 === 0) {
+      // Pierced hanging lanterns tucked into alternate balcony coffers.
+      // The glass core sits behind a cage, clear of the floor below.
+      const metal = 0x34302a;
+      box(x, 3.827, z, 0.039, 0.532, 0.039, metal, -a);
+      box(x, 3.391, z, 0.269, 0.461, 0.269, 0xffdf90, -a);
+      for (const d of [-1, 1]) {
+        box(x, 3.391 + 0.232 * d, z, 0.362, 0.06, 0.362, metal, -a);
+        box(x, 3.391 + 0.275 * d, z, 0.272, 0.041, 0.272, gold, -a);
+        for (const k of [-1, 1]) {
+          const u = 0.137 * (d * Math.cos(a) - k * Math.sin(a));
+          const v = 0.137 * (d * Math.sin(a) + k * Math.cos(a));
+          box(x + u, 3.391, z + v, 0.029, 0.454, 0.029, metal, -a);
+        }
+      }
+    }
   }
   // The pediment return and egg-and-dart frieze turn the corner over
   // the outer columns. The shallow shadow grooves stay within the ledge.
@@ -1183,6 +1227,56 @@ export function washington(scene, instrument, camera) {
     const x = 56 + j * 0.453;
     relief(x, 7.831, -95.192, 0.176, 0.21, ivory);
     relief(x + 0.219, 7.831, -95.188, 0.092, 0.092, ivory, 0, Math.PI / 4);
+  }
+  // Cut sandstone pavers laid on the north portico. Keep the paired
+  // inner borders in line with the passage and outside the threshold.
+  for (let j = -6; j <= 6; j++)
+    relief(
+      56 + 1.003 * j,
+      0.079,
+      -97.152,
+      0.013,
+      4.023,
+      0x948976,
+      0,
+      0,
+      -halfPI,
+    );
+  for (let j = 0; j < 5; j++)
+    relief(
+      56,
+      0.08,
+      -95.579 - j * 0.772,
+      13.133,
+      0.016,
+      0x958978,
+      0,
+      0,
+      -halfPI,
+    );
+  for (const d of [-1, 1]) {
+    relief(
+      56 + 1.612 * d,
+      0.081,
+      -97.002,
+      0.135,
+      3.784,
+      0x938271,
+      0,
+      0,
+      -halfPI,
+    );
+    relief(
+      56 + 1.612 * d,
+      0.083,
+      -97.002,
+      0.077,
+      3.784,
+      0xe4dac8,
+      0,
+      0,
+      -halfPI,
+    );
   }
   // Broad voussoirs and a deep keyed lintel mark the carriage entrance.
   for (const s of [-1, 1]) {
@@ -1307,7 +1401,7 @@ export function washington(scene, instrument, camera) {
     box(56 + side * 3.09, 9.139, -95.205, 6.56, 0.069, 0.153, trim, 0, a);
     box(56 + side * 3.065, 9.041, -95.178, 6.511, 0.106, 0.194, ivory, 0, a);
     for (let j = 0; j < 14; j++)
-      box(
+      fillet(
         56 + side * (0.202 + j * 0.414),
         9.973 - j * 0.1407,
         -95.199,
@@ -1318,6 +1412,27 @@ export function washington(scene, instrument, camera) {
         0,
         a,
       );
+    // Recessed masonry joints in the plain sandstone tympanum.
+    for (let j = 0; j < 4; j++) {
+      const w = 3.891 - 1.054 * j;
+      relief(
+        56 + (side * w) / 2,
+        8.635 + j * 0.358,
+        -95.219,
+        w,
+        0.019,
+        0xbab09c,
+      );
+      for (let i = 0; i < Math.floor(w); i++)
+        relief(
+          56 + side * (i + (j % 2 ? 0.797 : 0.323)),
+          8.468 + j * 0.358,
+          -95.216,
+          0.016,
+          0.325,
+          0xbab09c,
+        );
+    }
     // Shallow slate roof, leaded ridge and chimney pots. Standing seams
     // fold down over the eaves and stop short of the lead ridge cap.
     for (let j = -14; j <= 14; j++) {
@@ -1360,17 +1475,17 @@ export function washington(scene, instrument, camera) {
       0,
       side * 0.081,
     );
-    for (const u of [7.7, 12.7])
-      for (const d of [-1, 1])
-        box(
-          56 + side * u + d * 0.299,
-          10.391,
-          -109,
-          0.336,
-          0.212,
-          0.393,
-          0x958875,
-        );
+    for (const u of [7.7, 12.7]) {
+      const x = 56 + side * u;
+      // Stepped flaunching, dark throat and dressed sandstone cap.
+      box(x, 10.391, -109, 1.214, 0.094, 1.083, 0x958875);
+      for (const d of [-1, 1]) {
+        const a = x + d * 0.299;
+        box(a, 10.567, -109, 0.336, 0.285, 0.393, 0xb4a58d);
+        box(a, 10.717, -109, 0.402, 0.088, 0.444, ivory);
+        relief(a, 10.765, -109, 0.278, 0.331, 0x393430, 0, 0, -halfPI);
+      }
+    }
   }
   box(56, 9.923, -108, 30, 0.095, 0.139, 0x888d90);
   for (let j = -15; j <= 15; j++)
@@ -1378,6 +1493,21 @@ export function washington(scene, instrument, camera) {
   for (const side of [-1, 1]) {
     const x = 56 + side * 2.18,
       z = -98.605;
+    // Burnished caps, bright brass studs and blackened iron hoods.
+    for (const k of [-1, 1]) {
+      fillet(
+        x + k * 0.095,
+        2.873,
+        z + 0.123,
+        0.049,
+        0.271,
+        0.293,
+        black,
+        0,
+        k * 0.885,
+      );
+      gem(x, 2.491 + 0.413 * k, z + 0.071, 0.118, 0.149, 0.118, gold);
+    }
     box(x, 2.515, z - 0.16, 0.122, 0.65, 0.37, black);
     box(x, 2.491, z + 0.07, 0.271, 0.512, 0.271, 0xffdf90);
     for (const a of [-1, 1]) {
@@ -2057,13 +2187,13 @@ export function washington(scene, instrument, camera) {
     lining(x, -101.5, 4.81, theta * Math.PI * 0.5, x < 46 ? 0xd3c6a3 : ivory);
   // A pleated, cinched fabric strip costs fewer triangles than stacked ellipsoids.
   function drapery(side, swag) {
-    const fold = new T.PlaneGeometry(1, 1, swag ? 12 : 14, 4),
+    const fold = new T.PlaneGeometry(1, 1, swag ? 10 : 12, 4),
       { position: p } = fold.attributes;
     const cols = [];
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i) + 0.5,
         v = 0.5 - p.getY(i);
-      const pleat = Math.sin(25.133 * u + 0.264 * v),
+      const pleat = Math.sin(25.133 * u + 0.44 * v + 0.297 * Math.sin(7 * u)),
         pull = Math.sin(Math.PI * v * 0.826) ** 2;
       if (swag) {
         const sag = 1 - (2 * u - 1) ** 2;
@@ -2085,14 +2215,14 @@ export function washington(scene, instrument, camera) {
           side * (1.197 - width * (side === 1 ? 1 - u : u)),
           4.035 - 3.89 * v + 0.045 * pleat * v,
           0.221 +
-            (0.113 - 0.054 * pull) * pleat +
+            (0.151 - 0.078 * pull) * pleat +
             0.059 * pull +
             0.052 * v * v * v,
         );
       }
       const light = swag
-        ? 0.874 - 0.338 * Math.cos(v * 4 * Math.PI) - 0.104 * pleat
-        : 0.893 + 0.293 * pleat - 0.095 * v - 0.058 * pull;
+        ? 0.826 - 0.406 * Math.cos(v * 4 * Math.PI) - 0.104 * pleat
+        : 0.872 + 0.387 * pleat - 0.095 * v - 0.058 * pull;
       const braid = swag ? v === 1 : side === 1 ? u === 0 : u === 1;
       cols.push(
         light,
@@ -2247,7 +2377,17 @@ export function washington(scene, instrument, camera) {
         0.042,
         ivory,
       );
-    obj(swag, x, 0, z, 1, 1, 1, 0xffdc92, t, 0, 0, 14);
+    obj(swag, x, 0, z, 1, 1, 1, 0xffcf77, t, 0, 0, 14);
+    // A second, drooping chain of bullion with a larger pendant at
+    // each bay centre casts a silhouette against the south glazing.
+    for (let i = -4; i <= 4; i++) {
+      const u = i * 0.243,
+        k = u / 1.22;
+      const [ax, az] = bay(u, 0.441);
+      const h = 3.31 + 0.465 * k * k;
+      const l = i === 0 ? 0.172 : 0.075 + 0.028 * Math.abs(k);
+      gem(ax, h - 0.45 * l, az, i === 0 ? 0.106 : 0.054, l, 0.059, gold, t);
+    }
     // The narrow piping tracks the curved lower edge of each fabric swag.
     for (let i = -5; i <= 5; i++) {
       const s = i / 5.5,
@@ -2578,8 +2718,18 @@ export function washington(scene, instrument, camera) {
   for (const x of [54.705, 55.352, 56.648, 57.295]) {
     box(x, 0.557, -113.262, 0.305, 0.351, 0.016, wood);
     for (const s of [-1, 1]) {
-      box(x, 0.557 + s * 0.201, -113.252, 0.362, 0.019, 0.037, gold);
-      box(x + s * 0.181, 0.557, -113.252, 0.017, 0.387, 0.033, gold);
+      fillet(
+        x,
+        0.557 + s * 0.201,
+        -113.252,
+        0.026,
+        0.374,
+        0.037,
+        gold,
+        0,
+        halfPI,
+      );
+      fillet(x + s * 0.181, 0.557, -113.252, 0.024, 0.391, 0.033, gold);
     }
     // Raised acanthus carving within the four recessed oak drawer faces.
     for (const side of [-1, 1]) {
@@ -2749,6 +2899,50 @@ export function washington(scene, instrument, camera) {
       -halfPI,
     );
   box(55.86, 1.163, -113.88, 0.39, 0.014, 0.57, ivory, -0.17);
+  // Hand laid executive stationery in a leather folio, with a blue
+  // letterhead, an embossed eagle and uneven lines of correspondence.
+  panel(1, 55.893, 1.172, -114.077, 0.074, 0.074, -0.17, -halfPI, saucer);
+  for (let i = 0; i < 7; i++) {
+    const b = i * 0.041 - 0.122;
+    relief(
+      55.86 - b * 0.169,
+      1.172,
+      -113.88 + 0.986 * b,
+      i === 0 ? 0.131 : i === 6 ? 0.18 : 0.284,
+      i === 0 ? 0.013 : 0.006,
+      i ? 0xb5a68f : navy,
+      -0.17,
+      0,
+      -halfPI,
+      19,
+    );
+  }
+  for (const side of [-1, 1]) {
+    relief(
+      56,
+      1.157,
+      -113.88 + side * 0.317,
+      1.322,
+      0.011,
+      gold,
+      0,
+      0,
+      -halfPI,
+    );
+    fillet(
+      56 + 0.667 * side,
+      1.16,
+      -113.88,
+      0.069,
+      0.743,
+      0.043,
+      0x62351d,
+      0,
+      0,
+      -halfPI,
+      7,
+    );
+  }
   // The desk phone, switch hook and receiver have separate profiles.
   for (const d of [-1, 1]) {
     cyl(56.73 + d * 0.163, 1.198, -113.67, 0.129, 0.112, 0.139, black);
@@ -2756,17 +2950,30 @@ export function washington(scene, instrument, camera) {
   }
   box(56.73, 1.16, -113.67, 0.35, 0.051, 0.23, walnut);
   box(56.73, 1.21, -113.67, 0.45, 0.09, 0.109, black);
-  for (let j = 0; j < 3; j++)
-    box(
-      54.75,
-      1.18 + 0.09 * j,
-      -114,
-      0.52,
-      0.088,
-      0.66,
-      [red, navy, gold][j],
-      -0.13 * j,
-    );
+  // Leather-bound volumes. The page blocks are recessed between
+  // overhanging covers, with gilt raised bands and a spine label.
+  for (let j = 0; j < 3; j++) {
+    const a = -0.13 * j,
+      y = 1.18 + j * 0.09,
+      c = [red, navy, 0x632b1a][j];
+    const local = (u, v) => [
+      54.75 + u * Math.cos(a) + v * Math.sin(a),
+      -114 - u * Math.sin(a) + v * Math.cos(a),
+    ];
+    box(54.75, y, -114, 0.497, 0.068, 0.644, 0xf2dcae, a);
+    for (const d of [-1, 1]) {
+      box(54.75, y + d * 0.039, -114, 0.526, 0.012, 0.661, c, a, 0, 0, 19);
+      for (const u of [0.153, 0.203]) {
+        const [x, z] = local(u * d, 0.338);
+        fillet(x, y, z, 0.016, 0.087, 0.009, gold, a);
+      }
+    }
+    const [x, z] = local(0, 0.327);
+    fillet(x, y, z, 0.089, 0.521, 0.02, c, a, halfPI, 0, 19);
+    const [tx, tz] = local(0, 0.34);
+    for (const k of [-1, 1])
+      relief(tx, y + k * 0.01, tz, k < 0 ? 0.088 : 0.163, 0.007, gold, a);
+  }
   box(56, 1.09, -115.09, 1.18, 1.53, 0.32, walnut);
   pad(56, 1.08, -114.93, 1.17, 1.46, 0.324, 0x874632, 0, 0, 0, 22);
   for (let i = 0; i < 5; i++)
@@ -2926,6 +3133,42 @@ export function washington(scene, instrument, camera) {
       0,
       22,
     );
+    // The Cabinet chairs have a recessed leather backrest framed in
+    // walnut. A raised arched crest sits over three nailhead bosses.
+    if (c === 0x673826) {
+      const sn = Math.sin(ry),
+        cs = Math.cos(ry);
+      fillet(
+        x + 0.194 * sn,
+        0.77,
+        z + 0.194 * cs,
+        0.489,
+        0.348,
+        0.051,
+        0x7d4124,
+        ry + Math.PI,
+        0,
+        0,
+        22,
+      );
+      for (let k = -1; k <= 1; k++) {
+        const u = x + 0.165 * sn + 0.154 * cs * k;
+        const v = z + 0.165 * cs - 0.154 * sn * k;
+        gem(u, k ? 0.798 : 0.847, v, 0.028, 0.031, 0.028, gold, ry);
+      }
+      for (const s of [-1, 1])
+        fillet(
+          x + 0.191 * sn + 0.129 * cs * s,
+          1.054,
+          z + 0.191 * cs - 0.129 * sn * s,
+          0.064,
+          0.274,
+          0.042,
+          wood,
+          ry + Math.PI,
+          halfPI + 0.186 * s,
+        );
+    }
     // Brass name plaque on the back of each state chair.
     if (c !== navy) {
       const u = x + 0.327 * Math.sin(ry),
@@ -3227,7 +3470,7 @@ export function washington(scene, instrument, camera) {
           cyl(a, 0.928, b, 0.352, 0.038, 0.352, gold);
           cyl(a, 0.948, b, 0.327, 0.029, 0.327, ivory);
           // Each place has a folded linen napkin and polished silverware.
-          obj(circle, a, 0.964, b, 0.296, 0.296, 1, 0xeac895, 0, 0, -halfPI, 8);
+          obj(saucer, a, 0.964, b, 0.296, 0.296, 1, 0xeac895, 0, 0, -halfPI, 8);
           box(a - 0.272, 0.943, b, 0.073, 0.022, 0.208, 0xf8e9dc, 0, 0, 0, 19);
           box(a - 0.272, 0.959, b, 0.082, 0.012, 0.041, gold);
           for (const k of [-1, 1])
@@ -3525,6 +3768,24 @@ export function washington(scene, instrument, camera) {
         Math.PI,
         halfPI,
       );
+    // A fluted upper pelmet with chased gold corner blocks.
+    fillet(x, 3.937, -99.647, 0.105, 2.82, 0.154, gold, Math.PI, halfPI);
+    for (const side of [-1, 1]) {
+      const u = x + side * 1.313;
+      fillet(u, 3.791, -99.66, 0.155, 0.363, 0.162, gold, Math.PI);
+      relief(
+        u,
+        3.809,
+        -99.745,
+        0.097,
+        0.097,
+        0x844d2b,
+        Math.PI,
+        Math.PI / 4,
+        0,
+        8,
+      );
+    }
     // The silk swags face the visitor. A scalloped gold braid
     // follows the hem, with bullion drops at each tied end.
     for (let j = -4; j <= 4; j++) {
@@ -3654,6 +3915,22 @@ export function washington(scene, instrument, camera) {
         -halfPI - angle,
         c === gold ? 8 : 7,
       );
+    // Veneered fallboard, gilt manufacturer’s cartouche and the
+    // fine shadow line over the ivory keys.
+    fillet(
+      x - 0.006,
+      0.867,
+      z + 0.644,
+      0.143,
+      1.227,
+      0.041,
+      ebony,
+      -halfPI,
+      halfPI,
+      0,
+      7,
+    );
+    relief(x - 0.03, 0.865, z + 0.644, 0.175, 0.029, gold, -halfPI);
     // Three carved gilt legs, braces and the lyre with its pedals.
     for (const [u, v] of [
       [0.038, 0.111],
@@ -3816,7 +4093,7 @@ export function washington(scene, instrument, camera) {
     // Mantel clock and bracket feet. Hands are individual blued-steel inlays.
     box(x, 1.408, -103.581, 0.603, 0.115, 0.19, walnut);
     cyl(x, 1.651, -103.588, 0.398, 0.172, 0.398, gold, 0, 0, halfPI);
-    obj(circle, x, 1.651, -103.497, 0.326, 0.326, 1, 0xf8edcf);
+    obj(saucer, x, 1.651, -103.497, 0.326, 0.326, 1, 0xf8edcf);
     for (let k = 0; k < 12; k++) {
       const a = (k * TAU) / 12;
       relief(
@@ -4241,13 +4518,15 @@ export function washington(scene, instrument, camera) {
     0.386,
     3.49,
   );
+  // Keep the curtains, hanging cords and sash in the same vertical
+  // cell. The horizontal grid still separates neighbouring rooms.
   const cullRooms = landmarkVisibility(
     camera,
     group.position,
     [rooms],
     sightlines,
-    0.189,
-    3.07,
+    0.242,
+    [3.07, 4.41, 3.07],
   );
 
   // The upper storey and south elevation have opaque glass. The only

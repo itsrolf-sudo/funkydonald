@@ -352,6 +352,29 @@ export function belvedere(b) {
         0,
         yaw,
       );
+      // Bronze keystones below the bell tower cornice with a cobalt inset.
+      stamp(
+        jewel,
+        honey,
+        20,
+        ...point(u, 17.473, 2.855),
+        0.131,
+        0.184,
+        0.102,
+        0,
+        yaw,
+      );
+      panel(
+        blue,
+        3,
+        ...point(u, 17.465, 2.963),
+        0.089,
+        0.089,
+        1,
+        0,
+        yaw,
+        pi / 4,
+      );
       panel(fossil, 20, ...point(u, 17.579, 2.84), 1.692, 0.11, 1, 0, yaw);
       for (const y of [9.9, 12.28]) {
         panel(honey, 20, ...point(u, y, 3.247), 0.844, 0.054, 1, 0, yaw);

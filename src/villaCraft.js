@@ -17,7 +17,7 @@ const pi = Math.PI,
   clay = 0xc65b35,
   ruby = 0x901f29,
   sides = [-1, 1],
-  crescent = new T.RingGeometry(0.68, 1, 5, 1, 0, pi),
+  crescent = new T.RingGeometry(0.62, 1, 4, 1, 0, pi),
   roundel = new T.CircleGeometry(1, 10),
   ogee = new T.Shape();
 ogee
@@ -90,10 +90,12 @@ function eave(b, x, y, z, w, s) {
     const u = x + (i + 0.5 - n / 2) * pitch;
     stamp(
       crescent,
-      [0xe88449, 0xe59a5f, 0xcc693c, 0xd16c47, 0xd78050][i % 5],
+      [0xe88449, 0xe59a5f, 0xcc693c, 0xd16c47, 0xd78050][
+        (i * 7 + Math.floor(i / 3) + Math.floor(Math.abs(x))) % 5
+      ],
       20,
       u,
-      y - 0.123,
+      y - 0.123 + 0.009 * Math.cos(i * 2.41),
       z + s * 0.053,
       pitch * 0.505,
       0.141,
@@ -107,7 +109,7 @@ function eave(b, x, y, z, w, s) {
 // Scalloped striped canvas shades above the French windows. Leave clear
 // headroom on the pool walk and clearance for both shutter leaves.
 function shades({ stamp, panel, box, rod }) {
-  const fringe = new T.CircleGeometry(1, 6, pi, pi);
+  const fringe = new T.CircleGeometry(1, 5, pi, pi);
   for (const s of sides)
     for (const z of [-10, -2, 2, 10]) {
       const x = 21.879 * s,
@@ -132,7 +134,49 @@ function shades({ stamp, panel, box, rod }) {
         );
     }
 }
+// Projected courses at the overlaps of the barrel tiles. A narrow fired edge
+// and the shaded underside run to the hip rolls, following the true roof pitch.
+function courses({ panel }, x, y, z, w, h, d, count) {
+  const run = Math.min(w, d) * 0.5,
+    pitch = -Math.atan2(run, h),
+    cs = Math.cos(pitch),
+    sn = Math.sin(pitch);
+  for (let i = 1; i < count; i++) {
+    const f = i / count,
+      r = f * run;
+    for (const side of sides) {
+      for (const yaw of [side > 0 ? 0 : pi, half * side]) {
+        const axial = Math.abs(yaw) !== half,
+          length = (axial ? w : d) - 2 * r,
+          inset = (axial ? d : w) * 0.5 - r;
+        // Bias along the slope normal so grazing views stay stable.
+        for (const [offset, tint, width] of [
+          [-0.027, 0x85351f, 0.055],
+          [0.038, i % 3 === 0 ? 0xe78b57 : 0xd2784c, 0.073],
+        ]) {
+          const v = inset + 0.023 * cs + offset * sn;
+          panel(
+            tint,
+            1,
+            x + (axial ? 0 : v * side),
+            y + f * h + 0.015 - sn * 0.023 + offset * cs,
+            z + (axial ? v * side : 0),
+            length,
+            width,
+            1,
+            pitch,
+            yaw,
+          );
+        }
+      }
+    }
+  }
+}
 export function tileFronts(b) {
+  courses(b, 0, 18.4, -3, 7.16, 3.76, 7.16, 11);
+  courses(b, 0, 5.27, 13.48, 10.95, 1.26, 3.82, 6);
+  courses(b, 0, 6.07, 0, 15.6, 3.38, 25.7, 11);
+  for (const x of [-14, 14]) courses(b, x, 5.64, 0, 16, 2.6, 25.7, 10);
   gables(b);
   shades(b);
   for (const s of sides) {
@@ -144,6 +188,20 @@ export function tileFronts(b) {
 
 export function poolMosaic({ panel, box, stamp }) {
   const bolster = new T.CylinderGeometry(1, 1, 1, 10);
+  // The contrasting woven cuffs lie on a continuous roll of fabric.
+  const braid = new T.CylinderGeometry(1, 1, 1, 10, 1, true);
+  for (const a of sides)
+    for (const k of sides) {
+      const x = 26.9 + 3.5 * a,
+        z = 6.705 * k;
+      for (const [dy, tint, r, roll] of [
+        [0, jade, 0.382, 0],
+        [0.004, ivory, 0.305, pi / 4],
+        [0.008, 0x2d8682, 0.216, 0],
+        [0.012, gold, 0.132, pi / 4],
+      ])
+        panel(tint, 3, x, 0.311 + dy, z, r, r, 1, -half, 0, roll);
+    }
   function jewelTile(x, z) {
     panel(jade, 3, x, 0.309, z, 0.146, 0.146, 1, -half, 0, pi / 4);
     panel(0xffc251, 8, x, 0.313, z, 0.074, 0.074, 1, -half);
@@ -157,10 +215,12 @@ export function poolMosaic({ panel, box, stamp }) {
       box(0xffcb61, 19, 31.388, 0.571, z, 0.52, 0.055, 0.762);
       for (const n of sides)
         panel(ivory, 14, 31.388 + n * 0.178, 0.602, z, 0.046, 0.759, 1, -half);
+      panel(jade, 14, 31.388, 0.603, z, 0.17, 0.17, 1, -half, 0, pi / 4);
+      panel(ivory, 14, 31.388, 0.606, z, 0.102, 0.102, 1, -half);
       stamp(bolster, ivory, 14, 32.44, 0.688, z, 0.146, 0.688, 0.146, half);
       for (const n of sides)
         stamp(
-          bolster,
+          braid,
           0x2d8682,
           14,
           32.44,
@@ -202,7 +262,7 @@ export function salonPainting(b, id, x, y, z, w, s) {
         r,
         r + 0.031,
       );
-      box(
+      b.post(
         tint,
         8,
         x + a * (w * 0.5 + inset),
@@ -270,7 +330,6 @@ const leg = new T.LatheGeometry(
     [0.082, 0.067],
     [0.046, 0.128],
     [0.079, 0.245],
-    [0.067, 0.326],
     [0.091, 0.414],
   ].map(([r, h]) => new T.Vector2(r, h)),
   6,
@@ -292,9 +351,9 @@ export function carvedArms({ box, stamp }, u, z, dir) {
 function swag(radius, drop) {
   const v = [],
     idx = [];
-  for (let i = 0; i <= 64; i++) {
-    const t = (i % 8) / 8,
-      a = (i * pi) / 32,
+  for (let i = 0; i <= 48; i++) {
+    const t = (i % 6) / 6,
+      a = (i * pi) / 24,
       y = drop * 4 * t * (t - 1),
       r = radius * (1 - 0.056 * 4 * t * (1 - t));
     v.push(
@@ -511,6 +570,49 @@ const drape = new T.LatheGeometry(
 );
 const braiding = new T.CylinderGeometry(1, 1, 1, 9, 1, true);
 export function suiteDrapes({ box, stamp, panel }) {
+  // Folded damask at the foot of the bed, with a woven bullion border.
+  panel(0xf4d6ab, 22, -17.5, 1.072, -8.966, 3.608, 0.633, 1, -half);
+  for (const k of sides) {
+    panel(
+      0x782e39,
+      14,
+      -17.5,
+      1.076,
+      -8.966 + k * 0.254,
+      3.609,
+      0.061,
+      1,
+      -half,
+    );
+    panel(gold, 8, -17.5, 1.08, -8.966 + k * 0.243, 3.611, 0.012, 1, -half);
+  }
+  for (let j = -3; j <= 3; j++) {
+    stamp(
+      estrella,
+      ochre,
+      8,
+      -17.5 + j * 0.482,
+      1.083,
+      -8.966,
+      0.172,
+      0.172,
+      1,
+      -half,
+    );
+    panel(
+      ruby,
+      14,
+      -17.5 + j * 0.482,
+      1.087,
+      -8.966,
+      0.102,
+      0.102,
+      1,
+      -half,
+      0,
+      pi / 4,
+    );
+  }
   for (const k of sides) {
     for (let j = 0; j < 3; j++) {
       const x = -17.5 + k * (1.56 + 0.136 * j),

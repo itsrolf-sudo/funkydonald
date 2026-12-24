@@ -6,7 +6,47 @@ import { washington } from "../src/dc.js";
 const W = 160,
   D = 112,
   H = 24;
+// Project the static triangles along two directions. Store the height
+// of the nearest surface over the floor and the first blocker looking
+// back towards the sun. Three samples per axis resolve thin chair legs.
+const floorMaps = [];
+const sw = (W * 2 - 2) * 3, sh = (D * 2 - 2) * 3;
+function floorDepth(dc) {
+  const sx = (sw - 6) / (dc ? 32 : 42), sz = (sh - 6) / (dc ? 18 : 24);
+  const ceiling = new Uint8Array(sw * sh).fill(255);
+  const sunlight = new Uint8Array(sw * sh).fill(255);
+  floorMaps.push(ceiling, sunlight);
+  function triangle(a, b, c, target, slope) {
+    const ax = (a.x - (a.y - 0.04) * 0.294 * slope) * sx + sw / 2 - 0.5;
+    const az = (a.z + (a.y - 0.04) * slope) * sz + sh / 2 - 0.5;
+    const bx = (b.x - a.x - (b.y - a.y) * 0.294 * slope) * sx;
+    const bz = (b.z - a.z + (b.y - a.y) * slope) * sz;
+    const cx = (c.x - a.x - (c.y - a.y) * 0.294 * slope) * sx;
+    const cz = (c.z - a.z + (c.y - a.y) * slope) * sz;
+    const det = bx * cz - bz * cx;
+    if (Math.abs(det) < 1e-7) return;
+    const x0 = Math.max(0, Math.ceil(ax + Math.min(0, bx, cx)));
+    const x1 = Math.min(sw - 1, Math.floor(ax + Math.max(0, bx, cx)));
+    const z0 = Math.max(0, Math.ceil(az + Math.min(0, bz, cz)));
+    const z1 = Math.min(sh - 1, Math.floor(az + Math.max(0, bz, cz)));
+    for (let z = z0; z <= z1; ++z)
+      for (let x = x0; x <= x1; ++x) {
+        const s = ((x - ax) * cz - (z - az) * cx) / det;
+        const t = ((z - az) * bx - (x - ax) * bz) / det;
+        if (s < 0 || t < 0 || s + t > 1) continue;
+        const h = a.y + s * (b.y - a.y) + t * (c.y - a.y);
+        if (h <= 0.095) continue;
+        const i = z * sw + x;
+        target[i] = Math.min(target[i], Math.round(h * 50));
+      }
+  }
+  return (a, b, c) => {
+    triangle(a, b, c, ceiling, 0);
+    triangle(a, b, c, sunlight, 1 / 0.261);
+  };
+}
 for (const dc of [true, false]) {
+  const trace = floorDepth(dc);
   const data = new Uint8Array(W * D * H);
   const scene = new T.Scene();
   const site = (dc ? washington : estate)(scene, (m) => m);
@@ -32,6 +72,7 @@ for (const dc of [true, false]) {
       Math.max(a.z, b.z, c.z) < -16
     )
       return;
+    if (flag !== 2 && lo < 4.2) trace(a, b, c);
     // Ignore the ground and fine surface ornament. Sample the other
     // triangles at a higher frequency than the lighting grid.
     const steps = Math.max(
@@ -98,3 +139,4 @@ for (const dc of [true, false]) {
   });
   process.stdout.write(data);
 }
+for (const channel of floorMaps) process.stdout.write(channel);

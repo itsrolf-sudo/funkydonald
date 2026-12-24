@@ -120,13 +120,16 @@ void main(){
      float phase=max(0.,mu);
      phase*=phase;
      vec3 shaft=(dc?vec3(1.,.884,.705):vec3(1.,.814,.569))*
-        (.0048+.016*phase*phase*phase)*(1.-evening);
+        (.00413+.0231*phase*phase*phase)*(1.-evening);
      vec3 lampFog=vec3(.00256,.00156,.00083)*(1.+.44*evening);
      vec3 skyFog=vec3(.0006,.00075,.00093)*(1.-evening);
      for(int i=0;i<6;i++){
-       vec3 uv=(cp+segment*((float(i)+jitter)/6.)).xzy/vec3(48.,32.,12.)+vec3(.5,.5,dc?.0208333:.5208333);
+       // The last four layers of each half are floor tiles. Keep
+       // volumetric scattering in the continuous part of the field.
+       vec3 uv=(cp+segment*((float(i)+jitter)/6.)).xzy/vec3(48.,32.,12.)+vec3(.5,.5,0.);
+       uv.z=clamp(uv.z,.5/48.,19.5/48.)+(dc?0.:.5);
        vec4 f=texture(roomLight,uv);
-       glow+=(lampFog*f.g*f.g+shaft*f.a+skyFog*f.b*f.b)*(.47+.53*f.r);
+       glow+=(lampFog*f.g*f.g+shaft*f.a*(.785+.68*f.a)+skyFog*f.b*f.b)*(.39+.61*f.r);
      }
      gl_FragColor=vec4(glow*end/6.,exp(-.00215*end));
      return;

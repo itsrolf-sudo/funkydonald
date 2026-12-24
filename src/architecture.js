@@ -83,8 +83,20 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   vec3 local=p-(dc?vec3(56.,2.,-108.):vec3(54.,1.,64.));
   vec3 edge=abs(local-vec3(0.,2.75,0.));
   if(edge.x>23.8 || edge.z>15.8 || edge.y>2.925)return radiance;
-  vec3 uv=(local+n*.175).xzy/vec3(48.,32.,12.)+vec3(.5,.5,dc?.0208333:.5208333);
-  uv.z=clamp(uv.z,dc?.01042:.51042,dc?.48958:.98958);
+  // Twenty full volume layers plus four finer floor quadrants in the
+  // same allocation. Both paths share a single trilinear lookup.
+  vec3 uv=(local+n*.175).xzy/vec3(48.,32.,12.)+vec3(.5,.5,0.);
+  uv.z=clamp(uv.z,.5/48.,19.5/48.);
+  bool deck=n.y>.86 && local.y<.093 && local.y>-.05;
+  if(deck){
+    vec2 floorUV=local.xz/(dc?vec2(16.,9.):vec2(21.,12.))+1.;
+    if(all(lessThan(abs(floorUV-1.),vec2(1.)))){
+      vec2 tile=floor(floorUV);
+      uv.xy=(vec2(1.)+fract(floorUV)*vec2(158.,110.))/vec2(160.,112.);
+      uv.z=(20.5+tile.x+2.*tile.y)/48.;
+    }
+  }
+  uv.z+=dc?0.:.5;
   vec4 probe=texture(roomLight,uv);
   float wall=max(abs(local.x)-(dc?15.95:20.96),abs(local.z)-(dc?8.95:11.94));
   float inside=(1.-smoothstep(-.47,.08,wall))*(1.-smoothstep(dc?4.33:4.75,dc?4.55:5.,local.y));
@@ -94,15 +106,15 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   // Ochre limestone in the villa, cool pearl and parquet in Washington.
   vec3 bounce=mix(dc?vec3(.15,.105,.079):vec3(.182,.102,.048),
                   dc?vec3(.091,.111,.151):vec3(.068,.079,.112),facing);
-  float warm=probe.g*probe.g*(1.+evening*.37);
+  float warm=probe.g*probe.g*(.934+evening*.453);
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
   vec3 dir=normalize(vec3(.294,.261,-1.));
   // The tall panes act as a cool area source above the warm sun patch.
   // A shallower angle catches the illuminated return of the jamb.
-  float side=clamp(abs(n.z)+.53*abs(n.x),0.,1.);
+  float side=min(1.,abs(n.z)+.53*abs(n.x));
   vec3 windowKey=(dc?vec3(3.08,2.39,1.69):vec3(3.31,2.25,1.29))*
-                 sun*(.119+max(0.,dot(n,dir)));
+                 sun*(.122+max(0.,dot(n,dir)))*(deck?1.32:1.07);
   // Pearl plaster bounces more cool sky, warm stucco absorbs blue.
   vec3 lampTint=dc?vec3(1.42,.972,.593):vec3(1.68,.907,.371);
   // Cornices receive the reflected floor colour. Pale daylight from the
@@ -112,7 +124,7 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float east=(dc?0.:smoothstep(15.,20.,local.x)*max(n.x,0.));
   float reveal=max(n.z*sign(local.z),east);
   vec3 fill=bounce+skylight*(.433+.431*facing+.182*side+.445*reveal);
-  vec3 lit=mix(radiance,.453*radiance+base*(fill+windowKey),inside);
+  vec3 lit=mix(radiance,.427*radiance+base*(fill+windowKey),inside);
   // Light reflected by the terrace under the porticoes, most visible
   // on downward-facing cornices and lintels in shade.
   lit+=base*(1.-inside)*fade*(1.-evening)*(.126-.097*n.y)*

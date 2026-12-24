@@ -260,6 +260,7 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
   const overview = clusters.length > 12 ? new T.Box3() : null;
   for (const cell of clusters) {
     cell.items = null;
+    cell.offset = 0;
     // Includes the slight swaying of dinner guests and the near clip margin.
     cell.box.expandByScalar(0.13);
     if (extent) extent.union(cell.box);
@@ -285,6 +286,7 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
       hidden = false;
     }
     let changed = first ? 0 : clusters.length;
+    let tail = first ? clusters.length : 0;
     first = false;
     for (let i = 0; i < clusters.length; i++) {
       const cell = clusters[i];
@@ -303,25 +305,31 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
       }
       if (on !== cell.visible) {
         if (i < changed) changed = i;
+        tail = i + 1;
         cell.visible = on;
       }
     }
     if (changed === clusters.length) return;
+    // Cache the packed offset in indices or instances. It is identical
+    // across the matrix, colour and finish streams despite their strides.
+    // A pan often trades equal-sized cells. In that case the untouched
+    // tail is already at the correct offset and need not be uploaded.
+    const head = clusters[changed].offset;
+    const oldTail = tail < clusters.length ? clusters[tail].offset : -1;
     let count = 0;
     for (const { slices, attr } of streams) {
-      // The visible prefix up to the first changed cell already matches
-      // the GPU copy. Rewrite only the suffix that moved.
-      let n = 0;
-      for (let i = 0; i < changed; i++)
-        if (clusters[i].visible)
-          n += facing ? clusters[i].count * attr.itemSize : slices[i].length;
-      const start = n;
-      for (let i = changed; i < clusters.length; i++)
-        if (clusters[i].visible) {
+      const start = head * attr.itemSize;
+      let n = start, reuse = false;
+      for (let i = changed; i < clusters.length; i++) {
+        if (i === tail && n === oldTail * attr.itemSize) {
+          reuse = true;
+          break;
+        }
+        const cell = clusters[i];
+        cell.offset = n / attr.itemSize;
+        if (cell.visible) {
           if (facing) {
-            const from = n,
-              cell = clusters[i],
-              group = slices[i];
+            const group = slices[i];
             if (cell.visible === cell.present) {
               attr.array.set(group.full, n);
               n += group.full.length;
@@ -333,13 +341,13 @@ function cellsFor(mesh, offset, cellSize, guard, extent) {
                   n += part.indices.length;
                 }
               }
-            cell.count = (n - from) / attr.itemSize;
             continue;
           }
           attr.array.set(slices[i], n);
           n += slices[i].length;
         }
-      count = n / attr.itemSize;
+      }
+      count = reuse ? cachedCount : n / attr.itemSize;
       if (n > start) {
         // A hidden mesh can miss an upload. Preserve earlier dirty
         // ranges until Three has actually submitted them.
@@ -446,6 +454,10 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
   const arc = 0.048 + guard * 0.08;
   const cosHalf = Math.cos(0.5 * arc);
   let ceiling = Infinity;
+  let wideX = 0, wideY = 0;
+  function padded(scale) {
+    return 1 / Math.tan(Math.min(1.569, Math.atan(1 / scale) + arc));
+  }
   const active = [];
   // Only the planes cutting this district need testing on individual
   // cells. The enclosing extent already includes their sway margins.
@@ -524,13 +536,15 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
     ceiling = visibleHeight;
     eye.copy(camera.position);
     rotation.copy(camera.quaternion);
-    projection.copy(camera.projectionMatrix);
-    view.copy(projection);
-    // Add a guard angle to each side of the symmetric perspective lens.
-    for (const i of [0, 5]) {
-      const half = Math.atan(1 / projection.elements[i]);
-      view.elements[i] = 1 / Math.tan(Math.min(1.569, half + arc));
+    // The eye moves more often than the field of view changes.
+    if (!wideX || !projection.equals(camera.projectionMatrix)) {
+      projection.copy(camera.projectionMatrix);
+      wideX = padded(projection.elements[0]);
+      wideY = padded(projection.elements[5]);
     }
+    view.copy(projection);
+    view.elements[0] = wideX;
+    view.elements[5] = wideY;
     cone.setFromProjectionMatrix(view.multiply(camera.matrixWorldInverse));
     cuts.length = 0;
     for (const plane of cone.planes) {
@@ -577,6 +591,10 @@ function streetView(camera, walls, batches, guard, extent, trackVisibility) {
         continue;
       w.b = lower(w.y - eye.y + guard, d);
       w.t = upper(w.top - eye.y - guard, d);
+      // Apply the same conservative interval test vertically. Low
+      // partitions cannot screen a whole batch above their envelope.
+      if (b.y < w.y + Math.min(0, w.b * far) ||
+          a.y > w.top + Math.max(0, w.t * far)) continue;
       active.push(w);
     }
     for (let i = 0; i < batches.length; i++) {

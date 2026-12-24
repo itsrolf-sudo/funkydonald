@@ -108,10 +108,9 @@ const hedge = boxwood();
 const globe = lathe(
   [
     [0, -1],
-    [0.69, -0.78],
-    [0.99, -0.23],
-    [0.987, 0.36],
-    [0.65, 0.82],
+    [0.755, -0.657],
+    [1.023, 0.071],
+    [0.727, 0.717],
     [0, 1],
   ],
   8,
@@ -317,22 +316,21 @@ const rail = seatRail(true),
   slat = seatRail(false);
 const boss = lathe(
   [
-    [0.036, 0],
-    [0.047, 0.014],
+    [0.052, 0],
     [0, 0.039],
   ],
-  6,
+  5,
 );
 // Ruffled stamens around a warm heart. Alternating petal heights and
 // rolled outer edges catch direct light even from a grazing view.
 function roseCup() {
-  const xyz = [0, 0.172, 0],
+  const xyz = [0, 0.118, 0],
     indices = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i * tau) / 9,
-      r = i % 2 ? 0.82 : 1;
-    xyz.push(Math.cos(a) * r, 0.41 + 0.29 * (i % 2), Math.sin(a) * r);
-    indices.push(0, ((i + 1) % 9) + 1, i + 1);
+  for (let i = 0; i < 10; i++) {
+    const a = (i * tau) / 10,
+      r = i % 2 ? 0.71 : 1;
+    xyz.push(Math.cos(a) * r, 0.37 + 0.36 * (i % 2), Math.sin(a) * r);
+    indices.push(0, ((i + 1) % 10) + 1, i + 1);
   }
   const g = new T.BufferGeometry()
     .setAttribute("position", new T.Float32BufferAttribute(xyz, 3))
@@ -396,8 +394,7 @@ const pole = lathe(
   [
     [0.137, -0.01],
     [0.137, 0.085],
-    [0.073, 0.138],
-    [0.048, 0.26],
+    [0.06, 0.164],
     [0.035, 0.94],
     [0.099, 1],
   ],
@@ -414,8 +411,7 @@ const stile = lathe(
 const carriage = lathe(
   [
     [0.166, 0],
-    [0.234, 0],
-    [0.197, 0.042],
+    [0.239, 0.019],
     [0.047, 0.16],
   ],
   4,
@@ -445,8 +441,7 @@ const transom = lathe(
 const postCuff = lathe(
   [
     [0, -0.062],
-    [0.071, -0.062],
-    [0.091, -0.036],
+    [0.088, -0.062],
     [0.145, 0],
   ],
   4,
@@ -623,10 +618,10 @@ export function gardens(parent, instrument, dc, camera, wall) {
           r = 0.509 + seed() * 0.273;
         branches.push([
           x,
-          y - 1.18 + i * 0.053,
+          y - 1.27 + i * 0.101,
           z,
           x + r * u,
-          y - 0.6,
+          y - 0.528,
           z + r * v,
           0.043,
         ]);
@@ -646,18 +641,18 @@ export function gardens(parent, instrument, dc, camera, wall) {
           ],
           [
             x + 0.99 * r * u,
-            y - 0.462,
+            y - 0.564,
             z + 0.99 * r * v,
             a + 0.476,
-            0.28,
-            0.92,
-            1.03 + seed() * 0.11,
-            11,
-            1.066,
+            i % 2 ? 0.49 : 1.94,
+            0.856,
+            (i % 2 ? 0.923 : 0.642) + seed() * 0.159,
+            i % 2 ? 11 : 14,
+            i % 2 ? 1.066 : 0.916,
           ],
         );
       }
-      plant(x, y - 0.532, z, 1.716, 1.74, 14, 3, 0.12, 1.16);
+      plant(x, y - 0.532, z, 1.686, 1.57, 14, 3, 0.199, 1.105);
     } else if (h > 1.75) {
       stamp(pine, dc ? 0xc7d7a8 : 0xd8e3a1, 1, x, 0, z, r, h, r);
       plant(x, h * 0.13, z, r * 2.47, h * 0.51, 12, 2);
@@ -697,7 +692,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
     (seed() - 0.5) * 0.64,
   ]);
   for (const [x, z, h, leaf, lean] of mature) {
-    limb(x, -0.04, z, x + lean, h * 0.47, z, 0.147);
+    limb(x, -0.04, z, x + lean, h * 0.47, z, 0.151);
     wall(x, z, 0.34, 0.34, 2.25);
     stamp(
       crown,
@@ -763,7 +758,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
           0.047 * Math.cos(x * 0.6 + a));
       const ax = x + lean + u * 0.344 - side * 0.093 * v,
         az = z + v * 0.344 + side * 0.093 * u;
-      const by = (0.753 + 0.074 * (i % 2)) * y;
+      const by = (0.724 + 0.091 * (i % 2) + 0.06 * Math.sin(a)) * y;
       const start = 0.231 + 0.038 * i;
       limb(x + (lean * start) / 0.47, h * start, z, ax, by, az, 0.079);
       limb(ax, by, az, x + u * 0.781, y, z + v * 0.781, 0.05);
@@ -792,10 +787,10 @@ export function gardens(parent, instrument, dc, camera, wall) {
           z0,
           yaw + Math.sin(offset + a) * 0.217,
           j === 0 ? 0.353 : 0.128 + j * 0.165,
-          r * (1.183 + 0.136 * j),
+          r * (1.153 + 0.136 * j),
           r * (cherry ? 0.963 + 0.14 * j : 1.018 - 0.089 * j),
           cherry && j < 0 && i % 3 === 1 ? 11 : leaf,
-          0.827 + 0.089 * j + 0.029 * i + seed() * 0.132,
+          0.784 + 0.073 * j + 0.039 * i + seed() * 0.122 + 0.063 * Math.cos(a),
         ]);
       }
       shoots.push([
@@ -818,9 +813,9 @@ export function gardens(parent, instrument, dc, camera, wall) {
           y - r * 0.131,
           tipZ,
           Math.PI * 0.5 - a,
-          2.64 - 0.07 * i,
+          2.494 - 0.06 * i + lean * 0.5,
           r * 0.703,
-          r * (0.646 + 0.038 * i),
+          r * (0.79 + 0.056 * i),
           14,
           0.88,
         ]);
@@ -837,7 +832,40 @@ export function gardens(parent, instrument, dc, camera, wall) {
         ]);
       }
     }
-    plant(x + lean, h * 0.49, z, r * 2.23, h * 0.535, leaf, 3, 0.24);
+    // Shaded lower bloom spurs follow the forks of the cherry scaffold.
+    if (cherry)
+      for (const side of [-1, 1]) {
+        const turn = offset + 0.61 + side * 1.34;
+        const dx = Math.sin(turn) * r * 0.571,
+          dz = Math.cos(turn) * r * 0.571;
+        const y = h * (0.417 + 0.039 * side);
+        limb(x + lean * 0.687, h * 0.323, z, x + lean + dx, y, z + dz, 0.044);
+        shoots.push(
+          [
+            x + lean + dx,
+            y - 0.02,
+            z + dz,
+            turn,
+            0.557,
+            r * 0.754,
+            r * 0.478,
+            14,
+            0.922,
+          ],
+          [
+            x + lean + dx,
+            y + 0.013,
+            z + dz,
+            turn + side * 0.722,
+            1.983,
+            r * 0.543,
+            r * 0.357,
+            11,
+            0.884,
+          ],
+        );
+      }
+    plant(x + lean, h * 0.49, z, r * 2.04, h * 0.511, leaf, 3, 0.24);
     plant(x, 0.013, z, r * 0.81, 0.76, 8, 3);
   }
   // Dressed limestone and a narrow contrasting inlay follow the circular
@@ -883,16 +911,41 @@ export function gardens(parent, instrument, dc, camera, wall) {
       0,
       z,
     );
-    // A border of pointing marble lozenges at the fountain apron.
+    // Compound compass roses point along each approach. Terracotta and
+    // blue majolica at Palm Beach, green marble and brass in Washington.
+    // Each arm is a separate inlay with a thin limestone joint.
+    for (let k = 0; k < 4; k++) {
+      const az = (k * tau) / 4;
+      const cx = x + Math.sin(az) * (rim - 0.851),
+        cz = z + Math.cos(az) * (rim - 0.851);
+      for (let j = 0; j < 8; j++) {
+        const q = az + (j * tau) / 8,
+          small = j % 2,
+          span = small ? 0.161 : 0.241;
+        stamp(
+          lancet,
+          small ? (dc ? 0xd5ad66 : 0xc46a3d) : dc ? 0x38524a : 0x16576a,
+          small ? 4 : 7,
+          cx + span * 0.57 * Math.sin(q),
+          0.016,
+          cz + span * 0.57 * Math.cos(q),
+          small ? 0.302 : 0.486,
+          span / 0.392,
+          1,
+          -Math.PI / 2,
+          q,
+        );
+      }
+    }
     // Keep the DC quadrants open for the planted beds.
     for (let i = 0; i < 16; i++) {
-      if (dc && i % 4 !== 0) continue;
+      if (dc || i % 4 === 0) continue;
       const a = (tau * i) / 16;
-      const stone = i % 4 === 0;
+      const stone = i % 2 === 0;
       const radius = rim - 0.515;
       stamp(
         lancet,
-        stone ? (dc ? 0x475d55 : 0x235566) : 0xb77740,
+        stone ? 0x235566 : 0xb77740,
         stone ? 7 : 0,
         x + radius * Math.sin(a),
         0.014,
@@ -1062,7 +1115,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
     );
   }
   for (const [x, z, r] of plot.pots) {
-    const body = dc ? lime : 0xae603c;
+    const body = dc ? 0xe5d7bd : 0xa55a39;
     stamp(foot, body, 0, x, 0.06, z, r, r, r);
     stamp(neck, body, 0, x, 0.06, z, r, r, r);
     stamp(curl, body, 0, x, 0.06, z, r, r, r);
@@ -1089,22 +1142,41 @@ export function gardens(parent, instrument, dc, camera, wall) {
     }
     // Small white alyssum falls over the raised urns at the portico.
     for (let i = 0; i < 5; i++) {
-      const a = (tau * i) / 5;
+      const a = (tau * i) / 5 + x;
       shoots.push([
         x + 0.39 * r * Math.sin(a),
         0.897 * r,
         z + 0.39 * r * Math.cos(a),
         a,
-        2.51,
-        0.38 * r,
-        (0.179 + 0.175 * seed()) * r,
-        dc ? 3 : i % 2 ? 4 : 8,
+        2.372 + Math.sin(x + a) * 0.206,
+        0.49 * r,
+        (0.279 + 0.24 * seed()) * r,
+        dc ? (i % 2 ? 8 : 3) : i % 2 ? 4 : 8,
         1.076,
       ]);
     }
     box(lime, 0, x, 0.05, z, 0.84 * r, 0.11, 0.84 * r);
     plant(x, 0.764 * r, z, 1.237 * r, 0.936 * r, dc ? 0 : 4, 3, 0.23, 1.04);
     plant(x, 0.743 * r, z, 1.356 * r, 0.585 * r, dc ? 8 : 9, 3, 0.392);
+    // Glossy recurved leaves pushing over the urn lip. These bridge
+    // the upright spears and the trailing strands on the outer face.
+    for (let k = 0; k < 4; k++) {
+      const a = k * 2.39996 + x;
+      stamp(
+        bract,
+        k % 2 ? 0x769044 : 0x447133,
+        8,
+        x + 0.23 * r * Math.sin(a),
+        0.06 + 0.838 * r,
+        z + 0.23 * r * Math.cos(a),
+        r * 0.571,
+        r * 0.29,
+        r * 0.496,
+        0.21 + 0.144 * k,
+        a,
+        0.23 * Math.sin(z + a),
+      );
+    }
     // A taller spear and two arching strands emerge over the rim.
     for (let k = -1; k <= 1; k++) {
       const t = k * 2.4 + x;
@@ -1232,7 +1304,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
         const x = sign * (z > 0 ? 10.82 : 6.22);
         for (const side of [-1, 1]) {
           const px = x + side * 1.79;
-          stamp(trunk, 0x5e5a2e, 2, px, 0.56, z, 0.029, 1.09, 0.029);
+          stamp(twig, 0x5e5a2e, 2, px, 0.56, z, 0.029, 1.09, 0.029);
           stamp(crown, 0xa3b572, 1, px, 1.13, z, 0.33, 0.257, 0.33);
           plant(px, 0.924, z, 0.856, 0.672, side === 1 ? 1 : 0, 4, 0.45, 1.08);
           for (let i = 0; i < 5; i++) {
@@ -1243,14 +1315,20 @@ export function gardens(parent, instrument, dc, camera, wall) {
               bz = z + r * Math.cos(a);
             stamp(
               rose,
-              side === 1 ? 0xffe2ac : 0xd93242,
+              side === 1
+                ? i % 2
+                  ? 0xffd49a
+                  : 0xffefc9
+                : i % 2
+                  ? 0xac1b37
+                  : 0xe74651,
               8,
               bx,
               by,
               bz,
-              0.083,
-              0.097,
-              0.083,
+              0.094 - i * 0.006,
+              0.098,
+              0.094 - i * 0.006,
               1.04 - i * 0.17,
               a,
             );
@@ -1267,8 +1345,8 @@ export function gardens(parent, instrument, dc, camera, wall) {
           a = rotation + i * 2.39996;
         const fold = i * 0.13;
         // Narrow young leaves next to the flower use just the central
-        // crease. Keep the rolled shoulders on the three broad outer leaves.
-        const spear = i >= 3;
+        // crease. Keep the rolled shoulders on the two broad outer leaves.
+        const spear = i >= 2;
         stamp(
           spear ? bract : blade,
           [0x598832, 0x235932, 0x43772b, 0x325b27, 0x688e33, 0xa1b84d][i],
@@ -1362,6 +1440,25 @@ export function gardens(parent, instrument, dc, camera, wall) {
           );
         }
       }
+      // Paired blue-green tesserae flank each pool paver seam.
+      for (let i = 0; i < 6; i++) {
+        if (sign > 0 && i === 0) continue;
+        const dx = 24.612 + i * 0.954;
+        for (const k of [-1, 1])
+          stamp(
+            lancet,
+            i % 2 ? 0x14546a : 0xb46634,
+            7,
+            dx,
+            0.035,
+            sign * (7.934 + k * 0.227),
+            1.12,
+            0.804,
+            1,
+            -Math.PI / 2,
+            k > 0 ? Math.PI : 0,
+          );
+      }
       // A pair of plumbago beds behind the garden arcade framed by
       // the umber of the outer wall. Vary the height of each plume.
       for (let i = 0; i < 16; i++) {
@@ -1381,6 +1478,39 @@ export function gardens(parent, instrument, dc, camera, wall) {
     const north = dc && z > 10 && z < 12 && Math.abs(x) < 13;
     const formal = parterre || north;
     const palms = !dc && horizontal && length > 14;
+    // Upright white floribunda sprays and pink hydrangea infill at
+    // the focal points. Deep tropical borders climb in staggered tiers
+    // behind the crotons, with fans leaning towards the sunlit opening.
+    if (formal || palms) {
+      const pairs = formal ? 2 : 5;
+      for (let i = 0; i < pairs; i++) {
+        const run = ((i - 0.5 * (pairs - 1)) * length) / (pairs + 0.61);
+        const dx = x + run;
+        const dz =
+          z +
+          (palms
+            ? 0.16 * depth * (z < 24 ? 1 : -1)
+            : 0.058 * Math.sin(x + run));
+        const rise =
+          h *
+          (formal ? 1.399 : 1.315) *
+          (0.977 + 0.113 * Math.cos(run * 2.04 + z));
+        for (let k = -1; k <= 1; k++) {
+          const a = k * 1.72 + x * 0.03;
+          shoots.push([
+            dx + 0.098 * k,
+            0.027,
+            dz,
+            a,
+            0.152 + 0.124 * Math.abs(k),
+            rise * (formal ? 0.688 : 0.824),
+            rise * (1 - 0.332 * Math.abs(k)),
+            formal ? (k ? 14 : 11) : k ? 9 : i % 2 ? 7 : 6,
+            1.045 - 0.093 * Math.abs(k),
+          ]);
+        }
+      }
+    }
     const rows = palms ? 2 : Math.max(1, Math.round(depth / (0.77 * h + 0.17)));
     const steps = Math.ceil(length / (h * (palms ? 0.873 : 0.688) + 0.083));
     for (let j = 0; j < rows; j++)
@@ -1402,10 +1532,10 @@ export function gardens(parent, instrument, dc, camera, wall) {
             ? edge
               ? 0.55 + 0.178 * swell
               : north
-                ? 0.889 + 0.236 * swell
-                : 0.799 + 0.196 * swell
+                ? 1.064 + 0.273 * swell
+                : 0.945 + 0.232 * swell
             : palms
-              ? 0.923 + 0.173 * Math.cos(1.433 * t + 0.63 * j)
+              ? 0.948 + 0.211 * Math.cos(1.433 * t + 0.63 * j)
               : rows > 2 && !edge
                 ? 1.162
                 : 0.94);
@@ -1447,18 +1577,21 @@ export function gardens(parent, instrument, dc, camera, wall) {
           px,
           -0.02,
           pz,
-          size * (formal ? 1.33 : 1.25),
-          size * (palms ? (tile === 7 ? 1.22 : tile === 6 ? 1.108 : 0.86) : 1),
+          size * (formal ? 1.245 : 1.217),
+          size * (palms ? (tile === 7 ? 1.193 : tile === 6 ? 0.948 : 0.86) : 1),
           tile,
-          2,
-          dc ? 0.24 : tile === 6 ? 0.186 : 0.435,
+          // Closely spaced ranks share foliage. Keep crossed pairs at
+          // every bed end and stagger the singles down each inner row.
+          rows > 1 && i > 0 && i < steps - 1 && (i + 2 * j) % 3 === 1 ? 1 : 2,
+          dc ? 0.222 : tile === 6 ? 0.186 : 0.421,
+          0.968 + 0.101 * Math.sin(t * 1.27 + u + x) + (edge ? 0.061 : 0),
         );
         if ((i + j) % 3 === 1 && !formal && (i + 2 * j) % 5 !== 0)
           plant(
             px + 0.13,
             -0.01,
             pz - 0.14,
-            size * 1.67,
+            size * 1.58,
             size * 0.65,
             seed() < 0.6 ? 8 : 10,
             1,

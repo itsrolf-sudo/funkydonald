@@ -992,3 +992,95 @@ sets. Stationary CPU times rose by 0.00203 ms outside and 0.00446 ms
 inside. These small timings vary across runs. The test covers scene
 updates and render submissions. GPU shading, full-game frame times and
 mobile thermal limits require measurements on physical devices.
+
+## White House and Mar-a-Lago daylight and materials
+
+[View fourteen architectural studies](./residences-v90.webp). The White House
+is on the left and Mar-a-Lago on the right. These offline EGL views use
+the game geometry, surface shaders, light volumes and reflection captures.
+They omit the dynamic sky, actors, moving water effects, shadow cascades
+and final camera processing. The public [architectural references](#white-house-and-palm-beach-finishes)
+inform both locations. The playable layouts and imagined private rooms
+remain intact.
+
+### A walk through the residences
+
+In Washington, follow the cut stone and narrow bands of paving through
+the north portico. The pediment has recessed joints, with individually
+capped chimneys along the roof. On the other side of the house, caged
+lanterns hang below the balcony. The lighting follows the curve of the
+south columns. Look for the leather folio, stationery and bound books
+in the Oval Office, the upholstered Cabinet Room chairs and the gold
+pendants against the south-facing windows.
+
+In Palm Beach, the roof edges show the pitch of the clay courses and
+the loggia has new glazed collars. Green marble and narrow brass bands
+run through the gallery. The chandeliers have faceted ruby and crystal
+drops. The reception painting, marquetry and folded damask at the foot
+of the bed bring smaller details into the player's line of sight.
+
+The gardens use lower flowering branches, rose standards, dense tropical
+borders, planted urns and tiled pool edges. The fountain bowls have
+sculpted profiles and patinated bands. Wet stone darkens the apron.
+Concentric paving joints now match the direction of the close-range
+surface relief. The lanterns and footings have separate light and shade
+footprints. Both garden plans retain the original 86 collision records.
+The 300 White House and 141 resort wall records and interaction points
+also matched v89.
+
+### How the lighting fits
+
+Two offline projections of the furnished rooms measure the first surface
+above the floor and the first obstruction toward the sun. Nine samples per
+floor texel resolve chair legs and trim. Low objects cast tight shadows,
+while higher furniture produces a broader falloff. The daylight projection
+also accounts for the shape of the panes and rails. The result remains
+static with the architecture. The shader varies its strength with the
+time of day, and moving objects retain their existing shadow maps.
+
+Each residence uses 20 height slices at 25 cm spacing and four tiled
+panels for the floor in its existing 24-slice allocation. This trades
+some detail above the cornices for a finer 316 × 220 floor map per house.
+The shader reads either the floor or the volume in one lookup. Overlapping
+texels keep bilinear samples continuous at the panel boundaries.
+`tools/check-residences.mjs` verifies the overlaps and light range at both
+sites. The six haze samples stay inside the continuous part of the grid.
+The 28 building and six vehicle reflection captures have been rebaked.
+Texture dimensions, live camera count and shadow map allocations are unchanged.
+
+### Matched residence views against v89
+
+Five alternating Node 24 runs of `node tools/profile-landmarks.mjs --motion --json`
+compare v89 (`bf4dadb`) with this pass. Totals cover seven camera setups
+at each residence. Shadow totals include both cascades. The last two
+columns are the median across runs of each moving-camera CPU update
+statistic, in milliseconds. Buffer sizes include geometry and instances.
+
+| Location | Build | Main draws | Main triangles | Shadow draws | Shadow triangles | Buffer bytes | Median ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| White House | v89 | 170 | 157,339 | 130 | 102,751 | 5,267,121 | 0.00765 | 0.20920 |
+| White House | v90 | 170 | 156,200 | 130 | 100,831 | 5,251,563 | 0.00758 | 0.20565 |
+| Mar-a-Lago | v89 | 81 | 222,696 | 67 | 260,492 | 4,930,605 | 0.00615 | 0.14246 |
+| Mar-a-Lago | v90 | 81 | 220,489 | 67 | 252,548 | 4,823,151 | 0.00618 | 0.14570 |
+
+The White House now groups hanging trim with the window bays. Across
+the two locations the main pass submitted 3,346 fewer triangles and the
+two shadow cascades submitted 9,864 fewer, with the same draw counts.
+Individual views vary. The buildings and grounds together used 123,012
+fewer bytes of geometry and instance buffers. The changed texture and
+lighting files add 53,151 bytes on the KTX2 path or 47,041 bytes on the
+WebP path. The bundled script grew by 9,195 bytes before HTTP compression.
+
+The visibility code keeps the previous packed offsets so a pan that
+exchanges equal numbers of objects can leave the rest of a buffer
+untouched. A separate check on the same updated meshes ran 1,792
+Washington and 448 resort frames with and without this optimization.
+The active dynamic buffer checksums agreed. The dirty ranges totaled
+102,100,756 bytes after the change, down from 102,690,666 bytes.
+The residence test covers exchanging, dropping and restoring instances
+of different attribute strides.
+
+The CPU measurements cover the landmark update alone. The changes in
+p95 are under 0.004 ms in both directions and smaller than run-to-run
+variation. Device GPU times, display frame rates and thermal limits still
+require testing on physical desktop and mobile hardware.
