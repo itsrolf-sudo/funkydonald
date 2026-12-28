@@ -269,10 +269,22 @@ export function gardenTrim(instrument) {
       }else if(abs(vTrim-5.)<.45){
         // Frosted seeded glass with a honey-coloured edge and a white
         // flame core. The heat stays in the existing HDR radiance pass.
-        float core=.4+.6*abs(dot(normal,normalize(vViewPosition)));
-        vec3 amber=mix(vec3(1.,.369,.075),vec3(1.,.781,.41),core*core);
-        totalEmissiveRadiance+=amber*core*core*(1.39+gardenEvening*6.);
-        roughnessFactor=.24-.124*core;
+        vec2 pane=diffuseColor.rg;
+        float facing=abs(dot(normal,normalize(vViewPosition)));
+        vec2 xy=vec2(abs(pane.x-.5),pane.y-.421);
+        float radius=dot(xy,xy*vec2(2.46,4.1));
+        // Inset leaded diamonds across the lower light, straight bars
+        // in the fan above. Subpixel rails dissolve on distant lamps.
+        float lead=abs(abs(xy.y)+.629*xy.x-.282);
+        if(pane.y>.726)lead=.69*abs(xy.x-.219);
+        float pixel=clamp(fwidth(pane.y),.003,.134);
+        float mask=smoothstep(.003,.012+pixel,lead);
+        mask=mix(mask,1.,smoothstep(.029,.092,pixel));
+        float core=(.42+.58*facing)*(1.-min(.71,radius));
+        vec3 amber=mix(vec3(1.,.413,.124),vec3(1.,.811,.482),core);
+        diffuseColor.rgb=mix(vec3(.041,.036,.029),amber*.69,mask);
+        totalEmissiveRadiance+=amber*core*(.73+core)*mask*(1.39+gardenEvening*6.);
+        roughnessFactor=.29-.13*core;
       }else if(vTrim>2.5 && vTrim<4.5){
         float brass=step(3.5,vTrim);
         float tilt=.5+.5*n.y;

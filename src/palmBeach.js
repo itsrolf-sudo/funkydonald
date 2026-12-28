@@ -112,6 +112,33 @@ function voussoir(inner, outer, angle, depth) {
   for (let i = 0; i < 5; i++) idx.push(i, i + 1, i + 6, i + 6, i + 1, i + 7);
   return surface(p, idx);
 }
+// The double-edged tiled archivolt fits the spring points of the
+// existing arcade. Each cusp shares its end vertex with its neighbour.
+function cuspedBand(n, width, setback) {
+  const p = [],
+    idx = [];
+  for (let i = 0; i <= n * 4; i++) {
+    const a = (i * pi) / (n * 4),
+      t = 1 - ((i % 4) - 2) ** 2 / 4;
+    const r = 1 - setback - 0.085 * (1 - Math.sqrt(t));
+    for (const d of [r - width, setback ? r : 1])
+      p.push(d * Math.cos(a), d * Math.sin(a), 0.026 * (1 - t));
+    if (i) {
+      const j = 2 * i;
+      idx.push(j - 2, j - 1, j, j, j - 1, j + 1);
+    }
+  }
+  return surface(p, idx);
+}
+// A short return on the back keeps the trim visible while emerging
+// from the dark arcade. The shadow side slopes into the masonry.
+const reveal = cuspedBand(11, 0.08, 0);
+const edge = reveal.attributes.position;
+for (let j = 0; j < edge.count; j++) edge.setZ(j, j % 2 ? -0.17 : edge.getZ(j));
+reveal.setIndex(Array.from(reveal.index.array).reverse());
+reveal.computeVertexNormals();
+const zellige = cuspedBand(11, 0.061, 0),
+  giltEdge = cuspedBand(11, 0.019, 0.061);
 export function portals(b) {
   const { box, stamp, panel } = b;
   for (const face of sides) {
@@ -123,6 +150,27 @@ export function portals(b) {
       rise = front ? 1 : 0.94,
       stone = voussoir(r, r + 0.244, pi / 30 - 0.002, 0.124);
     for (const x of front ? [-3.3, 0, 3.3] : [-4.43, 4.43]) {
+      // Scalloped green faience edged with a slender gilt bead.
+      stamp(reveal, bronze, 20, x, y, z + 0.036 * face, r, r * rise, 1, 0, yaw);
+      stamp(zellige, jade, 3, x, y, z + 0.036 * face, r, r * rise, 1, 0, yaw);
+      stamp(giltEdge, honey, 8, x, y, z + 0.036 * face, r, r * rise, 1, 0, yaw);
+      for (let k = 1; k < 11; k++) {
+        const a = (k * pi) / 11;
+        stamp(
+          jewel,
+          gold,
+          8,
+          x + r * 0.913 * Math.cos(a),
+          y + r * 0.913 * rise * Math.sin(a),
+          z + 0.065 * face,
+          0.042,
+          0.071,
+          0.037,
+          0,
+          yaw,
+          face * (a - half),
+        );
+      }
       // A recessed dark fillet below each course makes the carving read edge-on.
       stamp(
         cove,
@@ -379,6 +427,21 @@ export function belvedere(b) {
       for (const y of [9.9, 12.28]) {
         panel(honey, 20, ...point(u, y, 3.247), 0.844, 0.054, 1, 0, yaw);
       }
+      // Deep-turquoise fanlight infill with a shell motif, visible
+      // through the shadow of the projecting observation balcony.
+      panel(jade, 3, ...point(u, 11, 3.22), 1.158, 0.208, 1, 0, yaw);
+      stamp(
+        cross,
+        coralLight,
+        20,
+        ...point(u, 11, 3.239),
+        0.309,
+        0.195,
+        0.09,
+        0,
+        yaw,
+      );
+      panel(gold, 8, ...point(u, 11, 3.269), 0.118, 0.118, 1, 0, yaw, pi / 4);
       // Glazed cobalt accents on the ashlar above each opening.
       stamp(
         fan,
@@ -430,11 +493,11 @@ export function belvedere(b) {
         );
       }
       panel(bronze, 20, ...point(u, 10.999, 3.2), 1.342, 0.259, 1, 0, yaw);
-      for (let j = -1; j <= 1; j++)
+      for (const j of sides)
         panel(
           fossil,
           20,
-          ...point(u + j * 0.405, 10.999, 3.21),
+          ...point(u + j * 0.435, 10.999, 3.227),
           0.18,
           0.18,
           1,
@@ -501,7 +564,7 @@ const pearl = spire(
   [
     [0.042, 0],
     [0.156, 0.149],
-    [0.119, 0.303],
+
     [0.116, 0.36],
     [0.059, 0.424],
   ],
@@ -514,6 +577,8 @@ const fan = surface(
   ],
   [7, 1, 0, 7, 2, 1, 7, 3, 2, 7, 4, 3, 7, 5, 4, 7, 6, 5],
 );
+const verde = new T.RingGeometry(0.937, 1.0135, 4),
+  mosaicLine = new T.RingGeometry(0.88, 0.903, 4);
 export function carvedHall(b) {
   const { stamp, panel } = b;
   for (const s of sides) {
@@ -545,6 +610,9 @@ export function carvedHall(b) {
       stamp(pearl, bronze, 8, 6.108 * s, 2.158, z, 0.51, 0.881, 0.51);
     }
     for (const z of [-8, 0, 8]) {
+      // A fretted transom picks up the profile of the outer arcade.
+      // Keep its low point above the enamel room signs.
+      stamp(giltEdge, gold, 8, s * 6.575, 3.77, z, 1.33, 0.704, 0.72, 0, yaw);
       // Leave the enamel room labels in the central band visible.
       stamp(fan, walnut, 18, s * 6.76, 3.727, z, 1.47, 0.719, 0.44, 0, yaw);
       stamp(fan, jade, 3, s * 6.739, 3.728, z, 1.382, 0.659, 0.459, 0, yaw);
@@ -567,6 +635,38 @@ export function carvedHall(b) {
       }
     }
     for (const z of [-4, 4]) {
+      // Paired gilded palm fronds form a console below the triptych.
+      for (const j of sides) {
+        stamp(
+          foliate,
+          gold,
+          8,
+          s * 6.717,
+          1.335,
+          z + j * 0.257,
+          0.974,
+          1.058,
+          1.24,
+          0,
+          yaw,
+          -s * j * 0.622,
+        );
+        stamp(
+          draped,
+          honey,
+          8,
+          s * 6.732,
+          1.681,
+          z + j * 0.315,
+          0.341,
+          0.601,
+          0.484,
+          0,
+          yaw,
+        );
+      }
+      stamp(pendant, bronze, 8, s * 6.744, 1.681, z, 0.58, 0.91, 0.694, 0, yaw);
+      stamp(pendant, gold, 8, s * 6.707, 1.677, z, 0.391, 0.807, 0.744, 0, yaw);
       // Three miniature panes reflect the warm lamps on each side.
       for (const j of [-1, 0, 1]) {
         panel(
@@ -600,8 +700,34 @@ export function carvedHall(b) {
     for (let i = -5; i <= 5; i++) {
       const x = s * 4.173,
         z = i * 2.027;
-      stamp(bloom, 0x763824, 7, x, 0.036, z, 0.711, 0.711, 0.01, -half);
-      stamp(bloom, 0xefbe70, 8, x, 0.038, z, 0.635, 0.635, 0.01, -half);
+      // Interlocking Carrara and verde lozenges under the pier bays.
+      // Four shared corners make continuous mitres without overlapping strips.
+      stamp(verde, jade, 2, x, 0.034, z, 1, 1, 1, -half);
+      stamp(mosaicLine, 0xc58d58, 2, x, 0.034, z, 1, 1, 1, -half);
+      stamp(
+        i % 2 ? cross : bloom,
+        0x763824,
+        7,
+        x,
+        0.036,
+        z,
+        0.711,
+        0.711,
+        0.01,
+        -half,
+      );
+      stamp(
+        i % 2 ? cross : bloom,
+        0xefbe70,
+        8,
+        x,
+        0.038,
+        z,
+        0.635,
+        0.635,
+        0.01,
+        -half,
+      );
       stamp(cross, jade, 2, x, 0.04, z, 0.513, 0.513, 0.01, -half, 0, pi / 4);
       stamp(cross, coralLight, 2, x, 0.042, z, 0.319, 0.319, 0.01, -half);
     }
@@ -821,6 +947,19 @@ const spray = surface(
   ],
   [0, 5, 1, 1, 5, 4, 1, 4, 2, 4, 3, 2],
 );
+// Cupped corollas with folded outer petals, viewed from above the
+// desk as well as from the entrance. Wrap the edges around the bud.
+const flower = (() => {
+  const p = [0, 0, -0.344],
+    idx = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i * pi) / 6,
+      r = i % 2 ? 0.643 : 1;
+    p.push(r * Math.cos(a), r * Math.sin(a), i % 2 ? 0.204 : 0.587);
+    idx.push(0, i + 1, ((i + 1) % 12) + 1);
+  }
+  return surface(p, idx);
+})();
 function posy({ stamp }, x, y, z, scale) {
   stamp(cupola, jade, 3, x, y, z, scale, scale, scale);
   for (let i = 0; i < 9; i++) {
@@ -840,6 +979,34 @@ function posy({ stamp }, x, y, z, scale) {
       Math.sin(i * 1.37) * 0.78,
     );
     if (i > 5) continue;
+    const petal = i % 2 ? 0xc63748 : 0xffc298;
+    stamp(
+      flower,
+      petal,
+      22,
+      x + 0.212 * scale * Math.sin(a),
+      y + scale * (1.032 - 0.043 * i),
+      z + 0.212 * scale * Math.cos(a),
+      0.174 * scale,
+      0.169 * scale,
+      0.149 * scale,
+      -0.965 + 0.098 * i,
+      a,
+      i,
+    );
+    stamp(
+      jewel,
+      gold,
+      8,
+      x + 0.258 * scale * Math.sin(a),
+      y + scale * (1.107 - 0.048 * i),
+      z + 0.258 * scale * Math.cos(a),
+      0.048 * scale,
+      0.081 * scale,
+      0.046 * scale,
+      0,
+      a,
+    );
     stamp(
       jewel,
       i % 2 ? garnet : coralLight,
@@ -847,9 +1014,9 @@ function posy({ stamp }, x, y, z, scale) {
       x + 0.21 * scale * Math.sin(a),
       y + scale * (1.023 - 0.043 * i),
       z + 0.21 * scale * Math.cos(a),
-      0.14 * scale,
-      0.124 * scale,
-      0.147 * scale,
+      0.109 * scale,
+      0.076 * scale,
+      0.092 * scale,
       0,
       a,
     );
@@ -1043,6 +1210,79 @@ export function suites(b) {
         );
       }
     }
+  }
+  // The shell above the padded tester is assembled from fluted
+  // lobes, each tipped in bronze, on a deep walnut ground.
+  stamp(fan, walnut, 18, -17.5, 2.407, -11.37, 1.666, 0.569, 0.641);
+  stamp(fan, gold, 8, -17.5, 2.402, -11.328, 1.578, 0.512, 0.656);
+  stamp(fan, garnet, 22, -17.5, 2.399, -11.301, 1.497, 0.473, 0.689);
+  for (let i = -4; i <= 4; i++) {
+    const a = i * 0.316;
+    stamp(
+      foliate,
+      i % 2 ? honey : gold,
+      8,
+      -17.5 + 1.039 * Math.sin(a),
+      2.41,
+      -11.161,
+      0.619,
+      0.819 * Math.cos(a) + 0.026,
+      0.442,
+      0,
+      0,
+      -a * 0.653,
+    );
+  }
+  stamp(bloom, bronze, 8, -17.5, 2.316, -11.114, 0.327, 0.308, 0.42);
+  stamp(
+    cross,
+    gold,
+    8,
+    -17.5,
+    2.316,
+    -11.051,
+    0.264,
+    0.249,
+    0.36,
+    0,
+    0,
+    pi / 4,
+  );
+  stamp(jewel, jade, 3, -17.5, 2.316, -11.012, 0.076, 0.127, 0.097);
+  // Wall-mounted linen shades add two points of light beside the
+  // reception painting. No dynamic lights are allocated for fixtures.
+  for (const k of sides) {
+    const u = 10.49 + 2.052 * k;
+    stamp(jewel, bronze, 8, u, 2.512, 4.21, 0.147, 0.593, 0.163);
+    stamp(pearl, bronze, 8, u, 2.184, 4.461, 0.794, 1, 0.794);
+    box(gold, 8, u, 2.376, 4.324, 0.065, 0.079, 0.33);
+    stamp(drink, 0xffdea2, 9, u, 2.714, 4.461, 0.174, 0.478, 0.174);
+    for (const j of sides) {
+      stamp(
+        drink,
+        gold,
+        8,
+        u,
+        2.714 + 0.232 * j,
+        4.461,
+        j === 1 ? 0.179 : 0.14,
+        0.035,
+        j === 1 ? 0.179 : 0.14,
+      );
+      stamp(
+        lime,
+        honey,
+        8,
+        u,
+        2.714 + 0.245 * j,
+        4.461,
+        j === 1 ? 0.165 : 0.129,
+        j === 1 ? 0.165 : 0.129,
+        1,
+        -j * half,
+      );
+    }
+    stamp(jewel, gold, 8, u, 2.17, 4.461, 0.044, 0.197, 0.044);
   }
   // Embroidered throw with a wide scalloped silk braid and concentric
   // blossoms. Gold piping follows the tester across the top.

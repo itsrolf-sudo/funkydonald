@@ -10,7 +10,11 @@ from scipy.ndimage import gaussian_filter as blur, map_coordinates, shift
 occupancy = subprocess.check_output(["node","tools/residence-probes.mjs"])
 count=2*24*112*160
 volumes=np.frombuffer(occupancy,np.uint8,count=count).reshape(2,24,112,160)
-depths=np.frombuffer(occupancy,np.uint8,offset=count).reshape(2,2,666,954)
+size=666*954
+depths=np.frombuffer(occupancy,np.uint8,count=4*size,offset=count).reshape(2,2,666,954)
+light_maps=np.frombuffer(occupancy,np.dtype([('position','<f4',(3,)),('height','u1',(666,954))]),
+                         offset=count+4*size)
+assert len(light_maps)==29
 y,z,x = np.ogrid[0:24,0:112,0:160]
 x,z,y = ((x+.5)*.3-24).astype('f'), ((z+.5)/3.5-16).astype('f'), ((y+.5)*.25-.25).astype('f')
 output=[]
@@ -76,32 +80,40 @@ for i, solid in enumerate(volumes):
         d=((x-a)**2+(y-b)**2+(z-c)**2)/(radius*radius)
         warm[:]+=transmit(a,b,c,scale*np.maximum(1/(1+d)-.044,0),max(.23,radius*.35))
     apertures=[]
-    def window(a,b,c,w,h,daylight=1,casts=True):
+    # Rotate the projected ray into the local frame of the five tangent
+    # sashes in the Oval Office. The sun vector stays fixed in world space.
+    def pane(X,Y,Z,a,b,c,yaw):
+        cs,sn=np.cos(yaw),np.sin(yaw)
+        depth=((Z-c)*cs+(X-a)*sn)/(cs-.294*sn)
+        return (X-a+.294*depth)/cs,Y-b+.261*depth,depth
+    def window(a,b,c,w,h,daylight=1,casts=True,yaw=0):
         # Irradiance of a tall area source and a fenestration mask sheared
         # along the game's fixed directional sun through the room.
         distance=np.maximum(abs(z-c)-.22,0)
         length=(x-a)**2+.9*(y-b)**2+.45*distance**2
         sky[:]+=transmit(a,b,c,daylight*np.maximum(0,1/(1+.22*length)-.14),.43,w,h)
         if not casts: return
-        apertures.append((a,b,c,w,h))
-        depth=z-c
-        sx=x+.294*depth-a
-        sy=y+.261*depth-b
+        apertures.append((a,b,c,w,h,yaw))
+        sx,sy,depth=pane(x,y,z,a,b,c,yaw)
         edge=np.clip((w*.5-abs(sx))*6+.5,0,1)*np.clip((h*.5-abs(sy))*6+.5,0,1)
         sash=np.minimum(abs(sy-h/6),abs(sy+h/6))
         bars=(.29+.71*np.clip(abs(sx)*6.5,0,1))*(.39+.61*np.clip(sash*6.,0,1))
+        if dc and abs(a)<5:
+            # Three lights across and five high, cropped by the swags.
+            bars=(.47+.53*np.clip(abs(abs(sx)-.308)*8.,0,1))*(.55+.45*np.clip(abs((sy+.36)%.706-.353)*7.,0,1))
+            edge*=np.clip((1.14+.26*sx*sx-sy)*6.,0,1)
         # The two entry arches in Palm Beach have curved fanlights.
         if not dc and abs(a)<6:
             crown=((sx/(w*.5))**2+(np.maximum(0,sy-h*.148)/(h*.352))**2)
             edge*=np.clip((1.11-crown)*5.6,0,1)
-        beam=edge*bars*np.clip(depth*3,0,1)*np.clip(1-depth*.089,0,1)
+        beam=edge*bars*np.clip(depth*3,0,1)*np.clip(1-depth*.066,0,1)
         reach[:]=np.where(beam>key,depth,reach)
         key[:]=np.maximum(key,beam)
     if dc:
         for a in [-10,0,10]: lamp(a,3.55,2.5,.74,1.38)
         for a in [6.7,8.7,11.3,13.3]: lamp(a,1.9,4.45,.52,.79)
-        for a,c in [(0,-8.44),(-2.26,-8.08),(2.26,-8.08),(-4.1,-6.83),(4.1,-6.83)]:
-            window(a,2.14,c,1.69,3.2,.62)
+        for angle in np.arange(-2,3)*.392:
+            window(-5.83*np.sin(angle),2.204,-2.76-5.71*np.cos(angle),1.81,3.50,.698,yaw=angle)
         for a in [-13.5,-8.5,8.5,13.5]:
             window(a,2.05,-8.72,1.52,2.45,.78)
         for a in [-13,-8,0,6,10,14]:
@@ -194,6 +206,9 @@ for i, solid in enumerate(volumes):
                 warm+=.24*lobe(side*u,.58,9.34,.89,2.16,.86)
             # Soft raking light on the East Room mirrors and the
             # opposite side of the Cross Hall gallery.
+            # Light on the west and east shutter returns falls off quickly
+            # along the recessed bays around the office seating.
+            warm+=.18*lobe(4.*side,1.37,-4.93,.72,.86,.76)
             warm+=.28*lobe(10.2,3.86,6.5+2.*side,5.6,.57,.64)
             warm+=.21*lobe(6.9*side,3.87,2.46,6.89,.53,.98)
         sky+=.26*lobe(0,3.79,-4.1,4.67,.82,3.22)
@@ -202,8 +217,12 @@ for i, solid in enumerate(volumes):
             for u in (2.95,6.24,10.7,17.41):
                 warm+=.36*lobe(side*u,.94,-12.26,.86,2.47,.98)
             warm+=.48*lobe(side*6.43,4.41,0,.69,.73,10.7)
+            # Linen shades wash the reception mural from either side.
+            lamp(10.49+side*2.052,2.71,4.47,.68,.92)
             # Sky return on the pool arcade, gold on the ceiling.
             sky+=.16*lobe(20.1,2.63,side*5.7,2.35,2.36,6.99)
+        # Cool, upward pool bounce through the east arcade at midday.
+        sky+=.21*lobe(21.32,1.11,.16,1.56,1.31,6.47)
         warm+=.19*lobe(0,4.63,0,4.8,.65,10.56)
     # A second, broader wash along sunlit jambs and floor patches.
     sky+=.085*blur(key,2.5)
@@ -257,19 +276,26 @@ for i, solid in enumerate(volumes):
     broad=blur(downsample(ceiling<1.26),2.08)
     lower=blur(downsample(ceiling<.65),1.15)
     cast=np.zeros_like(hit)
-    for a,b,c,w,h in apertures:
-        distance=Z-c
-        u=X+.294*distance-a
-        v=.04+.261*distance-b
+    for a,b,c,w,h,yaw in apertures:
+        u,v,distance=pane(X,.04,Z,a,b,c,yaw)
         aperture=(np.abs(u)<w*.5)&(np.abs(v)<h*.5)&(distance>.06)
         if not dc and abs(a)<6:
             aperture&=(u/(w*.5))**2+(np.maximum(0,v-h*.148)/(h*.352))**2<1.
         # Project the vertical meeting rail, transoms and jambs onto
         # the actual floor. Keep obstructions only up to this window.
         sash=(abs(u)<.049)|(abs(abs(v)-h/6)<.04)
-        blocked=hit<(.04+.261*(distance-.345))
-        energy=np.maximum(0.,1.-distance*.056)*aperture*(1.-.86*sash)
-        cast=np.maximum(cast,energy*(1.-.943*blocked))
+        if dc and abs(a)<5:
+            sash=(abs(abs(u)-.308)<.035)|(abs((v+.36)%.706-.353)<.038)
+            aperture &= v<1.14+.26*u*u
+        elif not dc and abs(a)<6:
+            # Ribbed fanlights cast a radial pattern near the arch head.
+            rise=v-.148*h
+            radius=np.hypot(u,rise)
+            spokes=abs(np.sin(8*np.arctan2(rise,u)))*radius
+            sash=(rise>0)&((spokes<.19)|(abs(radius-.88)<.046))
+        blocked=hit<(.04+.261*(distance-.39))
+        energy=np.maximum(0.,1.-distance*.042)*aperture*(1.-.84*sash)
+        cast=np.maximum(cast,energy*(1.-.955*blocked))
     direct=downsample(cast)
     direct=.73*blur(direct,.435)+.27*blur(direct,1.35)
     # Use the same irradiance as the surrounding probes, with a little
@@ -279,7 +305,25 @@ for i, solid in enumerate(volumes):
     floor=np.stack([map_coordinates(channel,grid,order=1,mode='nearest')
                     for channel in np.moveaxis(packed[1]*.67+packed[2]*.33,-1,0)],-1)
     floor[...,0]=np.clip(.29+.715*floor[...,0]-.397*foot-.173*lower-.183*broad,.093,1.)
-    floor[...,1]*=1.-.14*lower
+    # Project each finite chandelier onto the furniture. Filter over
+    # three height bands to widen the penumbra with blocker distance.
+    # Falloff combines inverse-square attenuation and incident cosine.
+    incident,transmitted=np.zeros_like(direct),np.zeros_like(direct)
+    for (a,b,c),height in (light_maps[:14] if dc else light_maps[14:]):
+        r2=(X[:,1::3]-a)**2+(Z[1::3,:]-c)**2
+        brightness=np.maximum(0.,(1+r2/(b*b))**-1.5-.185)
+        umbra=np.zeros_like(direct)
+        for lo,hi,sigma in [(0,19,.56),(19,50,1.41),(50,255,3.16)]:
+            umbra+=blur(downsample((height>=lo)&(height<hi)),sigma)
+        incident+=brightness
+        transmitted+=brightness*np.maximum(.035,1.-umbra)
+    clear=transmitted/np.maximum(.042,incident)
+    focus=blur(transmitted,1.41)
+    # Keep occluded patches lit by the indirect component only. Return
+    # chandelier spill to the stone beyond the hard edge of the pool.
+    floor[...,1]=floor[...,1]*(1.-.14*lower)*np.sqrt(1.-np.minimum(1.,incident*2.48)*.68*(1.-clear))
+    floor[...,1]+=.174*focus+.036*blur(focus,5.)
+    floor[...,0]*=1.-.132*np.minimum(1.,incident*2.48)*(1.-clear)
     floor[...,2]=floor[...,2]*(1.-.115*broad)+.087*blur(direct,2.6)
     floor[...,3]=direct
     # Keep 25 cm spacing for the player and furniture. Combine upper

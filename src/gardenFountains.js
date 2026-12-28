@@ -74,12 +74,18 @@ function stone(tiers, level) {
             ao =
               (k ? t1 : t0) * ridge * stoneTone * (lobed && cut < 0 ? 0.77 : 1);
           if (band)
-            c.setHex((k + j) % 2 ? 0x114664 : j % 4 < 2 ? 0x42a79d : 0xf9e3b4);
-          if (apron) c.setHex((j + k) % 2 ? 0x415a50 : 0xa89870);
+            c.setHex((k + j) % 2 ? 0x12435e : j % 4 < 2 ? 0x2b9997 : 0xffe3a3);
+          if (apron) c.setHex((j + k) % 2 ? 0x30483f : 0xc0a172);
           if (crest) c.setHex(k ? bright : coastal ? 0x9d6543 : 0xa49073);
-          p.push(x * r, k ? h1 : h0, z * r);
+          // The blue frieze is recessed below a rounded fillet.
+          // Flared spill bowls alternate between wide lobes and narrow
+          // valleys, with each adjoining course meeting at one height.
+          let y = k ? h1 : h0;
+          if (reed > 0 && near && r > 0.183 && cut < 0)
+            y -= Math.min(0.008, (r - 0.183) * 0.082);
+          p.push(x * r, y, z * r);
           // A second gilded highlight on the scalloped undercut.
-          const relief = (band || apron ? 0.146 : taper) * cut * (k ? 0.63 : 1);
+          const relief = (band || apron ? 0.257 : taper) * cut * (k ? 0.71 : 1);
           const q = 1 / Math.sqrt(1 + relief * relief);
           n.push(
             (x * horizontal + z * relief) * q,
@@ -222,8 +228,8 @@ function stone(tiers, level) {
   g.setAttribute("normal", compact(n));
   g.setAttribute(
     "color",
-    new T.Uint16BufferAttribute(
-      color.map((v) => Math.round(v * 65535)),
+    new T.Uint8BufferAttribute(
+      color.map((v) => Math.round(v * 255)),
       3,
       true,
     ),

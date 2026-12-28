@@ -323,14 +323,14 @@ const boss = lathe(
 );
 // Ruffled stamens around a warm heart. Alternating petal heights and
 // rolled outer edges catch direct light even from a grazing view.
-function roseCup() {
+function roseCup(n) {
   const xyz = [0, 0.118, 0],
     indices = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i * tau) / 10,
+  for (let i = 0; i < n; i++) {
+    const a = (i * tau) / n,
       r = i % 2 ? 0.71 : 1;
     xyz.push(Math.cos(a) * r, 0.37 + 0.36 * (i % 2), Math.sin(a) * r);
-    indices.push(0, ((i + 1) % 10) + 1, i + 1);
+    indices.push(0, ((i + 1) % n) + 1, i + 1);
   }
   const g = new T.BufferGeometry()
     .setAttribute("position", new T.Float32BufferAttribute(xyz, 3))
@@ -338,7 +338,8 @@ function roseCup() {
   g.computeVertexNormals();
   return g;
 }
-const rose = roseCup();
+const rose = roseCup(8),
+  stamens = roseCup(6);
 // A shallow folded, arching blade with an upturned middle vein. Giving
 // waxy leaves a silhouette keeps the pool edge readable at ground level.
 function lance() {
@@ -388,6 +389,43 @@ function flowerBract() {
   return g;
 }
 const bract = flowerBract();
+// Tightly folded juvenile leaf. One convex side is visible on
+// either face of the central rib, including at grazing angles.
+const spearLeaf = (() => {
+  const g = new T.BufferGeometry().setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        0, 0, 0, -0.205, 0.314, 0.359, 0.011, 0.511, 0.423, 0.192, 0.26, 0.421,
+        -0.071, 0.791, 1,
+      ],
+      3,
+    ),
+  );
+  const front = [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3];
+  g.setIndex(front);
+  g.computeVertexNormals();
+  // The two basal underside facets face the stem cluster. Keep
+  // the outer two faces on both sides where the leaf lifts clear.
+  g.setIndex([...front, 2, 4, 1, 3, 4, 2]);
+  return g;
+})();
+// A purple tongue and a pointed orange sepal rise from the folded
+// green spathe at the side of each Strelitzia inflorescence.
+const sepal = (() => {
+  const g = new T.BufferGeometry().setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [0, 0, 0, -0.15, 0.37, 0.23, 0.11, 0.39, 0.18, 0.06, 1, 0.39],
+      3,
+    ),
+  );
+  const face = [0, 1, 2, 2, 1, 3];
+  g.setIndex(face);
+  g.computeVertexNormals();
+  g.setIndex([...face, ...face.reverse()]);
+  return g;
+})();
 // Slender cast-iron standards with tapered glazing. The mitred hips and
 // metal corner lights land on the same vertices as the glass lantern.
 const pole = lathe(
@@ -408,6 +446,13 @@ const stile = lathe(
   ],
   3,
 );
+// The backs of the four brass uprights sit inside the lantern.
+// Keep their outer arrises and omit the two concealed triangles.
+stile.setIndex(
+  Array.from(stile.index.array.slice(0, 6)).concat(
+    Array.from(stile.index.array.slice(-6)),
+  ),
+);
 const carriage = lathe(
   [
     [0.166, 0],
@@ -423,6 +468,13 @@ const glass = lathe(
   ],
   4,
 );
+// Alternate the two side coordinates to mirror the fanlights on
+// adjacent faces. Store them in the unused pigment of the lit panes.
+glass.userData.print = Array.from({ length: 8 }, (_, i) => [
+  i & 2 ? 65535 : 0,
+  i & 1 ? 65535 : 0,
+  0,
+]).flat();
 const finial = lathe(
   [
     [0.051, 0],
@@ -453,7 +505,7 @@ function curb(radius, span, height, width) {
   const p = [],
     n = [],
     faces = [];
-  const steps = 5;
+  const steps = width > 0.1 ? 4 : 5;
   for (let i = 0; i <= steps; i++) {
     const a = (i / steps - 0.5) * span,
       u = Math.sin(a),
@@ -508,6 +560,15 @@ export function blooms(material, records, parent) {
   );
   geo.setIndex([0, 1, 3, 1, 4, 3, 1, 2, 4, 2, 5, 4]);
   geo.computeVertexNormals();
+  // A flared irregular upper silhouette reduces the repeated clipped
+  // edges on close rose and croton sprays without adding geometry.
+  if (parent.userData.residentialBed) {
+    const p = geo.attributes.position;
+    p.setXYZ(3, -0.563, 0.897, 0.105);
+    p.setXYZ(4, -0.028, 1.011, 0.244);
+    p.setXYZ(5, 0.544, 0.934, -0.061);
+    geo.computeVertexNormals();
+  }
   const tags = new T.InstancedBufferAttribute(
     new Float32Array(records.length * 2),
     2,
@@ -521,6 +582,15 @@ export function blooms(material, records, parent) {
     o.rotation.set(pitch, angle, 0, "YXZ");
     o.updateMatrix();
     m.setMatrixAt(i, o.matrix);
+    if (parent.userData.residentialBed) {
+      // Pale gold and cherry-blossom high points over cooler understory.
+      // Break the striping of highlights with a broad crown-scale drift.
+      const crown = tile === 11 || tile === 14;
+      const tissue = Math.sin(x * 2.17 + z * 0.88 + y * 1.405);
+      shading *=
+        (crown ? 1.041 : tile === 0 ? 0.911 : 0.967) +
+        tissue * (crown ? 0.056 : 0.119);
+    }
     tags.setXY(i, tile, shading);
   });
   m.name = "Botanical borders";
@@ -540,11 +610,34 @@ export function gardens(parent, instrument, dc, camera, wall) {
   if (dc) root.position.set(ox, 0, oz);
   root.name = dc ? "President’s garden" : "Palm garden";
   root.userData.outdoorLighting = true;
+  root.userData.residentialBed = true;
   parent.add(root);
   const water = gardenFountains(root, instrument, dc, plot.springs);
   const b = builder(gardenTrim(instrument));
   const { stamp, box, flush } = b;
   const shoots = [];
+  // Arrange lobed flower heads along a branching spray. The inner
+  // cup turns slightly away from the outer petals and sits above them.
+  function camellia(x, y, z, r, yaw, pitch, ivory) {
+    const petal = ivory ? 0xffdfbf : 0xbc1935;
+    const heart = ivory ? 0xffb564 : 0xff6751;
+    const rise = 0.219 * r;
+    stamp(rose, petal, 8, x, y, z, r, r * 0.92, r, pitch, yaw);
+    stamp(
+      stamens,
+      heart,
+      8,
+      x + rise * Math.sin(pitch) * Math.sin(yaw),
+      y + rise * Math.cos(pitch),
+      z + rise * Math.sin(pitch) * Math.cos(yaw),
+      r * 0.595,
+      r * 1.12,
+      r * 0.631,
+      pitch,
+      yaw + 0.25,
+      0.14,
+    );
+  }
   const plant = (x, y, z, w, h, tile, n = 2, pitch = 0.16, shade = 1) => {
     const yaw = seed() * tau;
     for (let i = 0; i < n; i++) {
@@ -616,6 +709,18 @@ export function gardens(parent, instrument, dc, camera, wall) {
         const u = Math.sin(a),
           v = Math.cos(a),
           r = 0.509 + seed() * 0.273;
+        // A low mixed spray breaks the bare line of the trained stem.
+        shoots.push([
+          x + 0.34 * r * u,
+          y - 1.034 + 0.079 * i,
+          z + 0.34 * r * v,
+          a,
+          0.72 + 0.096 * i,
+          0.71,
+          0.85,
+          i % 2 ? 11 : 14,
+          0.88 + 0.041 * i,
+        ]);
         branches.push([
           x,
           y - 1.27 + i * 0.101,
@@ -739,9 +844,11 @@ export function gardens(parent, instrument, dc, camera, wall) {
   // Pendulous tips and crown fans share the established botanical atlas.
   for (const [x, z, h, leaf, lean] of mature) {
     const cherry = leaf === 14;
-    const r = h * (cherry ? 0.357 : 0.309);
+    const r = h * (cherry ? 0.357 : 0.327);
     const offset = x * 0.71 + z * 0.63;
-    for (let i = 0; i < 6; i++) {
+    // Differentiate the five strong scaffolds of the dark evergreens
+    // from the six higher flowering limbs of the cherries.
+    for (let i = 0; i < (cherry ? 6 : 5); i++) {
       const a = i * 2.39996 + offset,
         side = i % 2 === 0 ? 1 : -1;
       const spread =
@@ -880,7 +987,7 @@ export function gardens(parent, instrument, dc, camera, wall) {
   );
   for (const [x, z, r] of plot.springs) {
     const rim = r + 1.63;
-    const divisions = r < 2 ? 32 : 36;
+    const divisions = r < 2 ? 28 : 32;
     stamp(
       lathe(
         [
@@ -1282,6 +1389,21 @@ export function gardens(parent, instrument, dc, camera, wall) {
             0.15,
             1.06,
           );
+          // Close scarlet florets rise just above the blossom mass.
+          // A pale head marks the end of each crescent.
+          if (i === 2 || i === 6 || i === 9) {
+            const x = cx + u * (r + 0.684),
+              z = cz + v * (r + 0.684);
+            camellia(
+              x,
+              h + 0.079,
+              z,
+              0.082 + 0.012 * (i % 2),
+              a,
+              0.63 + 0.27 * Math.cos(a),
+              i === 9,
+            );
+          }
           // Face the fine outer alyssum towards the viewer.
           shoots.push([
             cx + u * (r + 0.877),
@@ -1313,6 +1435,18 @@ export function gardens(parent, instrument, dc, camera, wall) {
             const bx = px + r * Math.sin(a),
               by = 1.235 + 0.046 * i,
               bz = z + r * Math.cos(a);
+            if (i === 1 || i === 3) {
+              camellia(
+                bx,
+                by,
+                bz,
+                0.104 - 0.006 * i,
+                a,
+                1.02 - 0.14 * i,
+                side === 1,
+              );
+              continue;
+            }
             stamp(
               rose,
               side === 1
@@ -1348,13 +1482,13 @@ export function gardens(parent, instrument, dc, camera, wall) {
         // crease. Keep the rolled shoulders on the two broad outer leaves.
         const spear = i >= 2;
         stamp(
-          spear ? bract : blade,
+          spear ? spearLeaf : blade,
           [0x598832, 0x235932, 0x43772b, 0x325b27, 0x688e33, 0xa1b84d][i],
           8,
           x,
           y,
           z,
-          reach * (spear ? 0.467 : 0.84 + fold * 0.22),
+          reach * (spear ? 0.544 : 0.89 + fold * 0.22),
           reach * (spear ? 1.076 : 1.02 + fold * 0.622),
           reach * 0.886,
           0.123 - fold,
@@ -1378,23 +1512,42 @@ export function gardens(parent, instrument, dc, camera, wall) {
         rise * 1.048,
         0.024,
       );
-      for (let i = 0; i < 4; i++) {
-        const floret = size * (0.258 - 0.023 * i);
+      const base = y + rise * 1.006;
+      // Bronze-red boat bract turns almost horizontal. The petals
+      // fan upward on one side, anchored along its keel.
+      stamp(
+        bract,
+        fire ? 0xb74121 : 0xb4173d,
+        8,
+        x,
+        base - 0.075 * size,
+        z,
+        size * 0.386,
+        size * 0.223,
+        size * 0.352,
+        0.196,
+        yaw,
+      );
+      for (let i = 0; i < 5; i++) {
+        const along = (0.031 + i * 0.039) * size;
+        const tint = (
+          fire
+            ? [0xf5610c, 0xff9910, 0x6140b1, 0xffc521, 0xff7620]
+            : [0xce1e39, 0xf2521a, 0x6140b1, 0xff9a1a, 0xeb3724]
+        )[i];
         stamp(
-          bract,
-          (fire
-            ? [0xab3317, 0xe44813, 0xff8012, 0xffb932]
-            : [0x771734, 0xc61a49, 0xeb4424, 0xff8f2b])[i],
+          sepal,
+          tint,
           8,
-          x,
-          y + rise * (0.885 + 0.05 * i),
-          z,
-          floret * 1.082,
-          floret * 0.955,
-          floret,
-          -0.047 - i * 0.16,
-          yaw + 2.861 * i,
-          0.19 * Math.cos(i),
+          x + along * Math.sin(yaw),
+          base + along * 0.213,
+          z + along * Math.cos(yaw),
+          size * (i === 2 ? 0.123 : 0.15),
+          size * (i === 2 ? 0.17 : 0.243 + 0.042 * Math.sin(i)),
+          size * 0.119,
+          -0.66 + 0.279 * i,
+          yaw + 0.246 * Math.cos(i),
+          0.17 * Math.sin(i * 2.19),
         );
       }
     }
@@ -1409,13 +1562,37 @@ export function gardens(parent, instrument, dc, camera, wall) {
         rosette(sign * 22.15, 0.111, z, 1.37);
         plant(sign * 22.25, 0.159, z - 0.27, 1.1, 1.34, 6, 2, 0.27, 1.09);
       }
+      // Fan-shaped silver-green understorey along the glazed pool
+      // coping. All roots stay in the two original planting beds.
+      for (const end of [-1, 1]) {
+        const x = 24.088,
+          z = 6.69 * end;
+        if (end === sign)
+          for (let i = -2; i <= 2; i++) {
+            const a = i * 0.548 + Math.PI * (end < 0 ? 1 : 0);
+            stamp(
+              spearLeaf,
+              i % 2 ? 0x488753 : 0x839743,
+              8,
+              x,
+              0.037,
+              z,
+              0.61,
+              0.693 + 0.159 * Math.cos(i),
+              0.482,
+              0.141 - 0.152 * Math.abs(i),
+              a,
+              0.121 * i,
+            );
+          }
+      }
       // Dune tufts and compact sea grapes in the uncultivated strip
       // between the canopied terrace and the water.
-      for (let i = 0; i < 21; i++) {
-        const z = sign * (8.96 + i * 0.735);
+      for (let i = 0; i < 17; i++) {
+        const z = sign * (8.96 + i * 0.911);
         const x = 32.93 + seed() * 0.84;
         const h = 0.39 + 0.37 * seed();
-        plant(x, 0, z, 0.94, h, i % 4 === 1 ? 7 : 10, 2, 0.47, 0.89);
+        plant(x, 0, z, 1.024, h, i % 4 === 1 ? 7 : 10, 2, 0.47, 0.89);
         if (i % 4 === 0) plant(x - 0.52, 0.003, z, 0.67, 0.45, 5, 2, 0.18);
       }
       for (let i = 0; i < 11; i++) {
@@ -1577,12 +1754,12 @@ export function gardens(parent, instrument, dc, camera, wall) {
           px,
           -0.02,
           pz,
-          size * (formal ? 1.245 : 1.217),
+          size * (formal ? 1.279 : 1.221),
           size * (palms ? (tile === 7 ? 1.193 : tile === 6 ? 0.948 : 0.86) : 1),
           tile,
           // Closely spaced ranks share foliage. Keep crossed pairs at
           // every bed end and stagger the singles down each inner row.
-          rows > 1 && i > 0 && i < steps - 1 && (i + 2 * j) % 3 === 1 ? 1 : 2,
+          rows > 1 && i > 0 && i < steps - 1 && (i + j) % 2 === 1 ? 1 : 2,
           dc ? 0.222 : tile === 6 ? 0.186 : 0.421,
           0.968 + 0.101 * Math.sin(t * 1.27 + u + x) + (edge ? 0.061 : 0),
         );

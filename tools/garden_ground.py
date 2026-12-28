@@ -91,6 +91,34 @@ def bake(dc,p):
                 tone+=.28*(radius/r<.11)
         rim=np.clip(1-abs(e+.22)*11,0,1)
         patch=tone[...,None]*color(tile)
+        # A contrasting stringcourse of individual setts follows the arcs
+        # inside the coping. Keep the cardinal points free for the four
+        # stone fleurs already set into the pavement.
+        if k in ('round','compass'):
+            band=r-radius
+            angle=theta*(64 if r>3.5 else 48)
+            joint=narrow(angle,.182)
+            stone=np.where(np.floor(angle)%2,.61,1.)
+            inlay=np.clip(1-abs(band-.383)*7,0,1)
+            tone2=stone*(.94-.36*joint+.028*pebbles[s])
+            tint2=color([138,128,93] if dc else [183,108,63])
+            patch+=inlay[...,None]*(tint2*tone2[...,None]-patch)
+            if not dc:
+                # Inlaid sunburst on the two central terrace medallions.
+                ray=.5+.5*np.cos(theta*16*np.pi)
+                clover=np.clip((.34+.33*ray-radius/r)*22+.5,0,1)
+                inner=np.clip((radius/r-.17)*22,0,1)
+                slip=np.maximum(narrow(theta*8,.123),narrow(radius/r-.16,.031))
+                panel=color([123,68,49])+slip[...,None]*color([86,97,39])
+                panel*=np.clip(tone[...,None]+.14,.56,1.26)
+                patch+=(clover*inner*.89)[...,None]*(panel-patch)
+        elif k=='terrace' and w>10:
+            # Ivory limestone flags with inset terracotta cabochons at
+            # alternate course corners, aligned with the running bond.
+            dx2=abs((a[s]+.5)%1-.5)*.78
+            dz2=abs((brick[s]+1)%2-1)*.47
+            stone=np.clip((.106-dx2-dz2)*19,0,1)
+            patch-=stone[...,None]*color([56,106,87])
         patch-=rim[...,None]*color([46,56,64] if dc else [60,89,91])
         patch+=np.clip(1-abs(e+.092)*10,0,1)[...,None]*8
         weight=np.clip(.5-e*scale,0,1)[...,None]
@@ -130,6 +158,12 @@ def bake(dc,p):
         glow(cx,cz,1.25+h*.51,1.01)
         shadow(cx,cz,.54,.54,.46)
         shadow(cx,cz,.23,.23,.63)
+        # Iron uprights interrupt a lantern's warm footprint on the walk.
+        s=inside(cx,cz,2.77)
+        u=x[s]-cx
+        v=z[s]-cz
+        angle=np.arctan2(v,u)
+        light[s]*=1-.238*((.5+(.5 if not dc else -.5)*np.cos(angle*4))**4)*np.exp(-(u*u+v*v)*.34)
     for cx,cz,f in p['uplights']:glow(cx,cz,1.65,f)
     for cx,cz,h,r in p['forms']:shadow(cx,cz,r*1.83,r*1.83,.41)
     for cx,cz,rad in p['springs']:
@@ -152,7 +186,12 @@ def bake(dc,p):
         v=z[s]-cz-1.18
         pattern=.19+.12*np.sin(u*7+patches[s]*9)*np.cos(v*4)+.094*pebbles[s]
         ao[s]*=1-np.exp(-.208*(u*u+.8*v*v))*np.maximum(0,pattern)
-    for cx,cz,angle in p['benches']:shadow(cx,cz,*((.67,1.68) if abs(np.sin(angle))>.1 else (1.68,.67)),.36)
+    for cx,cz,angle in p['benches']:
+        shadow(cx,cz,*((.67,1.68) if abs(np.sin(angle))>.1 else (1.68,.67)),.36)
+        for side in [-.727,.727]:
+            for leg in [-.226,.226]:
+                shadow(cx+side*np.cos(angle)+leg*np.sin(angle),
+                       cz-side*np.sin(angle)+leg*np.cos(angle),.123,.123,.63)
     for cx,cz,*_ in p['pots']:
         shadow(cx,cz,.87,.87,.57)
         glow(cx,cz,1.28,.83)
@@ -160,6 +199,31 @@ def bake(dc,p):
     w,d=(32,18) if dc else (42,24)
     outside=rounded(x,z,w,d,.12)
     ao*=1-.51*np.exp(-np.maximum(outside,0)*2.47)
+    # Occlusion under the porch extends as far as the underside of the
+    # cornice. Let the warm lanterns bloom out onto the open approaches.
+    depth=rounded(x,z-(10.58 if dc else 13.42),
+                  12.58 if dc else 11.11,3.33 if dc else 3.15,.15)
+    ao*=1-.29*np.exp(-np.maximum(depth,0)*1.85)
+    for cx,cz,ww,h,ht in p["rails"]:
+        s=inside(cx,cz,ww/2+.58,h/2+.58)
+        edge=rounded(x[s]-cx,z[s]-cz,ww,h,.08)
+        ao[s]*=1-.41*np.exp(-np.maximum(edge,0)*3.65/ht)
+    if dc:
+        # Fountain flower crescents interrupt the ring of light.
+        for cx,cz,r in p['springs']:
+            s=inside(cx,cz,r+1.62)
+            u=x[s]-cx
+            v=z[s]-cz
+            theta=np.arctan2(v,u)
+            band=np.exp(-((np.hypot(u,v)-r-.71)/.42)**2)
+            leaf=np.clip((.42-np.cos(theta*4))*1.79,0,1)
+            ao[s]*=1-.52*band*leaf
+    else:
+        # Mar-a-Lago pool surround. Soft light falls across the
+        # glazed tiles and the limestone along each end of the pool.
+        for end in [-1,1]:
+            s=inside(27,end*7.15,3.42,2.8)
+            light[s]+=.4*np.exp(-((z[s]-end*7.15)/1.44)**2-((x[s]-27)/3)**6)
     for side in [-1,1]:
         if dc:
             for j in range(3):

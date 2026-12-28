@@ -33,6 +33,22 @@ def joint(a,w=.015):
 def emit(tone,h,gilt=0):
     def slope(axis):
         return (np.roll(h,1,axis)-np.roll(h,-1,axis))*.5
+    # Resolve relief occlusion offline. Each azimuth contributes the
+    # highest horizon seen across the adjacent pores and larger bevels.
+    # A tile's height and both gradients use the same periodic boundary.
+    kind=len(tiles)
+    if kind not in (13,14):
+        horizon=0
+        for dy,dx in ((0,1),(1,0),(-1,0),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1)):
+            peak=0
+            for step in (1,3,7,16):
+                rise=np.roll(h,(dy*step,dx*step),(0,1))-h
+                peak=np.maximum(peak,rise/(step*np.hypot(dx,dy)))
+            horizon+=peak/np.sqrt(1+peak*peak)
+        occ=horizon*.125
+        # Preserve the mean exposure. Deep fluting and incised patterns
+        # hold shade where a mipmapped slope alone would average to flat.
+        tone=tone*np.clip(1+.86*(occ.mean()-occ),.60,1.12)
     data = np.stack([.5+slope(1),.5+slope(0),tone*.62, .055+.89*gilt+0*u],axis=2)
     tiles.append(np.pad(np.uint8(255*np.clip(data,0,1)),((12,12),(12,12),(0,0)),mode='wrap'))
 
@@ -83,6 +99,11 @@ rain+=.44*ridge(roll+.79,.19)*np.clip(.47+mineral*.33,.14,1.)
 crazing=joint(x-.26+.37*np.sin(tau*y)+.056*mineral,.018)
 spall=crazing*joint(y-.097,.14)*np.clip(tile+.2,0,1)
 clay-=1.28*spall
+# Chip and darken the underside of the rolled clay lip. Lighter
+# ground-glass specks collect in the hollows of fired clay.
+rim=joint(y-.069+.006*mineral,.029)
+oxide+=rim*(.122+.041*roll)-.128*underlap*rain
+oxide+=.081*ridge(roll+.95,.16)*np.maximum(0,.59*mineral)
 emit((.96+.79*rock+.105*tile+.192*roll-.49*edge-.26*underlap+.17*joint(y-.05,.023)
       +.084*clay+.081*bloom-.167*rain)*oxide,
      roll*2.85-edge*.64-.64*underlap+.34*rock+.78*(y%1)+.125*clay+.057*bloom)
@@ -116,6 +137,12 @@ wire=.81*wire+.72*(joint(2*u-.072,.008)+joint(2*v-.072,.008))*np.maximum(0,1-3*k
 fossil=ridge(np.sin(tau*(u*3+v)+.9*mineral)-.34*delta,.078)*ridge(streak-.33,.29)
 edge_glow=joint(2*u+.017,.007)+joint(2*v+.017,.007)
 marble+=.118*edge_glow-.23*fossil+.067*fossil*mineral
+# Alternate bookmatched diagonal calcite inclusions with short
+# mineral fans. Stop each vein where it meets the brass keyline.
+facet=np.sin(2*tau*u)*np.sin(2*tau*v)
+veinlet=ridge(np.sin(tau*(u+2*v)+.83*delta+.23*facet+.15*mineral),.061)
+split=veinlet*np.clip(.49+facet,0,1)
+marble+=.043*facet-.181*split+.074*split*mineral
 emit(marble-.39*seam-.42*star+.086*leaf+.07*vein,
      -.42*seam+.048*rock+.085*filigree+.13*leaf-.067*wire-.022*fork,
      .62*wire+.75*filigree+.51*star+.89*leaf+.19*vein)
@@ -138,6 +165,10 @@ wood+=.085*fleck+.056*np.tanh(1.3*flame)+.039*figure-.028*pore
 burl=np.sin(18*knot+3*curl+np.cos(3*a)*.21)*ridge(knot-.35,.187)
 ray=ridge(fibres+.23*mineral,.23)*ridge(burl-.24,.29)
 wood+=.114*burl+.076*ray-.055*pore
+# Chatoyance around cambium ribbons. Tiny pores interrupt the
+# bright band where a burl is sliced against the grain.
+band=ridge(np.sin(tau*(6*v+u)+.268*mineral+3.42*knot),.24)
+wood+=band*(.089-.099*pore)-.056*ridge(burl-.61,.12)
 emit(wood,.185*wood+.043*fibres-.087*pore+.066*ray)
 # 4 interlaced gilt rosettes in stepped octagonal coffers
 x,y=u-.5,v-.5
@@ -204,6 +235,9 @@ tarnish=np.clip(.41*patina+.08*dust,0,1)
 foil=joint(u*8+.018*delta,.024)+joint(v*8+.016*mineral,.026)
 hammer=nd.gaussian_filter(dust,1.85,mode="wrap")
 wear=np.clip(tarnish+np.maximum(0,.34*pits+.3*patina-.45),0,1)
+# Thin crescent tool marks follow the hammer face on burnished foil.
+peen=nd.gaussian_filter(mineral+hammer,2.,mode="wrap")
+hammer+=.239*(ridge(peen-.87,.058)-ridge(peen-.79,.058))*(1-wear)
 emit(1.03+rock*.36+.045*scratches-.29*wear-.09*foil+.147*hammer,
      .021*scratches+.17*rock-.09*wear-.055*foil+.29*hammer,wear)
 # 7 running bond limestone with individual block offsets
@@ -301,7 +335,10 @@ horizon=.49+.074*noise(7,2)+.04*noise(25,2)+.019*noise(63,4)
 land=nd.gaussian_filter((v<horizon).astype(float),1.6)
 # Rolled glass has slight broad distortions and a few fine seed lines.
 ripple=nd.gaussian_filter(delta,(4.1,1.5),mode="wrap")
-emit(.67+.43*v-.34*land+.028*delta,.097*ripple+.004*stroke,land*.75)
+# Striae and waviness in the drawn sheet, strongest near the sash.
+stria=nd.gaussian_filter(stroke,(3.7,.69),mode="wrap")
+wavy=.032*stria+.11*ripple+.065*nd.gaussian_filter(mineral,7.,mode="wrap")
+emit(.67+.43*v-.34*land+.028*delta,wavy,land*.75)
 # 15 diamond-tufted upholstery. Stitches draw toward each gold button.
 x,y=u+v,u-v
 edge=joint(x,.049)+joint(y,.049)

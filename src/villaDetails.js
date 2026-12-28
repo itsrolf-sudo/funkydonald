@@ -39,7 +39,7 @@ function profile(a, n = 10) {
 const capital = profile(
   [
     [0.87, 0],
-    [0.94, 0.19],
+
     [1.18, 0.5],
     [1.58, 0.76],
     [1.13, 1],
@@ -49,7 +49,7 @@ const capital = profile(
 const cornice = profile([
   [0.95, 0],
   [1, 0.11],
-  [0.86, 0.37],
+
   [0.68, 0.59],
   [0.65, 1],
 ]);
@@ -84,6 +84,24 @@ const coupe = profile(
     [0, 0.325],
   ],
   7,
+);
+// Flatware has a broad blade and a narrow stem. Inlay the tops
+// at table height alongside each place setting, without hidden faces.
+const cutlery = new T.ShapeGeometry(
+  new T.Shape(
+    [
+      [-0.015, -0.25],
+      [0.015, -0.25],
+      [0.021, -0.212],
+      [0.012, 0.056],
+      [0.036, 0.109],
+      [0.028, 0.232],
+      [0.01, 0.263],
+      [-0.018, 0.264],
+      [-0.011, 0.069],
+      [-0.022, -0.22],
+    ].map((v) => new T.Vector2(...v)),
+  ),
 );
 const cup = profile(
   [
@@ -267,6 +285,11 @@ export function loggia(b) {
     }
   }
 }
+// A pyramidal brass boss is flush on its rear where the iron bars meet.
+const brassBoss = new T.ConeGeometry(1, 1, 4, 1, true)
+  .rotateX(pi / 2)
+  .translate(0, 0, 0.5);
+const ironBar = new T.CylinderGeometry(0.699, 0.699, 1, 3, 1, true);
 const cover = new T.ConeGeometry(1, 1, 6);
 export function fanlight(b, x, z, s) {
   const { box, stamp } = b;
@@ -284,19 +307,22 @@ export function fanlight(b, x, z, s) {
       0,
       s < 0 ? pi : 0,
     );
-    for (let i = 0; i < 13; i++)
-      b.panel(
-        i % 2 ? 0x21422c : 0x163821,
-        7,
-        u,
-        1.062 + 0.229 * i,
-        z + 0.151 * s,
-        0.413,
-        0.048,
-        1,
-        0,
-        s < 0 ? pi : 0,
-      );
+    // Pitch the louvres into the light. The broad rails occupy every
+    // fourth slot, so no extra vanes are hidden underneath them.
+    for (let i = 1; i < 12; i++)
+      if (i % 4)
+        b.panel(
+          i % 2 ? 0x254c3c : 0x224230,
+          7,
+          u,
+          1.062 + 0.229 * i,
+          z + 0.184 * s,
+          0.424,
+          0.149,
+          1,
+          -0.46,
+          s < 0 ? pi : 0,
+        );
     for (const y of [1.06, 1.96, 2.88, 3.78])
       b.panel(
         0x1c382b,
@@ -318,9 +344,22 @@ export function fanlight(b, x, z, s) {
   // Iron balcony lozenges with aged brass bosses.
   for (let i = -2; i <= 2; i++) {
     const u = x + i * 0.48;
-    stamp(drop, ochre, 8, u, 1.033, z + 0.738 * s, 0.1, 0.12, 0.045);
+    stamp(
+      brassBoss,
+      ochre,
+      8,
+      u,
+      1.033,
+      z + 0.738 * s,
+      0.1,
+      0.12,
+      0.047,
+      0,
+      s > 0 ? 0 : pi,
+    );
     for (const a of [-1, 1])
-      b.post(
+      stamp(
+        ironBar,
         iron,
         0,
         u,
@@ -657,15 +696,18 @@ export function salonDetail(b) {
         box(ochre, 8, a, 1.24, v + s * 0.28, 0.78, 0.08, 0.144);
         stamp(drop, gold, 8, a, 0.905, v + s * 0.15, 0.084, 0.1, 0.049);
         for (const d of [-1, 1])
-          box(
-            0xc9c6ae,
+          stamp(
+            cutlery,
+            0xeee2c1,
             8,
-            a + d * 0.418,
-            0.884,
+            a + d * 0.435,
+            0.856,
             z + s * 2.16,
-            0.039,
-            0.018,
-            0.56,
+            1,
+            1,
+            1,
+            -half,
+            s > 0 ? 0 : pi,
           );
       }
   }

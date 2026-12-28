@@ -110,6 +110,25 @@ assert.equal(residenceProbes.value.image.data.length, 160 * 112 * 48 * 4);
     }
     assert(bright - dark > 100 && direct > 90, "Missing floor light or contact");
   }
+
+  // Follow the same room coordinates as the shader. Check the two
+  // outer bays independently of the large central office window.
+  for (const [x0, x1] of [[105, 132], [174, 197]]) {
+    let lit = 0;
+    for (let z = 12; z < 66; ++z)
+      for (let x = x0; x < x1; ++x) {
+        const east = x >= 160;
+        const index = offset(east ? 21 : 20, east ? x - 160 : x, z);
+        if (pixels[index + 3] > 45) lit++;
+      }
+    assert(lit > 250, "Missing raking sun through an angled office bay");
+  }
+  // The linen shades frame the reception painting. Each must add
+  // local lamplight without washing out the centre of the painting.
+  const reception = (x) => pixels[offset(24 + 10, Math.floor(80 + x / 0.3), 71) + 1];
+  for (const side of [-1, 1]) {
+    assert(reception(10.49 + side * 2.052) > reception(10.49) + 44);
+  }
 }
 assert.equal(uploads[6], collection.value);
 assert.equal(collection.value.flipY, false);

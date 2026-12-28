@@ -17,7 +17,20 @@ const pi = Math.PI,
   clay = 0xc65b35,
   ruby = 0x901f29,
   sides = [-1, 1],
-  crescent = new T.RingGeometry(0.62, 1, 4, 1, 0, pi),
+  crescent = new T.ShapeGeometry(
+    new T.Shape(
+      [
+        [1, 0],
+        [0.707, 0.707],
+        [0, 1],
+        [-0.707, 0.707],
+        [-1, 0],
+        [-0.62, 0],
+        [0, 0.606],
+        [0.62, 0],
+      ].map((v) => new T.Vector2(...v)),
+    ),
+  ),
   roundel = new T.CircleGeometry(1, 10),
   ogee = new T.Shape();
 ogee
@@ -329,17 +342,44 @@ const leg = new T.LatheGeometry(
     [0.055, 0],
     [0.082, 0.067],
     [0.046, 0.128],
-    [0.079, 0.245],
     [0.091, 0.414],
   ].map(([r, h]) => new T.Vector2(r, h)),
   6,
 );
-const scroll = new T.CylinderGeometry(1, 1, 1, 10);
+// The button and rail share a join. Cap just the visible ends.
+const scroll = new T.CylinderGeometry(1, 1, 1, 10, 1, true);
+const endplate = new T.CircleGeometry(1, 10);
 export function carvedArms({ box, stamp }, u, z, dir) {
   box(teak, 18, u, 0.54, z, 0.171, 0.481, 0.834);
   stamp(scroll, walnut, 7, u, 0.761, z, 0.123, 0.902, 0.123, half);
   stamp(scroll, ochre, 8, u, 0.761, z + dir * 0.451, 0.113, 0.059, 0.113, half);
   stamp(jewel, gold, 8, u, 0.761, z + dir * 0.483, 0.067, 0.067, 0.057);
+  stamp(
+    endplate,
+    ochre,
+    8,
+    u,
+    0.761,
+    z + dir * 0.4805,
+    0.113,
+    0.113,
+    1,
+    0,
+    dir > 0 ? 0 : pi,
+  );
+  stamp(
+    endplate,
+    walnut,
+    7,
+    u,
+    0.761,
+    z - dir * 0.451,
+    0.123,
+    0.123,
+    1,
+    0,
+    dir > 0 ? pi : 0,
+  );
   stamp(leg, teak, 7, u, 0.021, z + dir * 0.332);
   stamp(leg, teak, 7, u, 0.021, z - dir * 0.332);
   stamp(jewel, ochre, 8, u, 0.492, z + dir * 0.427, 0.073, 0.147, 0.037);
@@ -351,9 +391,9 @@ export function carvedArms({ box, stamp }, u, z, dir) {
 function swag(radius, drop) {
   const v = [],
     idx = [];
-  for (let i = 0; i <= 48; i++) {
-    const t = (i % 6) / 6,
-      a = (i * pi) / 24,
+  for (let i = 0; i <= 32; i++) {
+    const t = (i % 4) / 4,
+      a = (i * pi) / 16,
       y = drop * 4 * t * (t - 1),
       r = radius * (1 - 0.056 * 4 * t * (1 - t));
     v.push(

@@ -937,7 +937,17 @@ function interiors(b, root, block) {
   const dish = new T.CylinderGeometry(1, 1, 1, 12),
     collar = new T.TorusGeometry(1, 0.082, 3, 9),
     neck = new T.CylinderGeometry(1, 1, 1, 8, 1, true),
-    shoulder = new T.CylinderGeometry(0.435, 1, 1, 8, 1, true);
+    // A continuous shell shares the shoulder and neck vertices and
+    // avoids hairline cracks between the three sections of the bottle.
+    decanter = new T.LatheGeometry(
+      [
+        [0.083, 0],
+        [0.083, 0.296],
+        [0.036, 0.378],
+        [0.036, 0.469],
+      ].map((v) => new T.Vector2(...v)),
+      8,
+    );
   const disk = (...a) => stamp(dish, ...a);
   const porcelain = new T.CircleGeometry(1, 16);
   const socket = new T.CylinderGeometry(0.68, 1, 1, 10, 1, true);
@@ -1179,9 +1189,7 @@ function interiors(b, root, block) {
 
   function bottle(x, y, z, j) {
     const shade = j % 2 ? 0x18371c : 0x571633;
-    stamp(neck, shade, 3, x, y + 0.148, z, 0.083, 0.296, 0.083);
-    stamp(shoulder, shade, 3, x, y + 0.337, z, 0.083, 0.082, 0.083);
-    stamp(neck, shade, 3, x, y + 0.424, z, 0.036, 0.094, 0.036);
+    stamp(decanter, shade, 3, x, y, z);
     stamp(neck, j % 3 ? gold : red, 8, x, y + 0.473, z, 0.042, 0.036, 0.042);
     stamp(
       topper,
@@ -1370,20 +1378,6 @@ function interiors(b, root, block) {
         const place = x + j * 1.33;
         stamp(stud, 0x285050, 14, place, 0.939, a, 0.119, 0.045, 0.275);
         stamp(stud, 0xf3c37a, 8, place, 0.965, a, 0.127, 0.033, 0.056);
-        // Silver setting beside each gilt-rimmed plate.
-        const u = x + j * 1.33;
-        for (const q of [-1, 1])
-          b.panel(
-            0xf1dec6,
-            8,
-            u + 0.445 * q,
-            0.852,
-            a + 0.166,
-            0.043,
-            0.342,
-            1,
-            -rad,
-          );
       }
     }
   }
@@ -1715,6 +1709,14 @@ function palmLeaf(nLeaves = 14) {
       const outer = side * (0.021 + 0.155 * Math.sin(Math.PI * t1) ** 0.73);
       const id = positions.length / 3,
         shift = 0.089 + 0.029 * Math.sin(i * 0.85 + side * 0.61);
+      // Split pinnae taper to points where the frond joins its stem
+      // and at the wind-torn tip. The midrib stays continuous.
+      if (i === nLeaves - 1 || (nLeaves > 3 && (i < 2 || i === nLeaves - 2))) {
+        positions.push(...point(i < 2 ? t + shift : t1 + shift - 0.026, outer));
+        if (side > 0) indices.push(i, i + 1, id);
+        else indices.push(i, id, i + 1);
+        continue;
+      }
       positions.push(
         ...point(t + shift, outer),
         ...point(t1 + shift - 0.026, outer * 0.93),

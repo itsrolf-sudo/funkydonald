@@ -118,7 +118,10 @@ p["exterior"].value=1
 
 # Decode the Y-up octahedron used by the clear coat. Render a six-sided
 # panorama and reproject with a mirrored gutter for the last three mip levels.
-S=N-16
+# Four subpixels per room texel in linear light. Resolve before encoding
+# to retain narrow window bars, ironwork and bright chandeliers.
+factor = 2 if rooms else 1
+S=(N-16)*factor
 v,u=(np.mgrid[:S,:S]+.5)*2/S-1
 y=1-np.abs(u)-np.abs(v)
 x=np.where(y>=0,u,(1-np.abs(v))*np.sign(u))
@@ -142,8 +145,12 @@ for i,axis in enumerate(np.eye(3)):
         active=(dirs@forward>0)&(np.argmax(abs(dirs),axis=-1)==i)
         vec=dirs[active]
         ps=vec/(vec@forward)[:,None]
-        cols=((ps@right)*.5+.5)*(sidePixels-1)
-        rows=((ps@up)*.5+.5)*(sidePixels-1)
+        def coord(axis):
+            unit=(ps@axis)*.5+.5
+            if civic:
+                return unit*(sidePixels-1)
+            return np.clip(unit*sidePixels-.5,0.,sidePixels-1.)
+        cols,rows=coord(right),coord(up)
         axes.append((forward,right,up,active,rows,cols))
 
 # Hazy horizon and directional sky. Direct solar highlights stay dynamic.
@@ -153,7 +160,28 @@ def channel(x):
 gold=np.maximum(0,(.294*x+.261*y-z)/1.076)**8
 elevation=np.maximum(0,y)**.48
 sky=[1.08,1.04,.986]+channel(elevation)*[-.677,-.412,-.033]+channel(gold)*[1.38,.819,.425]
-sky+=channel(.067*np.sin(24*y+2*np.sin(x*8)+z*12)+.056*np.cos(36*y+np.sin(z*18)))*[1.,.94,.72]
+if civic:
+    sky+=channel(.067*np.sin(24*y+2*np.sin(x*8)+z*12)+.056*np.cos(36*y+np.sin(z*18)))*[1.,.94,.72]
+else:
+    # Continuous hemispherical cloud field, evaluated once for the atlas.
+    # Use world directions for seamless results at the cubemap edges.
+    field=np.random.default_rng(9518).normal(size=(128,128))
+    def weather(a,b):
+        i,j=np.floor(a).astype(int),np.floor(b).astype(int)
+        t,s=a-i,b-j
+        t*=t*(3.-2.*t)
+        s*=s*(3.-2.*s)
+        lo=field[i%128,j%128]*(1.-t)+field[(i+1)%128,j%128]*t
+        hi=field[i%128,(j+1)%128]*(1.-t)+field[(i+1)%128,(j+1)%128]*t
+        return lo*(1.-s)+hi*s
+    a,b=4.2*x/(.37+abs(y)),5.1*z/(.37+abs(y))
+    layer=np.zeros_like(x)
+    for octave in range(5):
+        layer+=.55**octave*weather(a,b)
+        a,b=1.72*a-1.09*b+12.4,1.09*a+1.72*b-9.31
+    density=np.clip(.44+.61*layer,0.,1.)*np.minimum(1.,abs(y)*8.)
+    sky+=channel(density)*[-.485,-.387,-.25]+channel(4.*density*(1.-density)*gold)*[.68,.463,.22]
+    sky+=channel(gold**7)*[1.5,1.082,.62]
 sky=np.where(channel(y<0),[.126,.149,.065],sky)
 def capture(vao,eye):
     result=sky.copy()
@@ -181,6 +209,13 @@ def capture(vao,eye):
         else:
             linear=pixels[np.rint(rows).astype(int),np.rint(cols).astype(int)]
             result[active]=np.where(linear[:,3:]>0,linear[:,:3],result[active])
+    if rooms:
+        result=result.reshape(N-16,factor,N-16,factor,3).mean(axis=(1,3))
+    if not civic:
+        # Ease intense reflected sky into the limited range without losing
+        # the cloud edges or shifting the hue of lamplight.
+        peak=np.maximum(1.96,result.max(axis=2,keepdims=True))
+        result*=(3.-1.04*np.exp((1.96-peak)/1.04))/peak
     encoded=(np.sqrt(np.clip(result/3,0,1))*255+.5).astype('uint8')
     patch=np.pad(encoded,((8,8),(8,8),(0,0)),mode="symmetric")
     patch[:8]=patch[:8,::-1]

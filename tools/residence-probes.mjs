@@ -10,16 +10,82 @@ const W = 160,
 // Project the static triangles along two directions. Store the height
 // of the nearest surface over the floor and the first blocker looking
 // back towards the sun. Three samples per axis resolve thin chair legs.
-const floorMaps = [];
-const sw = (W * 2 - 2) * 3, sh = (D * 2 - 2) * 3;
+const floorMaps = [],
+  lightMaps = [];
+function ceilingLamps(dc) {
+  if (dc)
+    return [
+      [0, 3.74, -3.67],
+      [-13.5, 3.37, -4],
+      [-8.5, 3.29, 0.29],
+      [8.5, 3.37, -5],
+      [13.48, 3.37, -3.84],
+      ...[-10, 0, 10].map((x) => [x, 3.55, 2.5]),
+      [-13, 3.37, 6.5],
+      [-6.8, 3.11, 8.18],
+      [0, 3.37, 6.59],
+      ...[6.1, 10, 14].map((x) => [x, 3.37, 6.55]),
+    ];
+  return [
+    [0, 3.38, 0],
+    [0, 3.38, -5.2],
+    [0, 3.38, 5.2],
+    ...[-17.5, -10.5, 10.5, 17.5].flatMap((x) =>
+      [-8, 0, 8].map((z) => [x, 4.25, z]),
+    ),
+  ];
+}
+const sw = (W * 2 - 2) * 3,
+  sh = (D * 2 - 2) * 3;
 function floorDepth(dc) {
   const triangle = depthProjector(sw, sh, dc ? 32 : 42, dc ? 18 : 24, 0, 0, 50);
   const ceiling = new Uint8Array(sw * sh).fill(255);
   const sunlight = new Uint8Array(sw * sh).fill(255);
   floorMaps.push(ceiling, sunlight);
+  // Perspective shadows from each chandelier. The extra maps are only
+  // intermediate data for the bake, never uploaded or stored in-game.
+  const lamps = ceilingLamps(dc).map(([x, y, z]) => {
+    const depth = new Uint8Array(sw * sh).fill(255);
+    lightMaps.push(new Float32Array([x, y, z]), depth);
+    return { x, y, z, depth };
+  });
+  function project(p, lamp, out) {
+    const k = (lamp.y - 0.04) / (lamp.y - p.y);
+    out.x = lamp.x + (p.x - lamp.x) * k;
+    out.z = lamp.z + (p.z - lamp.z) * k;
+    out.y = p.y;
+    return out;
+  }
+  const P = {},
+    Q = {},
+    R = {};
   return (a, b, c) => {
     triangle(a, b, c, ceiling, 0, 0);
     triangle(a, b, c, sunlight, 0.294 / 0.261, -1 / 0.261);
+    const top = Math.max(a.y, b.y, c.y);
+    if (top > 3.94) return;
+    const x0 = Math.min(a.x, b.x, c.x) - 5.5,
+      x1 = Math.max(a.x, b.x, c.x) + 5.5;
+    const z0 = Math.min(a.z, b.z, c.z) - 5.5,
+      z1 = Math.max(a.z, b.z, c.z) + 5.5;
+    for (const lamp of lamps) {
+      if (
+        top > lamp.y - 0.67 ||
+        lamp.x < x0 ||
+        lamp.x > x1 ||
+        lamp.z < z0 ||
+        lamp.z > z1
+      )
+        continue;
+      triangle(
+        project(a, lamp, P),
+        project(b, lamp, Q),
+        project(c, lamp, R),
+        lamp.depth,
+        0,
+        0,
+      );
+    }
   };
 }
 for (const dc of [true, false]) {
@@ -116,4 +182,5 @@ for (const dc of [true, false]) {
   });
   process.stdout.write(data);
 }
-for (const channel of floorMaps) process.stdout.write(channel);
+for (const channel of [...floorMaps, ...lightMaps])
+  process.stdout.write(new Uint8Array(channel.buffer));

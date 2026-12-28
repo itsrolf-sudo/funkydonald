@@ -101,11 +101,11 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   float wall=max(abs(local.x)-(dc?15.95:20.96),abs(local.z)-(dc?8.95:11.94));
   float inside=(1.-smoothstep(-.47,.08,wall))*(1.-smoothstep(dc?4.33:4.75,dc?4.55:5.,local.y));
   float fade=(1.-smoothstep(21.9,23.8,edge.x))*(1.-smoothstep(14.7,15.8,edge.z))*(1.-smoothstep(2.67,2.925,edge.y));
-  float cavity=mix(1.,.09+.91*probe.r,fade);
+  float cavity=mix(1.,.068+.932*probe.r,fade);
   float facing=clamp(.58+.38*n.y-.18*n.z,.14,1.);
   // Ochre limestone in the villa, cool pearl and parquet in Washington.
-  vec3 bounce=mix(dc?vec3(.15,.105,.079):vec3(.182,.102,.048),
-                  dc?vec3(.091,.111,.151):vec3(.068,.079,.112),facing);
+  vec3 bounce=mix(dc?vec3(.155,.126,.107):vec3(.193,.118,.071),
+                  dc?vec3(.085,.12,.163):vec3(.065,.092,.135),facing);
   float warm=probe.g*probe.g*(.934+evening*.453);
   float sky=probe.b*probe.b*(1.-.79*evening);
   float sun=probe.a*(1.-evening);
@@ -113,22 +113,24 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
   // The tall panes act as a cool area source above the warm sun patch.
   // A shallower angle catches the illuminated return of the jamb.
   float side=min(1.,abs(n.z)+.53*abs(n.x));
-  vec3 windowKey=(dc?vec3(3.08,2.39,1.69):vec3(3.31,2.25,1.29))*
-                 sun*(.122+max(0.,dot(n,dir)))*(deck?1.32:1.07);
+  vec3 windowKey=(dc?vec3(3.47,2.82,1.97):vec3(3.66,2.72,1.75))*
+                 sun*(.122+max(0.,dot(n,dir)))*(deck?1.55:1.12);
   // Pearl plaster bounces more cool sky, warm stucco absorbs blue.
-  vec3 lampTint=dc?vec3(1.42,.972,.593):vec3(1.68,.907,.371);
+  vec3 lampTint=dc?vec3(1.375,1.013,.693):vec3(1.54,.961,.472);
   // Cornices receive the reflected floor colour. Pale daylight from the
   // grounds dominates surfaces that face the windows, even in lamplight.
   vec3 tungsten=lampTint*warm*(.744+.366*n.y+.115*side);
-  vec3 skylight=(dc?vec3(.862,1.052,1.31):vec3(.735,1.075,1.365))*sky;
-  float east=(dc?0.:smoothstep(15.,20.,local.x)*max(n.x,0.));
-  float reveal=max(n.z*sign(local.z),east);
-  vec3 fill=bounce+skylight*(.433+.431*facing+.182*side+.445*reveal);
+  vec3 skylight=(dc?vec3(.88,1.165,1.498):vec3(.866,1.148,1.424))*sky;
+  // Smoothly hand over to the windows on the ends of the house. The
+  // reflected light of the lawn reaches undersides of projecting trim.
+  float endWall=smoothstep(dc?10.:15.,dc?15.:20.,abs(local.x));
+  float reveal=max(n.z*clamp(local.z,-1.,1.),n.x*sign(local.x)*endWall);
+  vec3 fill=bounce+skylight*(.377+.484*facing+.157*side+.565*reveal);
   vec3 lit=mix(radiance,.427*radiance+base*(fill+windowKey),inside);
   // Light reflected by the terrace under the porticoes, most visible
   // on downward-facing cornices and lintels in shade.
-  lit+=base*(1.-inside)*fade*(1.-evening)*(.126-.097*n.y)*
-       (dc?vec3(1.038,1.033,.985):vec3(1.24,.94,.616));
+  lit+=base*(1.-inside)*fade*(1.-evening)*(.164-.103*n.y)*
+       (dc?vec3(1.,1.118,1.246):vec3(1.197,1.04,.796));
   lit+=base*tungsten*fade;
   // Lamp glints in the polished floor and brass trim, sampled at the
   // mirror direction rather than baked into the colour of the stone.
@@ -137,9 +139,14 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
     vec3 refl=reflect(-eye,n);
     vec3 fixture=vec3(54.,4.38,64.);
     if(dc){
-      if(local.z<1.) fixture=vec3(abs(local.x)<6.?56.:56.+sign(local.x)*(abs(local.x)>11.?13.5:8.5),5.31,-112.);
+      if(local.z<1.){
+        // The suite and the east meeting room have offset light centres.
+        fixture=local.x< -11.?vec3(42.5,5.37,-112.):local.x< -6.?vec3(47.5,5.29,-107.71):
+                local.x<6.?vec3(56.,5.74,-111.67):local.x<11.?vec3(64.5,5.37,-113.):vec3(69.48,5.37,-111.84);
+      }
       else if(local.z<4.)fixture=vec3(56.+10.*clamp(floor(local.x*.1+.5),-1.,1.),5.55,-105.5);
-      else fixture=vec3(local.x< -4.?43.:(local.x<4.?56.:clamp(58.+4.*floor(local.x*.25),62.,70.)),5.31,-101.45);
+      else if(local.x< -4.)fixture=local.x< -10.?vec3(43.,5.37,-101.5):vec3(49.2,5.11,-99.82);
+      else fixture=vec3(local.x<4.?56.:clamp(58.+4.*floor(local.x*.25),62.,70.),5.37,-101.45);
     }else{
       if(abs(local.x)<7.) fixture.z+=clamp(floor(local.z/5.2+.5),-1.,1.)*5.2;
       else fixture=vec3(54.+sign(local.x)*(abs(local.x)>14.?17.5:10.5),5.25,64.+8.*clamp(floor(local.z/8.+.5),-1.,1.));
@@ -159,13 +166,19 @@ vec3 residenceLight(vec3 p, vec3 n, vec3 radiance, vec3 base, vec3 sheen, float 
     float energy=min(1.12,.27+2.8*warm)*min(1.19,24./(8.+range2));
     float skySide=max(0.,abs(refl.z)-.5*abs(refl.y));
     float fresnel=1.-clamp(dot(eye,n),0.,1.);
+    // The outer pendants form two softer streaks on either side of the
+    // reflected stem. Their separation shrinks with angular distance.
     float streak=abs(refl.x*ray.z-refl.z*ray.x);
-    float strand=max(0.,1.-spread*13.)/(1.+streak*streak*11.);
-    lit+=sheen*inside*gloss*(lampTint*(.65*pool+1.65*glint+.39*strand)*energy+
-          .59*skylight*skySide)*(1.+.73*fresnel*fresnel);
+    float pendant=streak-(dc?.313:.464);
+    float strand=max(0.,1.-spread*16.)/(1.+pendant*pendant*61.);
+    float lightWell=max(0.,dot(refl,dir));
+    float hot=1./(1.+(1.-lightWell)*(45.+213.*gloss));
+    vec3 daylight=skylight*(.74*skySide)+vec3(3.5,2.91,1.95)*(sun*hot);
+    lit+=sheen*inside*gloss*(lampTint*(.62*pool+1.79*glint+.89*strand)*energy+
+          daylight)*(1.+.92*fresnel*fresnel);
   }
   // Airborne light remains confined to the window transmission volume.
-  vec3 dust=vec3(.118,.086,.056)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
+  vec3 dust=vec3(.088,.073,.053)*sun*inside*(.35+.65*min(1.,length(cameraPosition-p)*.12));
   return lit*cavity+dust;
 }
 float floorContact(vec3 p,vec3 hero){
@@ -419,7 +432,7 @@ const waterfront = `
       float meniscus=1.-smoothstep(.018,.086,edge+.069*waves.x);
       float band=1.-smoothstep(.0,.09,abs(edge-.352+.04*waves.z));
       float lace=1.-smoothstep(.01,.073,abs(waves.x+waves.z-.09));
-      vec3 tint=mix(vec3(.112,.602,.595),vec3(.012,.209,.269),deep);
+      vec3 tint=mix(vec3(.092,.54,.569),vec3(.012,.164,.199),deep);
       // Dark blue waterline tiles and a thin refracted highlight on
       // the coping. Reuse the current pair of normal samples.
       tint*=mix(vec3(1.),vec3(.34,.56,.86),band*.86)*(.684+.316*edgeShade);

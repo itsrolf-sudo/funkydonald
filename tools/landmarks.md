@@ -1348,3 +1348,86 @@ released all sources on stop. Render counts stayed at 31 draws, 70,880
 visible triangles and 11 shadow casters in the nine-view profile.
 Timings include JavaScript and mock graph bookkeeping. Browser decoding,
 audio processing and GPU time are outside this benchmark.
+
+## Light through the residences, v95
+
+[Fourteen architectural views](./residences-v95.webp) pair Washington on
+the left with Palm Beach on the right. The views use the buildings, gardens,
+material shaders, light fields and reflection maps in an offline EGL study.
+The live sky, characters, moving water, shadow cascades and camera effects
+are omitted. The [public references](#white-house-and-palm-beach-finishes)
+guide the visible architectural details. The playable rooms retain their
+existing footprints and fictional private spaces.
+
+### White House
+
+The two elevations share 46 instanced sash assemblies with sculpted returns,
+projecting sills and rail shadows. Leaf collars, pedestals and gilt entrance
+grilles give the porticoes deeper relief. From the office desk, look along
+the crescent of windows at the fringe of the drapes. A brass dial sits in
+the black telephone on the desk. Silk wall panels, stitched rugs and the
+folded coverlet distinguish the adjoining rooms. The garden beds have
+cupped flowers, shaded branches and a softer transition into the paving.
+
+### Mar-a-Lago
+
+Both approaches have cusped, bronze-lined arches, jade accents and brass
+studs. The tower has recessed fluting and the shutters have sloped louvres.
+Fretted transoms, green marble bands and gilt palm consoles frame the
+ballroom. A carved shell crowns the bed. A pair of linen shades lights
+the reception mural and the flower vases. Blue and orange bird-of-paradise
+flowers, spreading poolside fans and glazed fountain steps lead out to
+the palms. Lantern panes on both properties have leaded glass.
+
+### Materials, cast shadows and reflections
+
+The material bake shades relief from eight directions and adds variation
+to rolled glass, split clay, walnut, brass and calcite. Garden beds, coping,
+lamp bases and fountain rims cast contact shadows into the paving atlas.
+The existing KTX2 and WebP layouts and texture dimensions stay fixed.
+
+The light bake projects the five angled sashes and the resort fanlights
+along the world sun direction. A second solve projects occluders from 29
+ceiling sources. Three height bands soften the shadows with increasing
+distance from the floor. That work runs during asset generation. The
+runtime still reads one room sample for indirect lighting. Reflected
+pendants follow the view, and polished floors retain their contact shadows.
+The six existing atmospheric samples carry the stronger shafts and dusk
+lamp glow. No extra shadow cascade, light list or screen pass is needed.
+
+Each of the 28 room and garden panoramas now resolves four directions
+per texel in linear light. The sky in the capture has continuous cloud
+detail across cube faces. A highlight shoulder preserves colour in the
+existing range. The six motorcade views use the same sky and materials.
+Rebuild the architectural and garden atlases, then the lighting, interior
+reflections and vehicle reflections in that order. Run
+`node tools/check-residences.mjs` to check the angled window patches and
+paired sconce spill alongside the map gutters and material checks.
+
+### Matched residence views against v94
+
+Five alternating Node 24 runs of `node tools/profile-landmarks.mjs --motion --json`
+compare v94 (`c456bdc`) with this pass. Totals cover seven camera setups
+at each residence. Shadow totals include both cascades. The last two
+columns are the median across runs of each moving-camera CPU update
+statistic, in milliseconds. Buffer sizes include geometry and instances.
+
+| Location | Build | Main draws | Main triangles | Shadow draws | Shadow triangles | Buffer bytes | Median ms | p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| White House | v94 | 170 | 156,186 | 130 | 100,759 | 5,214,578 | 0.00760 | 0.13233 |
+| White House | v95 | 168 | 155,466 | 130 | 100,759 | 5,213,566 | 0.00764 | 0.13992 |
+| Mar-a-Lago | v94 | 81 | 220,489 | 67 | 252,548 | 4,823,151 | 0.00575 | 0.14304 |
+| Mar-a-Lago | v95 | 81 | 218,898 | 67 | 231,188 | 4,729,957 | 0.00597 | 0.13336 |
+
+The 14 views together save two main draws, 2,311 main triangles and
+21,360 shadow triangles. The north approach adds a draw. The largest
+local triangle increase is 718 in the Oval Office. White House p95 rose
+by 0.00759 ms, and resort p95 fell by 0.00968 ms. The compressed map
+set plus the packed light field grows by 75,971 bytes on the KTX2 path
+or 51,497 bytes with WebP, and the uncompressed bundle grows by 9,606
+bytes. The study image stays outside the game download.
+
+The 300 Washington and 141 Palm Beach collision boxes, interaction points
+and nine resort platforms matched v94. These measurements cover submitted
+work and scene visibility updates. They exclude browser frame scheduling,
+GPU shading and device-specific texture decoding.
