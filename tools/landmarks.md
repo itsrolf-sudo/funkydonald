@@ -1300,3 +1300,51 @@ It excludes hardware playback and decoding.
 
 The nine-view sweep peaked at five sources and fetched the two files once
 each. These measurements do not establish a device frame rate.
+
+### Wall Street orders, phones and market activity
+
+The trader at the front of the west post calls prices across the floor.
+The call sequence changes during a sell-off. Once the actor starts to
+turn, that phrase finishes even if the market recovers. The three traders
+take calls on two different lines. The three brokers look up as ticket
+printers feed. A sell-off sounds the brass bell on the rear wall once,
+in the same startle window as the market boards.
+
+The [trading cues](../src/tradingCues.js) drive both the poses and the
+mixer. Each of ten shouted orders has a jaw curve sampled from the dry
+voice at 25 Hz and interpolated at pose time. Each phone stops ringing as
+a hand reaches the earpiece. The existing terminal clicks still follow
+wrist contact. Occlusion, stereo direction and gain continue to update
+during playback, even when an operator is off camera.
+
+Sound provided the dry order calls, phone, ticket mechanism and bell.
+The mono [32 kHz MP3](../dist/assets/exchange-orders.mp3) packs 14 regions
+with short baked room reflections, individual fades and 100 ms guards.
+Only players approaching the desks request the 240,344-byte file. It uses
+about 4.54 MiB when decoded at 48 kHz. The buffer follows the district's
+normal release policy. The new events share the three existing transient
+slots. A pending bell can wait up to 240 ms for a key to finish. The mixer
+skips unchanged spatial ramps and drops stale crossings on entry or resume.
+
+Run `node tools/check-trading-floor.mjs` at the repository root. Each of
+the 24 and 60 Hz simulations played all 14 regions, including 12 orders
+over a quiet minute, 20 over the next minute of market stress, and one
+bell. A separate 36-second offline stereo walk through both posts and out
+of the doors peaked at −7.60 dBFS for the district mix alone.
+
+Five paired Node runs compared v93 (2811d1d) and v94 using the production
+staff update and scheduler with a mock Web Audio graph. Each run covered
+14,580 frames across nine viewpoints and 18,900 frames at the west post.
+Values are medians across the five runs, in microseconds per frame.
+
+| Scene | v93 elapsed | v94 elapsed | v93 process CPU | v94 process CPU | Peak sources v93 / v94 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nine viewpoints | 14.39 | 16.76 | 14.73 | 24.22 | 7 / 8 |
+| West post | 17.79 | 20.53 | 17.84 | 31.24 | 7 / 7 |
+
+The post test ran five sell-offs over 315 simulated seconds. Source starts
+fell from 2,670 to 2,547 as quieter taps yielded to orders. Both versions
+released all sources on stop. Render counts stayed at 31 draws, 70,880
+visible triangles and 11 shadow casters in the nine-view profile.
+Timings include JavaScript and mock graph bookkeeping. Browser decoding,
+audio processing and GPU time are outside this benchmark.

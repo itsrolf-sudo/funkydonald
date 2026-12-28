@@ -53,7 +53,9 @@ export const ctx = {
     start(time, offset, duration) {
       assert(time === ctx.currentTime);
       if (this.loop) assert(offset >= this.loopStart && offset < this.loopEnd);
-      else if (this.buffer.endsWith("civic-fx.wav")) {
+      else if (this.buffer.endsWith("exchange-orders.mp3")) {
+        assert(duration > 0 && offset >= 0 && offset + duration <= 24.758);
+      } else if (this.buffer.endsWith("civic-fx.wav")) {
         const radio = offset < 3.375;
         assert.equal(duration, radio ? 1.125 : 0.175);
         assert(offset >= 0 && offset + duration <= 5.3 + 1e-7);

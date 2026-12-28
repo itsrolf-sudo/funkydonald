@@ -177,6 +177,10 @@ export function civicRig(m, pivot, aim, monitor, write) {
       rest,
       keys,
       keyBeat,
+      call = 0,
+      syllable = 0,
+      answer = 0,
+      alert = 0,
     } = advanceCivic(actor, t, cue);
     const walk = actor.walk || 0,
       phase = actor.phase || 0;
@@ -200,7 +204,9 @@ export function civicRig(m, pivot, aim, monitor, write) {
     let glance = 0,
       focus = 0,
       address = 0,
-      listen = 0;
+      listen = 0,
+      lean = 0.012,
+      chin = 0;
     if (guard) {
       const left = envelope(period, 0.65, 1.33, 2.79, 3.66);
       const right = envelope(period, 4.16, 4.97, 6.19, 7.14);
@@ -218,8 +224,25 @@ export function civicRig(m, pivot, aim, monitor, write) {
       const neighbor = actor.deskSide ?? side;
       const read = envelope(period, 0.76, 1.14, 1.62, 2.14);
       glance = neighbor * (0.73 * confer - 0.29 * read - 0.18 * watch);
+      lean = 0.135 + 0.023 * rush - 0.068 * confer - 0.049 * watch;
+      chin = 0.157 - 0.49 * watch - 0.24 * confer;
       if (!lod)
         focus = neighbor * (envelope(period, 6.84, 6.95, 7.97, 8.14) - confer);
+      // Look up at a price change, or tip the chin toward the headset.
+      // A shouted order takes precedence. Blend toward one target so a
+      // call during a board glance can't double the neck rotation.
+      const tape = alert * (1 - check) * (1 - confer);
+      chin += (-0.249 - chin) * tape + 0.061 * answer;
+      if (call) {
+        const project = call * (1 - 0.52 * check);
+        glance += (neighbor * 0.82 - glance) * project;
+        // The eyes lead, shoulders square up last. Leave both hands
+        // under the keyboard and headset solver even during a crash.
+        if (!lod) focus = (1 - project) * (focus + neighbor * 2.4 * project);
+        lean += (0.063 - lean) * project * project;
+        chin += (-0.112 - chin) * project + 0.018 * syllable;
+      }
+      chin -= 0.176 * jolt;
     } else if (debate) {
       // Look at the partner's gesturing hand, then re-establish eye
       // contact and take a breath just before claiming the next turn.
@@ -256,7 +279,7 @@ export function civicRig(m, pivot, aim, monitor, write) {
       0,
       0.846,
       0,
-      (desk ? 0.135 + 0.023 * rush - 0.068 * confer - 0.049 * watch : 0.012) +
+      lean +
         0.048 * emphasis +
         0.019 * reply +
         0.009 * breath +
@@ -281,7 +304,7 @@ export function civicRig(m, pivot, aim, monitor, write) {
         0.046 * speak * beat -
         0.051 * walk -
         0.094 * jolt +
-        (desk ? 0.157 - 0.49 * watch - 0.24 * confer - 0.176 * jolt : 0),
+        chin,
       0.73 * look + side * 0.082 * emphasis + 0.067 * gait,
       -0.68 * roll +
         0.027 * settle +
@@ -303,9 +326,15 @@ export function civicRig(m, pivot, aim, monitor, write) {
                 : 0,
             )
           : 0;
-      const opening =
+      const conversation =
         talk &&
         talk * (0.52 + 0.29 * sin(18.66 * clock) + 0.18 * sin(27.4 * clock));
+      // Speech samples include the call envelope. Keep pauses between
+      // words closed, even if a headset check overlaps the order.
+      const opening = desk
+        ? conversation * (1 - call) + syllable
+        : conversation;
+      const brow = desk ? talk * (1 - call) + call + 0.45 * alert : talk;
       const eyeY = 1.46 + 0.162 * data[first + 255];
       m[8]
         .makeScale(1, 1 - blink, 1)
@@ -317,7 +346,7 @@ export function civicRig(m, pivot, aim, monitor, write) {
       m[10]
         .makeTranslation(
           0,
-          0.0034 * (talk + reply) +
+          0.0034 * (brow + reply) +
             0.0016 * emphasis -
             0.0019 * listen +
             0.004 * jolt -

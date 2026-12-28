@@ -4,6 +4,7 @@ import { MathUtils } from "three";
 import { audioContext } from "./footsteps.js";
 import { clip, barrier, bearing, startLoop, voice } from "./spatialAudio.js";
 import { civicCue } from "./civicCues.js";
+import { bell, ticket, spriteSeconds } from "./tradeSamples.js";
 
 const { smoothstep } = MathUtils;
 const tick = 0.04;
@@ -25,6 +26,11 @@ function silence(b) {
 export function civicAudio(staff, getContext = audioContext) {
   const chatter = clip("civic-chatter.mp3", 15);
   const details = clip("civic-fx.wav");
+  const floor = clip("exchange-orders.mp3");
+  const caller = staff.people.find((a) => a.floorCaller);
+  // Same space as the cast brass opening bell in exchange.js.
+  const bellPos = caller?.pos.clone().set(102, caller.pos.y, -107.317);
+  const brass = { gain: 0, pan: 0, tone: 0 };
   // A single gallery conversation field, a quicker one on Broad Street
   // and two separately localized clusters around the trading keyboards.
   const hall = bed(0.975, 2.64, 0.46),
@@ -85,6 +91,43 @@ export function civicAudio(staff, getContext = audioContext) {
     stroke = 0,
     lastTap = -1;
   const short = new Set();
+  // The floor borrows from the existing three transient voices. Reserve a
+  // slot for the upcoming order, and an open line for a phone or slip.
+  let incoming = false,
+    ringing = null,
+    printing = null,
+    strikingBell = null,
+    pendingBell = false,
+    lastPhone = -1,
+    lastFloorTick = -1;
+  function floorShot(ctx, e, sample, level, rate = 1) {
+    if (!floor.buffer || short.size >= 3 || e.gain < 0.033) return;
+    const shot = voice(ctx, floor.buffer, level * e.gain, e.pan, e.tone, rate);
+    shot.emitter = e;
+    shot.level = level;
+    shot.gain = e.gain;
+    shot.pan = e.pan;
+    shot.tone = e.tone;
+    short.add(shot);
+    if (sample === ticket) printing = shot;
+    else if (sample === bell) strikingBell = shot;
+    else if (!sample.jaw) {
+      ringing = shot;
+      lastPhone = ctx.currentTime;
+    }
+    shot.src.onended = () => {
+      if (ringing === shot) ringing = null;
+      if (printing === shot) printing = null;
+      if (strikingBell === shot) strikingBell = null;
+      short.delete(shot);
+      shot.dispose();
+    };
+    // A decoder may keep the MP3's leading 1,105 samples. All regions
+    // have separate 100 ms guards, including the final bell decay.
+    const delay =
+      floor.buffer.duration > spriteSeconds + 0.03 ? 1105 / 32000 : 0;
+    shot.src.start(ctx.currentTime, sample.offset + delay, sample.duration);
+  }
   function stop() {
     if (!active) return;
     active = false;
@@ -94,6 +137,10 @@ export function civicAudio(staff, getContext = audioContext) {
     call = null;
     for (const s of short) s.fade();
     short.clear();
+    ringing = printing = strikingBell = null;
+    lastPhone = -1;
+    lastFloorTick = -1;
+    pendingBell = false;
     next = lastTap = -1;
   }
   function radio(ctx, e) {
@@ -118,7 +165,8 @@ export function civicAudio(staff, getContext = audioContext) {
   }
   function strike(ctx, e, headset) {
     const gain = headset ? e.close : e.keyGain;
-    if (!details.buffer || short.size >= 3 || gain < 0.025) return;
+    if (!details.buffer || short.size >= (incoming ? 2 : 3) || gain < 0.025)
+      return;
     // Cap the clatter even with all six operators working simultaneously.
     if (!headset && ctx.currentTime - lastTap < 0.058) return;
     if (!headset) lastTap = ctx.currentTime;
@@ -150,6 +198,7 @@ export function civicAudio(staff, getContext = audioContext) {
     if (now >= releaseAt) {
       chatter.release(now);
       details.release(now);
+      floor.release(now);
       releaseAt = now + 1;
     }
     if (s.crash > 0) marketStart ??= t;
@@ -160,6 +209,12 @@ export function civicAudio(staff, getContext = audioContext) {
     active = true;
     const right = camera.matrixWorld.elements;
     for (const b of beds) b.power = b.pan = b.tone = 0;
+    let order = null,
+      nextRing = false,
+      phone = null,
+      slip = null,
+      nearFloor = false;
+    incoming = false;
     let nearest = null,
       key = null;
     for (const e of emitters) {
@@ -169,6 +224,10 @@ export function civicAudio(staff, getContext = audioContext) {
         e.ready = false;
         e.gain = 0;
         continue;
+      }
+      if (desk && !nearFloor) {
+        floor.need(ctx);
+        nearFloor = true;
       }
       if (!guard) chatter.need(ctx);
       if (guard || ((desk || a.role === "trader") && d2 < 12 * 12))
@@ -193,6 +252,8 @@ export function civicAudio(staff, getContext = audioContext) {
         const focus = desk
           ? 0.42 +
             0.31 * cue.confer +
+            0.25 * cue.call +
+            0.13 * cue.alert +
             0.21 * cue.check +
             0.37 * cue.rush +
             0.55 * cue.jolt
@@ -206,7 +267,31 @@ export function civicAudio(staff, getContext = audioContext) {
         r = Math.floor(cue.keyRight);
       // Only a fresh crossing can make a transient. Loading, returning
       // from a dialog or entering mid-gesture never replays an old hit.
-      if (e.ready && t > e.previous && t - e.previous < 0.19) {
+      const dt = t - e.previous;
+      if (e.ready && dt > 0 && dt < 0.19) {
+        if (desk && floor.buffer && gain > 0.033) {
+          if (cue.order && cue.orderTime >= -0.245 && cue.orderTime < dt) {
+            incoming = true;
+            if (cue.orderTime >= 0) order = e;
+          }
+          if (
+            cue.phone &&
+            cue.phoneTime >= -0.24 &&
+            cue.phoneTime < dt &&
+            !ringing &&
+            (lastPhone < 0 || now - lastPhone > 2.34)
+          ) {
+            if (cue.phoneTime < 0) incoming = nextRing = true;
+            else if (!phone || gain > phone.gain) phone = e;
+          }
+          if (
+            a.role === "broker" &&
+            cue.printTime >= 0 &&
+            cue.printTime < dt &&
+            (!slip || gain > slip.gain)
+          )
+            slip = e;
+        }
         if (
           guard &&
           cue.radioTime >= 0 &&
@@ -235,6 +320,47 @@ export function civicAudio(staff, getContext = audioContext) {
       e.check = cue.check;
       e.radioTime = cue.radioTime;
     }
+    // A change on the market boards strikes the bell once. Never ring
+    // retrospectively on entry, resume, or a late audio fetch.
+    const onset =
+      marketStart != null &&
+      marketStart > lastFloorTick &&
+      lastFloorTick >= 0 &&
+      t - lastFloorTick < 0.19;
+    lastFloorTick = t;
+    // If a key is still decaying, take its slot on the next free tick
+    // during the initial startle. Never catch up after a suspension.
+    if (onset && floor.buffer && nearFloor) pendingBell = true;
+    if (marketStart == null || t - marketStart > 0.24) pendingBell = false;
+    if (bellPos && nearFloor && (pendingBell || strikingBell)) {
+      const d = bellPos.distanceTo(p);
+      const wall = barrier(staff.walls, bellPos, p, 3.82);
+      brass.pan = bearing(bellPos, p, right, d);
+      brass.gain = falloff(d, 13) * (1 - 0.89 * wall);
+      brass.tone = (1700 + 11500 / (1 + (d * d) / 66)) * (1 - 0.86 * wall);
+    } else brass.gain = 0;
+    // Re-aim the longer shots through the same walls as the murmurs.
+    // A listener may rotate or walk outside mid-phrase.
+    for (const shot of short)
+      if (shot.emitter) {
+        const e = shot.emitter;
+        // No automation events for an unchanged listener and emitter.
+        if (shot.gain === e.gain && shot.pan === e.pan && shot.tone === e.tone)
+          continue;
+        shot.gain = e.gain;
+        shot.pan = e.pan;
+        shot.tone = e.tone;
+        shot.aim(shot.level * e.gain, e.pan, e.tone, now + tick);
+      }
+    if (order) floorShot(ctx, order, order.cue.order, 0.48);
+    if (pendingBell && short.size < 3) {
+      floorShot(ctx, brass, bell, 0.5);
+      pendingBell = false;
+    }
+    if (phone && !printing && short.size < (incoming && !nextRing ? 2 : 3))
+      floorShot(ctx, phone, phone.cue.phone, 0.217);
+    if (slip && !printing && !ringing && short.size < (incoming ? 2 : 3))
+      floorShot(ctx, slip, ticket, 0.39, 0.952 + 0.012 * slip.a.seed);
     if (call) {
       const e = call.emitter;
       call.aim(0.53 * e.gain, e.pan, Math.min(e.tone, 4900), now + tick);

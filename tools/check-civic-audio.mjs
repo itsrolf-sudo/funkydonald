@@ -110,7 +110,9 @@ for (const fps of [24, 60]) {
       const n = played.length,
         t = i / fps;
       step(fx, t, {}, 1 / fps);
-      const shots = played.slice(n).filter((s) => !s.loop);
+      const shots = played
+        .slice(n)
+        .filter((s) => !s.loop && s.buffer.endsWith("civic-fx.wav"));
       if (i % framesPerTick) {
         assert(!shots.length, "sound started between control ticks");
         continue;
@@ -159,7 +161,7 @@ for (const fps of [24, 60]) {
   }
 }
 
-// Both districts reuse the same pair of assets. Release PCM after leaving.
+// Both districts share the two base assets, plus one desk-only sprite.
 const fx = mix(staff.people);
 step(fx, 17);
 await flush();
@@ -178,8 +180,8 @@ assert(!live.size);
 p.set(102, 2, -104);
 step(fx, 33.1);
 await flush();
-assert.equal(requests.length, cached + 2);
-assert.equal(new Set(requests).size, 2);
+assert.equal(requests.length, cached + 3);
+assert.equal(new Set(requests).size, 3);
 step(fx, 33.2);
 assert(loops("civic-chatter").length >= 2);
 stop(fx);

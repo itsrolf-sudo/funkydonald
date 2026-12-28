@@ -1,6 +1,7 @@
 // Common timeline for the Capitol and the Exchange. The rig and the mixer
 // each own a scratch record. Sound never advances the animation or needs
 // a joint palette, including when the speaker is outside the camera view.
+import { sampleTrade } from "./tradingCues.js";
 import { MathUtils } from "three";
 import { actorClock, actorRate, envelope } from "./protestCues.js";
 
@@ -112,6 +113,19 @@ function sample(actor, t, out, animate, marketStart) {
   out.rest = rest;
   out.keys = keys;
   out.keyBeat = desk ? keys * 18.3 + 1.6 * sin(keys * 3.14) : 0;
+  out.call = out.syllable = out.answer = out.alert = 0;
+  // Keep one stable record layout for the rig and the mixer. In
+  // particular, a reused record must never inherit another desk's edge.
+  out.order = out.phone = null;
+  out.orderTime = out.phoneTime = out.printTime = -Infinity;
+  if ((!animate || desk) && (guard || role === "trader")) {
+    const rate = actor.cueRate ?? actorRate(seed);
+    out.radioTime = (period - (guard ? guardOn : traderOn)) / rate;
+    out.radioDuration =
+      ((guard ? guardOff : traderOff) - (guard ? guardOn : traderOn)) / rate;
+    out.radioCycle = Math.floor((clock + 19) / cycle);
+  } else out.radioTime = out.radioDuration = out.radioCycle = 0;
+  if (desk) sampleTrade(actor, t, out);
   return out;
 }
 
@@ -121,17 +135,6 @@ export function advanceCivic(actor, t, out) {
 
 export function civicCue(actor, t, out, marketStart) {
   sample(actor, t, out, false, marketStart);
-  const guard = actor.role === "security";
-  const headset = guard || actor.role === "trader";
-  const rate = headset ? actorRate(actor.seed) : 1;
-  const start = guard ? guardOn : traderOn;
-  // Time relative to full contact in seconds, signed during the reach.
-  // Use the check envelope too, since some patrols never stop this cycle.
-  out.radioTime = headset ? (out.period - start) / rate : 0;
-  out.radioDuration = headset
-    ? ((guard ? guardOff : traderOff) - start) / rate
-    : 0;
-  out.radioCycle = headset ? Math.floor((out.clock + 19) / cycle) : 0;
   // A key bottoms out at the minimum of keyLift. Count integer crossings
   // instead of looking for zeroes which a low-frequency mixer can miss.
   out.keyLeft = actor.atDesk ? (out.keyBeat + Math.PI / 2) / tau : 0;

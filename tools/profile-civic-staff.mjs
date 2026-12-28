@@ -75,7 +75,7 @@ if (sound) {
   viewer.set(99, 2, -97);
   sound.update(0, viewer, camera, state);
   await mock.flush();
-  assert.equal(mock.requests.length, 2);
+  assert.equal(mock.requests.length, 3);
 }
 const samples = [];
 for (let batch = 0; batch < 14; batch++) {

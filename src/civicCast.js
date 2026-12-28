@@ -1,4 +1,5 @@
 import * as T from "three";
+import { actorRate } from "./protestCues.js";
 import { ensemble } from "./crowd.js";
 import { covers } from "./landmarkVisibility.js";
 
@@ -180,6 +181,10 @@ export function civicCast(parent, instrument, camera, blockers) {
       walk: 0,
       phase: 0,
       atDesk: false,
+      cueRate: actorRate(seed),
+      floorCaller: false,
+      sellOffStart: Infinity,
+      sellOffEnd: -Infinity,
       mobile: false,
     };
     place(a, offset);
@@ -250,8 +255,12 @@ export function civicCast(parent, instrument, camera, blockers) {
     a.atDesk = true;
     // Direct glances toward the next operator around the octagon.
     a.deskSide = face === 0 ? side : -side;
+    return a;
   }
-  station("trader", 5, -1, 0, 1);
+  // Track the floor caller even between visible poses. The final order
+  // must be allowed to finish when the ticker returns to normal.
+  const caller = station("trader", 5, -1, 0, 1);
+  caller.floorCaller = true;
   station("broker", 9, -1, 1, 1);
   station("trader", 12, -1, 2, 0);
   station("broker", 7, 1, 0, 0);
@@ -302,6 +311,12 @@ export function civicCast(parent, instrument, camera, blockers) {
   const ground = contacts(root, people);
   function update(t, p, s, hide, inside = 0) {
     const eye = camera?.position || p;
+    if (s.crash > 0) {
+      if (caller.sellOffEnd !== Infinity) {
+        caller.sellOffStart = t;
+        caller.sellOffEnd = Infinity;
+      }
+    } else if (caller.sellOffEnd === Infinity) caller.sellOffEnd = t;
     root.visible =
       !hide &&
       !s.underground &&
